@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-expected="${1:-26.13.1}"
+expected="${1:-26.15.0}"
 cd "$(dirname "$0")/.."
 
 bad=0
