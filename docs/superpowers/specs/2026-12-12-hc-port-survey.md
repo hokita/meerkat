@@ -1,6 +1,6 @@
 # Port Meerkat to desktop Herdr (herdr-core): survey and design
 
-Date: 2026-12-12. Status: draft, waiting for the user's approval. Sources: the installed `hc` 0.1.23
+Date: 2026-12-12. Status: approved by the user on 2026-12-12 (decisions below). Sources: the installed `hc` 0.1.23
 (`hc --skill`, `hc --help`, `hc <cmd> --help`, `hc schema`), `herdr-app --skill` and `herdr-app commands`,
 plus read-only probes of the user's running core (`hc ls`, `hc get`, `hc read`, `hc events`,
 `terminal.list`/`terminal.read`/`events.subscribe` over the socket). Nothing in the user's core or window was
@@ -154,8 +154,7 @@ and token. Banner text stays "Herdr is not reachable" (it is still Herdr).
      fallback (output + keypad, Esc behind a confirm) instead of the Send box. An empty prompt box still gets
      the Send box.
   2. Keypad text box: hc cannot type without Enter, so the text box on unrecognized screens sends the text
-     **and Enter** (with `force` when the screen is blocked) and goes behind the same confirm step the
-     digits and Enter use.
+     **and Enter** (never forced) and goes behind the same confirm step the digits and Enter use.
 
 ### Remove the old Herdr support? Recommendation: yes
 
@@ -171,14 +170,11 @@ Internal names (`HcClient`, module layout), exact debounce/backoff values (keep 
 `Card.paneId` → `Card.address`, `workspaceId` → `where`, `terminalId` removed (my call, renames ripple
 through web and tests but leave no misleading pane names behind).
 
-### Open questions for the user
+### Decisions (user, 2026-12-12)
 
-1. Approve approach 1 (direct socket)?
-2. Remove old-Herdr support entirely (recommended)?
-3. Keypad text box becoming "paste + Enter, behind a confirm": OK, or drop the text box on unrecognized
-   screens?
-4. Free-text answer to a choice list uses `force` on a blocked dialog (the user typed it and pressed Send):
-   OK?
-5. Show hidden sub-agents (no pane in the window) on the board, or only terminals with a `herdr.space`
-   label (the ones visible in Herdr.app)? Recommend: show all reporting terminals, as old Herdr showed every
-   agent.
+1. Approach 1: talk JSON-RPC directly to the hc socket.
+2. Remove all old-Herdr support.
+3. Keypad text box on unrecognized screens: paste + Enter (`terminal.send`), behind a confirm step, without
+   `force` (a blocked screen refuses it with `herdr_error` / `blocked`).
+4. `force: true` only for the user's own typed free-text answer to a choice list, after they press Send.
+5. Show every reporting terminal, including hidden sub-agents with no pane in the window.
