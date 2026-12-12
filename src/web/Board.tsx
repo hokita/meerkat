@@ -5,7 +5,7 @@ interface BoardProps {
   board: BoardView
   now: number
   stale: boolean
-  onOpen: (paneId: string) => void
+  onOpen: (address: string) => void
 }
 
 interface ColumnProps {
@@ -13,7 +13,7 @@ interface ColumnProps {
   cards: Card[]
   now: number
   stale: boolean
-  onOpen: (paneId: string) => void
+  onOpen: (address: string) => void
 }
 
 function ColumnView({ title, cards, now, stale, onOpen }: ColumnProps) {
@@ -27,7 +27,7 @@ function ColumnView({ title, cards, now, stale, onOpen }: ColumnProps) {
       <div className="column-cards">
         {cards.length === 0 && <p className="empty">Nothing here</p>}
         {cards.map((card) => (
-          <CardView key={card.paneId} card={card} now={now} stale={stale} onOpen={onOpen} />
+          <CardView key={card.address} card={card} now={now} stale={stale} onOpen={onOpen} />
         ))}
       </div>
     </section>

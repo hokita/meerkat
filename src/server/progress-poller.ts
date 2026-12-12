@@ -1,12 +1,12 @@
 import type { AgentStatus } from '../shared/types.js'
 
-export interface PolledPane {
+export interface PolledTerminal {
   address: string
   status: AgentStatus
 }
 
 export interface ProgressPoller {
-  sync(panes: readonly PolledPane[]): void
+  sync(terminals: readonly PolledTerminal[]): void
   refresh(address: string): void
   stop(): Promise<void>
 }
@@ -81,10 +81,10 @@ export function createProgressPoller(opts: ProgressPollerOptions): ProgressPolle
   }, intervalMs)
 
   return {
-    sync(panes) {
+    sync(terminals) {
       if (stopped) return
       const previous = known
-      known = new Map(panes.map((pane) => [pane.address, pane.status]))
+      known = new Map(terminals.map((terminal) => [terminal.address, terminal.status]))
       for (const [address, status] of known) {
         if (previous.get(address) === status) continue
         queue.add(address)

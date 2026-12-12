@@ -10,8 +10,8 @@ const now = 1_000_000_000
 
 function card(overrides: Partial<Card> = {}): Card {
   return {
-    paneId: 'p1',
-    workspaceId: 'w-7',
+    address: 't7',
+    where: 'api / 2',
     name: 'refactor auth',
     repo: 'acme/api',
     title: 'claude: fixing tests',
@@ -19,8 +19,7 @@ function card(overrides: Partial<Card> = {}): Card {
     since: now - 60_000,
     sinceIsLowerBound: false,
     progress: null,
-    agent: 'claude',
-    terminalId: 't1',
+    agent: 'claude-code',
     statusEpoch: 0,
     lastReply: null,
     ...overrides,
@@ -32,8 +31,11 @@ const empty: BoardView = { waiting: [], done: [], working: [], idle: [] }
 describe('Board', () => {
   it('renders four regions in order with count badges', () => {
     const board: BoardView = {
-      waiting: [card({ paneId: 'a', status: 'blocked' }), card({ paneId: 'b', status: 'blocked' })],
-      done: [card({ paneId: 'c', status: 'done' })],
+      waiting: [
+        card({ address: 'a', status: 'blocked' }),
+        card({ address: 'b', status: 'blocked' }),
+      ],
+      done: [card({ address: 'c', status: 'done' })],
       working: [card()],
       idle: [],
     }
@@ -61,7 +63,7 @@ describe('Board', () => {
     expect(within(button).getByText('refactor auth')).toBeInTheDocument()
     expect(within(button).getByText('acme/api')).toBeInTheDocument()
     expect(within(button).getByText('claude: fixing tests')).toBeInTheDocument()
-    expect(within(button).getByText('w-7')).toBeInTheDocument()
+    expect(within(button).getByText('t7 · api / 2')).toBeInTheDocument()
     expect(within(button).getByText('working')).toBeInTheDocument()
     expect(within(button).getByText('1m')).toBeInTheDocument()
   })
@@ -132,12 +134,31 @@ describe('Board', () => {
 
   it.each([
     ['blocked', 'waiting'],
+    ['error', 'waiting'],
     ['done', 'done'],
     ['idle', 'idle'],
   ] as const)('shows the Reply label on a %s card', (status, column) => {
     const board = { ...empty, [column]: [card({ status })] }
     render(<Board board={board} now={now} stale={false} onOpen={() => {}} />)
     expect(screen.getByText('Reply')).toHaveClass('card-reply')
+  })
+
+  it('shows only the address when the terminal has no place in the window', () => {
+    render(
+      <Board
+        board={{ ...empty, working: [card({ where: null })] }}
+        now={now}
+        stale={false}
+        onOpen={() => {}}
+      />
+    )
+    expect(screen.getByText('t7')).toHaveClass('card-place')
+  })
+
+  it('shows an error pill', () => {
+    const board = { ...empty, waiting: [card({ status: 'error' })] }
+    render(<Board board={board} now={now} stale={false} onOpen={() => {}} />)
+    expect(screen.getByText('error')).toHaveClass('pill', 'pill-error')
   })
 
   it.each(['working', 'unknown'] as const)('hides the Reply label on a %s card', (status) => {
@@ -188,11 +209,11 @@ describe('Board', () => {
       <Board board={{ ...empty, working: [card()] }} now={now} stale={false} onOpen={onOpen} />
     )
     await user.click(screen.getByRole('button', { name: /refactor auth/ }))
-    expect(onOpen).toHaveBeenLastCalledWith('p1')
+    expect(onOpen).toHaveBeenLastCalledWith('t7')
     onOpen.mockClear()
     screen.getByRole('button', { name: /refactor auth/ }).focus()
     await user.keyboard('{Enter}')
-    expect(onOpen).toHaveBeenCalledWith('p1')
+    expect(onOpen).toHaveBeenCalledWith('t7')
   })
 
   it('shows Nothing here in an empty column', () => {

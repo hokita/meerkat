@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { sanitizeOutput } from './output.js'
 import { recognize } from './prompt.js'
 
-const NBSP = ' '
-
 function raw(name: string): string {
   return readFileSync(new URL(`../../test-support/screens/${name}`, import.meta.url), 'utf8')
 }

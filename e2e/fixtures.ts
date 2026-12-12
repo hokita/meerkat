@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { test as base, expect } from '@playwright/test'
-import { READ_METHODS, REPLY_METHODS } from '../src/server/herdr/allowlist.js'
-import { fakeSnapshot, startFakeHerdr, type FakeHerdr } from '../test-support/fake-herdr.js'
+import { READ_METHODS, REPLY_METHODS } from '../src/server/hc/allowlist.js'
+import { startFakeHc, type FakeHc } from '../test-support/fake-hc.js'
 
 export interface Meerkat {
-  fake: FakeHerdr
+  fake: FakeHc
   baseURL: string
 }
 
@@ -14,7 +14,7 @@ interface Fixtures {
 }
 
 interface Options {
-  initialSnapshot: unknown
+  initialCore: { terminals: unknown[] }
   initialReads: Record<string, string>
 }
 
@@ -60,10 +60,10 @@ async function stopChild(child: ChildProcess): Promise<void> {
 }
 
 export const test = base.extend<Fixtures & Options>({
-  initialSnapshot: [fakeSnapshot({ agents: [] }), { option: true }],
+  initialCore: [{ terminals: [] }, { option: true }],
   initialReads: [{}, { option: true }],
-  meerkat: async ({ initialSnapshot, initialReads }, use) => {
-    const fake = await startFakeHerdr({ snapshot: initialSnapshot, reads: initialReads })
+  meerkat: async ({ initialCore, initialReads }, use) => {
+    const fake = await startFakeHc({ terminals: initialCore.terminals, reads: initialReads })
     const port = readPort()
     const child = spawn(process.execPath, [MAIN_PATH], {
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -71,7 +71,7 @@ export const test = base.extend<Fixtures & Options>({
         ...Object.fromEntries(
           Object.entries(process.env).filter(([name]) => !name.startsWith('MEERKAT_'))
         ),
-        MEERKAT_HERDR_SOCKET: fake.socketPath,
+        MEERKAT_HC_SOCKET: fake.socketPath,
         MEERKAT_PORT: port,
       },
     })

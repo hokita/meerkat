@@ -6,16 +6,16 @@ import { useNow } from './elapsed'
 import { OutputDrawer } from './OutputDrawer'
 import { useMeerkatStream } from './useMeerkatStream'
 
-function findCard(board: BoardView | null, paneId: string | null): Card | null {
-  if (board === null || paneId === null) return null
+function findCard(board: BoardView | null, address: string | null): Card | null {
+  if (board === null || address === null) return null
   const all = [...board.waiting, ...board.done, ...board.working, ...board.idle]
-  return all.find((card) => card.paneId === paneId) ?? null
+  return all.find((card) => card.address === address) ?? null
 }
 
 export function App() {
   const { board, herdr, stream } = useMeerkatStream()
   const now = useNow()
-  const [openPaneId, setOpenPaneId] = useState<string | null>(null)
+  const [openAddress, setOpenAddress] = useState<string | null>(null)
   const stale = herdr === 'disconnected' || stream === 'lost'
 
   return (
@@ -24,13 +24,13 @@ export function App() {
         <h1>Meerkat</h1>
       </header>
       <Banners herdr={herdr} stream={stream} />
-      {board !== null && <Board board={board} now={now} stale={stale} onOpen={setOpenPaneId} />}
-      {openPaneId !== null && (
+      {board !== null && <Board board={board} now={now} stale={stale} onOpen={setOpenAddress} />}
+      {openAddress !== null && (
         <OutputDrawer
-          key={openPaneId}
-          paneId={openPaneId}
-          card={findCard(board, openPaneId)}
-          onClose={() => setOpenPaneId(null)}
+          key={openAddress}
+          address={openAddress}
+          card={findCard(board, openAddress)}
+          onClose={() => setOpenAddress(null)}
           herdrConnected={herdr === 'connected' && stream !== 'lost'}
         />
       )}

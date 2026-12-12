@@ -3,16 +3,20 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
-import { fakeAgent, fakeSnapshot, type ReceivedRequest } from '../test-support/fake-herdr.js'
+import { fakeTerminal, type ReceivedRequest } from '../test-support/fake-hc.js'
 
-const agents = {
-  blocked: fakeAgent({ pane_id: 'w1:p1', name: 'blocked-one', agent_status: 'blocked' }),
-  asking: fakeAgent({ pane_id: 'w2:p1', name: 'asking-one', agent_status: 'blocked' }),
-  idle: fakeAgent({ pane_id: 'w3:p1', name: 'idle-one', agent_status: 'idle' }),
-  lost: fakeAgent({ pane_id: 'w4:p1', name: 'lost-one', agent_status: 'blocked' }),
+function agent(address: string, name: string, state: string) {
+  return fakeTerminal({ address, name, status: { app: 'claude-code', state } })
 }
 
-const INPUT_METHODS = new Set(['agent.prompt', 'agent.send_keys', 'pane.send_text'])
+const agents = {
+  blocked: agent('t1', 'blocked-one', 'blocked'),
+  asking: agent('t2', 'asking-one', 'blocked'),
+  idle: agent('t3', 'idle-one', 'idle'),
+  lost: agent('t4', 'lost-one', 'blocked'),
+}
+
+const INPUT_METHODS = new Set(['terminal.send', 'terminal.keys'])
 
 function screen(name: string): string {
   return readFileSync(new URL(`../test-support/screens/${name}`, import.meta.url), 'utf8')
@@ -22,8 +26,8 @@ function inputs(meerkat: Meerkat): ReceivedRequest[] {
   return meerkat.fake.received.filter((entry) => INPUT_METHODS.has(entry.method))
 }
 
-function keys(target: string, pressed: string[]): ReceivedRequest {
-  return { method: 'agent.send_keys', params: { target, keys: pressed } }
+function keys(terminal: string, pressed: string[]): ReceivedRequest {
+  return { method: 'terminal.keys', params: { terminal, keys: pressed } }
 }
 
 async function openReply(page: Page, meerkat: Meerkat, name: RegExp): Promise<Locator> {
@@ -32,13 +36,13 @@ async function openReply(page: Page, meerkat: Meerkat, name: RegExp): Promise<Lo
   return page.getByRole('dialog').getByRole('region', { name: 'Reply' })
 }
 
-test.use({ initialSnapshot: fakeSnapshot({ agents: Object.values(agents) }) })
+test.use({ initialCore: { terminals: Object.values(agents) } })
 
 test('answers a permission only after the in-page confirm and shows the last reply', async ({
   page,
   meerkat,
 }) => {
-  const pane = agents.blocked.pane_id
+  const pane = agents.blocked.address
   meerkat.fake.setRead(pane, screen('permission-bash.txt'))
   meerkat.fake.onInput(() => meerkat.fake.setRead(pane, screen('idle-empty.txt')))
   await page.goto(meerkat.baseURL)
@@ -63,7 +67,7 @@ test('Esc on an idle screen Meerkat cannot read waits for the confirm', async ({
   page,
   meerkat,
 }) => {
-  const pane = agents.idle.pane_id
+  const pane = agents.idle.address
   meerkat.fake.setRead(pane, screen('idle-draft.txt'))
   const panel = await openReply(page, meerkat, /idle-one/)
   await panel.getByRole('button', { name: 'Esc' }).click()
@@ -78,7 +82,7 @@ test('Esc on an idle screen Meerkat cannot read waits for the confirm', async ({
 })
 
 test('cancelling the confirm sends nothing', async ({ page, meerkat }) => {
-  meerkat.fake.setRead(agents.blocked.pane_id, screen('permission-bash.txt'))
+  meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /blocked-one/ }).click()
   const panel = page.getByRole('dialog').getByRole('region', { name: 'Reply' })
@@ -92,7 +96,7 @@ test('picks a choice and the card leaves the reply state when the agent works ag
   page,
   meerkat,
 }) => {
-  const pane = agents.asking.pane_id
+  const pane = agents.asking.address
   meerkat.fake.setRead(pane, screen('choice-single.txt'))
   meerkat.fake.onInput(() => {
     meerkat.fake.setRead(pane, screen('idle-empty.txt'))
@@ -109,7 +113,7 @@ test('picks a choice and the card leaves the reply state when the agent works ag
 })
 
 test('types into "Type something"', async ({ page, meerkat }) => {
-  const pane = agents.asking.pane_id
+  const pane = agents.asking.address
   meerkat.fake.setRead(pane, screen('choice-single.txt'))
   const panel = await openReply(page, meerkat, /asking-one/)
   await panel.getByRole('button', { name: 'Type something.' }).click()
@@ -118,25 +122,24 @@ test('types into "Type something"', async ({ page, meerkat }) => {
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([
     keys(pane, ['3']),
-    { method: 'pane.send_text', params: { pane_id: pane, text: 'Green please' } },
-    keys(pane, ['enter']),
+    { method: 'terminal.send', params: { terminal: pane, text: 'Green please', force: true } },
   ])
 })
 
 test('sends "continue" to an idle session', async ({ page, meerkat }) => {
-  const pane = agents.idle.pane_id
+  const pane = agents.idle.address
   meerkat.fake.setRead(pane, screen('idle-empty.txt'))
   const panel = await openReply(page, meerkat, /idle-one/)
   await panel.getByRole('textbox', { name: 'Message' }).fill('continue')
   await panel.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([
-    { method: 'agent.prompt', params: { target: pane, text: 'continue' } },
+    { method: 'terminal.send', params: { terminal: pane, text: 'continue' } },
   ])
 })
 
 test('presses a key on an unrecognized screen after the confirm', async ({ page, meerkat }) => {
-  const pane = agents.lost.pane_id
+  const pane = agents.lost.address
   meerkat.fake.setRead(pane, screen('trust.txt'))
   const panel = await openReply(page, meerkat, /lost-one/)
   await expect(panel.getByText("Meerkat couldn't read this prompt")).toBeVisible()
@@ -151,7 +154,7 @@ test('presses a key on an unrecognized screen after the confirm', async ({ page,
 })
 
 test('a double click sends once', async ({ page, meerkat }) => {
-  const pane = agents.asking.pane_id
+  const pane = agents.asking.address
   meerkat.fake.setRead(pane, screen('choice-single.txt'))
   const panel = await openReply(page, meerkat, /asking-one/)
   await panel.getByRole('button', { name: /Red/ }).dblclick()
@@ -161,7 +164,7 @@ test('a double click sends once', async ({ page, meerkat }) => {
 })
 
 test('a changed prompt is shown and nothing is sent', async ({ page, meerkat }) => {
-  const pane = agents.blocked.pane_id
+  const pane = agents.blocked.address
   meerkat.fake.setRead(pane, screen('permission-bash.txt'))
   const panel = await openReply(page, meerkat, /blocked-one/)
   await expect(panel.locator('pre')).toContainText('touch made-by-bash.txt')
@@ -176,7 +179,7 @@ test('a page from another local port is refused by Meerkat and cannot send input
   page,
   meerkat,
 }) => {
-  const pane = agents.asking.pane_id
+  const pane = agents.asking.address
   meerkat.fake.setRead(pane, screen('choice-single.txt'))
   await page.goto(meerkat.baseURL)
   const token = await page.locator('meta[name="meerkat-token"]').getAttribute('content')
@@ -269,7 +272,7 @@ Promise.all([json, simple]).then((results) => {
   }
 })
 
-test('every reply kind sends exactly the Herdr methods it needs', async ({ page, meerkat }) => {
+test('every reply kind sends exactly the hc methods it needs', async ({ page, meerkat }) => {
   const { fake } = meerkat
   await page.goto(meerkat.baseURL)
   const flows: {
@@ -280,7 +283,7 @@ test('every reply kind sends exactly the Herdr methods it needs', async ({ page,
   }[] = [
     {
       pane: /asking-one/,
-      id: agents.asking.pane_id,
+      id: agents.asking.address,
       read: 'choice-single.txt',
       run: async (panel) => {
         await panel.getByRole('button', { name: /Blue/ }).click()
@@ -288,7 +291,7 @@ test('every reply kind sends exactly the Herdr methods it needs', async ({ page,
     },
     {
       pane: /asking-one/,
-      id: agents.asking.pane_id,
+      id: agents.asking.address,
       read: 'choice-single.txt',
       run: async (panel) => {
         await panel.getByRole('button', { name: 'Type something.' }).click()
@@ -298,7 +301,7 @@ test('every reply kind sends exactly the Herdr methods it needs', async ({ page,
     },
     {
       pane: /idle-one/,
-      id: agents.idle.pane_id,
+      id: agents.idle.address,
       read: 'idle-empty.txt',
       run: async (panel) => {
         await panel.getByRole('textbox', { name: 'Message' }).fill('go on')
@@ -307,7 +310,7 @@ test('every reply kind sends exactly the Herdr methods it needs', async ({ page,
     },
     {
       pane: /lost-one/,
-      id: agents.lost.pane_id,
+      id: agents.lost.address,
       read: 'trust.txt',
       run: async (panel) => {
         await panel.getByRole('button', { name: 'Esc' }).click()
@@ -315,20 +318,24 @@ test('every reply kind sends exactly the Herdr methods it needs', async ({ page,
     },
     {
       pane: /lost-one/,
-      id: agents.lost.pane_id,
+      id: agents.lost.address,
       read: 'trust.txt',
       run: async (panel) => {
-        await panel.getByRole('textbox', { name: 'Text to type' }).fill('hello')
+        await panel.getByRole('textbox', { name: 'Text to send' }).fill('hello')
         await panel.getByRole('button', { name: 'Send', exact: true }).click()
+        await panel
+          .getByRole('group', { name: 'Confirm reply' })
+          .getByRole('button', { name: 'Send' })
+          .click()
       },
     },
   ]
   const expected = [
-    ['agent.send_keys'],
-    ['agent.send_keys', 'pane.send_text', 'agent.send_keys'],
-    ['agent.prompt'],
-    ['agent.send_keys'],
-    ['pane.send_text'],
+    ['terminal.keys'],
+    ['terminal.keys', 'terminal.send'],
+    ['terminal.send'],
+    ['terminal.keys'],
+    ['terminal.send'],
   ]
   for (const [index, flow] of flows.entries()) {
     fake.setRead(flow.id, screen(flow.read))

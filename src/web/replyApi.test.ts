@@ -46,9 +46,9 @@ afterEach(() => {
 describe('sendReply', () => {
   it('posts exactly the request with the token and JSON content type', async () => {
     const e = env(json({ sent: 1 }, 200))
-    await expect(sendReply('w1:p1', request, e.value)).resolves.toEqual({ kind: 'sent' })
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({ kind: 'sent' })
     const [url, init] = e.fetch.mock.calls[0] ?? []
-    expect(url).toBe('/api/sessions/w1%3Ap1/reply')
+    expect(url).toBe('/api/sessions/t1/reply')
     expect(init?.method).toBe('POST')
     expect(init?.headers).toEqual({
       'Content-Type': 'application/json',
@@ -61,14 +61,14 @@ describe('sendReply', () => {
     document.head.innerHTML = '<meta name="meerkat-token" content="from-meta">'
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json({ sent: 1 }, 200))
     vi.stubGlobal('fetch', fetch)
-    await sendReply('p1', request)
+    await sendReply('t1', request)
     const headers = fetch.mock.calls[0]?.[1]?.headers as Record<string, string>
     expect(headers['X-Meerkat-Token']).toBe('from-meta')
   })
 
   it('returns the new prompt for prompt_changed', async () => {
     const e = env(json({ error: 'prompt_changed', prompt: changed }, 409))
-    await expect(sendReply('p1', request, e.value)).resolves.toEqual({
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({
       kind: 'prompt_changed',
       prompt: changed,
     })
@@ -96,12 +96,12 @@ describe('sendReply', () => {
     [409, { error: 'prompt_changed' }, 'Reply failed (409)'],
   ])('maps %i %o to an error message', async (status, body, message) => {
     const e = env(json(body, status))
-    await expect(sendReply('p1', request, e.value)).resolves.toEqual({ kind: 'error', message })
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({ kind: 'error', message })
   })
 
   it('reports a partial Herdr send as unsure so the output is refetched', async () => {
     const e = env(json({ error: 'herdr_error', code: 'timeout', sent: 1 }, 502))
-    await expect(sendReply('p1', request, e.value)).resolves.toEqual({
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({
       kind: 'unsure',
       message: 'Herdr stopped after 1 of the steps (timeout); check the output',
     })
@@ -109,7 +109,7 @@ describe('sendReply', () => {
 
   it('reports an uncertain Herdr send as unsure even when no step finished', async () => {
     const e = env(json({ error: 'herdr_error', code: 'unknown', sent: 0, uncertain: true }, 502))
-    await expect(sendReply('p1', request, e.value)).resolves.toEqual({
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({
       kind: 'unsure',
       message: "Meerkat can't tell whether Herdr typed the input (unknown); check the output",
     })
@@ -117,7 +117,7 @@ describe('sendReply', () => {
 
   it('treats a malformed prompt in prompt_changed as a failure', async () => {
     const e = env(json({ error: 'prompt_changed', prompt: { kind: 'permission' } }, 409))
-    await expect(sendReply('p1', request, e.value)).resolves.toEqual({
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({
       kind: 'error',
       message: 'Reply failed (409)',
     })
@@ -125,7 +125,7 @@ describe('sendReply', () => {
 
   it('reports a network failure as unsure without claiming nothing was sent', async () => {
     const e = env(new TypeError('network'))
-    await expect(sendReply('p1', request, e.value)).resolves.toEqual({
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({
       kind: 'unsure',
       message: 'Could not reach Meerkat; check the output before trying again',
     })
@@ -133,10 +133,10 @@ describe('sendReply', () => {
 
   it('reloads once on 403', async () => {
     const e = env(json({ error: 'forbidden' }, 403))
-    await expect(sendReply('p1', request, e.value)).resolves.toEqual({ kind: 'reloading' })
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({ kind: 'reloading' })
     expect(e.reload).toHaveBeenCalledTimes(1)
     expect(e.store.getItem(RELOAD_FLAG)).toBe('tok-123')
-    await expect(sendReply('p1', request, e.value)).resolves.toEqual({
+    await expect(sendReply('t1', request, e.value)).resolves.toEqual({
       kind: 'error',
       message: 'Meerkat refused the request; reload the page and try again',
     })
@@ -145,12 +145,12 @@ describe('sendReply', () => {
 
   it('reloads once more on 403 after the token changed', async () => {
     const e = env(json({ error: 'forbidden' }, 403))
-    await sendReply('p1', request, e.value)
+    await sendReply('t1', request, e.value)
     const renewed: ReplyEnv = { ...e.value, token: () => 'tok-456' }
-    await expect(sendReply('p1', request, renewed)).resolves.toEqual({ kind: 'reloading' })
+    await expect(sendReply('t1', request, renewed)).resolves.toEqual({ kind: 'reloading' })
     expect(e.reload).toHaveBeenCalledTimes(2)
     expect(e.store.getItem(RELOAD_FLAG)).toBe('tok-456')
-    await expect(sendReply('p1', request, renewed)).resolves.toEqual({
+    await expect(sendReply('t1', request, renewed)).resolves.toEqual({
       kind: 'error',
       message: 'Meerkat refused the request; reload the page and try again',
     })
@@ -160,7 +160,7 @@ describe('sendReply', () => {
   it('leaves the reload flag alone after a request that is not refused', async () => {
     const e = env(json({ sent: 1 }, 200))
     e.store.setItem(RELOAD_FLAG, 'tok-123')
-    await sendReply('p1', request, e.value)
+    await sendReply('t1', request, e.value)
     expect(e.store.getItem(RELOAD_FLAG)).toBe('tok-123')
   })
 
@@ -172,7 +172,7 @@ describe('sendReply', () => {
         throw new Error('blocked')
       },
     }
-    await expect(sendReply('p1', request, broken)).resolves.toEqual({
+    await expect(sendReply('t1', request, broken)).resolves.toEqual({
       kind: 'error',
       message: 'Meerkat refused the request; reload the page and try again',
     })

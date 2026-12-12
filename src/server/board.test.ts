@@ -131,7 +131,7 @@ describe('boardFromAgents', () => {
     expect(second.cards.get('p1')).toMatchObject({ since: 3000, sinceIsLowerBound: false })
   })
 
-  it('removes panes that are gone', () => {
+  it('removes terminals that are gone', () => {
     const first = boardFromAgents(
       null,
       snapshot([agent('p1', 'idle'), agent('p2', 'idle')]),
@@ -171,7 +171,7 @@ describe('applyStatusEvent', () => {
     expect(next.cards.get('p1')).toMatchObject({ since: 4200, sinceIsLowerBound: false })
   })
 
-  it('returns the same state for unknown panes and unchanged statuses', () => {
+  it('returns the same state for unknown terminals and unchanged statuses', () => {
     expect(applyStatusEvent(state, { address: 'nope', status: 'done' }, 5000)).toBe(state)
     expect(applyStatusEvent(state, { address: 'p1', status: 'working' }, 5000)).toBe(state)
   })
@@ -319,7 +319,7 @@ describe('statusEpoch', () => {
     expect(state.cards.get('p1')?.statusEpoch).toBe(2)
   })
 
-  it('gives new cards and re-added panes the next counter value', () => {
+  it('gives new cards and re-added terminals the next counter value', () => {
     const first = boardFromAgents(null, snapshot([agent('p1', 'idle')]), 1000, HOME)
     const added = boardFromAgents(
       first,

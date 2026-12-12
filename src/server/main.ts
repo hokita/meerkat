@@ -2,9 +2,9 @@ import { realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { createHerdrClient } from './herdr/client.js'
-import { createReplySender } from './herdr/reply-sender.js'
 import { createToken } from './guard.js'
+import { createHcClient } from './hc/client.js'
+import { createReplySender } from './hc/reply-sender.js'
 import { createHttpServer, listen } from './http.js'
 import { createSupervisor } from './supervisor.js'
 
@@ -27,14 +27,16 @@ function parsePort(value: string | undefined): number {
 export function readConfig(env: NodeJS.ProcessEnv, home: string): MeerkatConfig {
   return {
     port: parsePort(env.MEERKAT_PORT),
-    socketPath: env.MEERKAT_HERDR_SOCKET ?? path.join(home, '.config', 'herdr', 'herdr.sock'),
+    socketPath:
+      env.MEERKAT_HC_SOCKET ??
+      path.join(home, '.local', 'state', 'herdr-core', 'default', 'default.sock'),
     staticDir: fileURLToPath(new URL('../web', import.meta.url)),
   }
 }
 
 export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const config = readConfig(env, home)
-  const client = createHerdrClient({ socketPath: config.socketPath })
+  const client = createHcClient({ socketPath: config.socketPath })
   const supervisor = createSupervisor({ client, home })
   const server = createHttpServer({
     supervisor,
