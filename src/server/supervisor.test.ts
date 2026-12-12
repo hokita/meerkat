@@ -147,6 +147,28 @@ describe('supervisor', () => {
     await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.title).toBe('Fix the login bug'))
   })
 
+  it('applies events that arrive in the same chunk as the subscription snapshot', async () => {
+    const fake = await startFake()
+    const event = (type: string, address: string, data: object) =>
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'event',
+        params: { type, terminal: address, seq: 500, data },
+      })
+    fake.setSubscribeTrailer([
+      event('status', 't1', { status: { app: 'claude-code', state: 'blocked' }, status_ms: 7000 }),
+      event('title', 't2', { title: 'Fix the login bug' }),
+    ])
+    const supervisor = supervise(clientFor(fake))
+    supervisor.start()
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    await vi.waitFor(() =>
+      expect(cardOf(supervisor, 't1')).toMatchObject({ status: 'blocked', since: 7000 })
+    )
+    expect(cardOf(supervisor, 't2')?.title).toBe('Fix the login bug')
+    expect(count(fake, 'terminal.list')).toBe(0)
+  })
+
   it('ignores junk and heartbeats, and survives a throwing listener', async () => {
     const fake = await startFake()
     const supervisor = supervise(clientFor(fake))

@@ -90,6 +90,7 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
   let listInFlight = false
   let eventsDuringList = false
   let statusesDuringList: ReceivedStatus[] = []
+  let backlog: StreamItem[] | null = null
   let wake: (() => void) | null = null
   let debounceTimer: NodeJS.Timeout | null = null
   let reconcileTimer: NodeJS.Timeout | null = null
@@ -276,8 +277,11 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
           }
           return
         }
-        handleItem(parseStreamLine(line))
+        const item = parseStreamLine(line)
+        if (backlog === null) handleItem(item)
+        else backlog.push(item)
       })
+      backlog = []
       subscription = opened
       armSilence()
       void opened.ended.then((error) => {
@@ -301,6 +305,9 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     if (stopped) return
     if (outcome === 'signal') throw new StreamFailure('hc did not start the event stream')
     adopt(outcome, [])
+    const replay = backlog ?? []
+    backlog = null
+    for (const item of replay) handleItem(item)
     backoff = backoffInitialMs
     while (!stopped) {
       await waitForSignal()

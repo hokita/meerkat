@@ -25,6 +25,7 @@ export interface FakeHc {
   setRead(address: string, text: string | null, why?: string | null): void
   setListDelay(ms: number): void
   setSubscribeError(error: FakeError | null): void
+  setSubscribeTrailer(lines: string[]): void
   setReplyError(error: FakeError | null): void
   setReplyDelay(ms: number): void
   onInput(handler: ((request: ReceivedRequest) => void) | null): void
@@ -103,6 +104,7 @@ export async function startFakeHc(options: FakeHcOptions): Promise<FakeHc> {
   let listDelayMs = 0
   let replyDelayMs = 0
   let subscribeError: FakeError | null = null
+  let subscribeTrailer: string[] = []
   let replyError: FakeError | null = null
   let inputHandler: ((request: ReceivedRequest) => void) | null = null
   let seq = 100
@@ -146,6 +148,9 @@ export async function startFakeHc(options: FakeHcOptions): Promise<FakeHc> {
     },
     setSubscribeError(error) {
       subscribeError = error
+    },
+    setSubscribeTrailer(lines) {
+      subscribeTrailer = lines
     },
     setReplyError(error) {
       replyError = error
@@ -207,7 +212,8 @@ export async function startFakeHc(options: FakeHcOptions): Promise<FakeHc> {
         return
       }
       subscribers.add(socket)
-      socket.write(line({ id, result: { seq, channel: null, terminals } }))
+      const trailer = subscribeTrailer.map((raw) => `${raw}\n`).join('')
+      socket.write(`${line({ id, result: { seq, channel: null, terminals } })}${trailer}`)
     } else if (method === 'terminal.read') {
       const address = args['terminal']
       const read = typeof address === 'string' ? reads.get(address) : undefined
