@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  fakeAgent,
-  fakeSnapshot,
-  startFakeHerdr,
-  type FakeHerdr,
-} from '../../test-support/fake-herdr.js'
-import { READ_METHODS } from './herdr/allowlist.js'
-import { createHerdrClient, type HerdrClient } from './herdr/client.js'
+import { fakeTerminal, startFakeHc, type FakeHc } from '../../test-support/fake-hc.js'
+import { READ_METHODS } from './hc/allowlist.js'
+import { createHcClient, type HcClient } from './hc/client.js'
 import { createSupervisor, type Supervisor, type SupervisorState } from './supervisor.js'
 
 const TIMINGS = { debounceMs: 5, backoffInitialMs: 10, backoffMaxMs: 40, reconcileMs: 200 }
@@ -14,7 +9,7 @@ const HOME = '/Users/u'
 const PROGRESS = { progressIntervalMs: 50 }
 
 const supervisors: Supervisor[] = []
-const fakes: FakeHerdr[] = []
+const fakes: FakeHc[] = []
 const allReceived: string[] = []
 
 afterEach(async () => {
@@ -25,16 +20,18 @@ afterEach(async () => {
   }
 })
 
-async function startFake(
-  agents = [fakeAgent({ pane_id: 'wJ:p1' }), fakeAgent({ pane_id: 'wK:p1' })]
-) {
-  const fake = await startFakeHerdr({ snapshot: fakeSnapshot({ agents }) })
+function idle(address: string, state = 'idle') {
+  return fakeTerminal({ address, status: { app: 'claude-code', state } })
+}
+
+async function startFake(terminals: unknown[] = [idle('t1'), idle('t2')]) {
+  const fake = await startFakeHc({ terminals })
   fakes.push(fake)
   return fake
 }
 
 function supervise(
-  client: HerdrClient,
+  client: HcClient,
   overrides: Partial<Parameters<typeof createSupervisor>[0]> = {}
 ) {
   const supervisor = createSupervisor({
@@ -48,44 +45,42 @@ function supervise(
   return supervisor
 }
 
-function methods(fake: FakeHerdr): string[] {
-  return fake.received.map((request) => request.method)
+function clientFor(fake: FakeHc): HcClient {
+  return createHcClient({ socketPath: fake.socketPath })
 }
 
-function count(fake: FakeHerdr, method: string): number {
-  return methods(fake).filter((m) => m === method).length
+function count(fake: FakeHc, method: string): number {
+  return fake.received.filter((request) => request.method === method).length
 }
 
-function paneIds(state: SupervisorState): string[] {
+function addresses(state: SupervisorState): string[] {
   return [...state.board.waiting, ...state.board.done, ...state.board.working, ...state.board.idle]
-    .map((card) => card.paneId)
+    .map((card) => card.address)
     .sort()
 }
 
-function cardOf(supervisor: Supervisor, paneId: string) {
+function cardOf(supervisor: Supervisor, address: string) {
   const board = supervisor.current().board
   return [...board.waiting, ...board.done, ...board.working, ...board.idle].find(
-    (card) => card.paneId === paneId
+    (card) => card.address === address
   )
 }
 
-function subscribedPanes(fake: FakeHerdr, index: number): string[] {
-  const subscribes = fake.received.filter((request) => request.method === 'events.subscribe')
-  const params = subscribes[index]?.params as { subscriptions: { pane_id?: string }[] }
-  return params.subscriptions.flatMap((s) => (s.pane_id ? [s.pane_id] : [])).sort()
+function done(supervisor: Supervisor): string[] {
+  return supervisor.current().board.done.map((card) => card.address)
 }
 
 describe('supervisor', () => {
   it('starts connecting with an empty board', () => {
-    const supervisor = supervise(createHerdrClient({ socketPath: '/nonexistent/h.sock' }))
+    const supervisor = supervise(createHcClient({ socketPath: '/nonexistent/c.sock' }))
     expect(supervisor.current()).toEqual({
       herdr: 'connecting',
       board: { waiting: [], done: [], working: [], idle: [] },
     })
   })
 
-  it('goes from connecting to disconnected when the first snapshot fails', async () => {
-    const supervisor = supervise(createHerdrClient({ socketPath: '/nonexistent/h.sock' }))
+  it('goes from connecting to disconnected when hc is not there', async () => {
+    const supervisor = supervise(createHcClient({ socketPath: '/nonexistent/c.sock' }))
     const connections: string[] = []
     supervisor.onChange((state) => connections.push(state.herdr))
     supervisor.start()
@@ -93,67 +88,88 @@ describe('supervisor', () => {
     expect(connections).toEqual(['disconnected'])
   })
 
-  it('goes from connecting straight to connected when the first snapshot succeeds', async () => {
+  it('builds the board from the subscription snapshot with one request', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const supervisor = supervise(clientFor(fake), { reconcileMs: 60_000 })
     const connections: string[] = []
     supervisor.onChange((state) => connections.push(state.herdr))
     supervisor.start()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
     expect(connections[0]).toBe('connected')
-    expect(connections).not.toContain('disconnected')
+    expect(addresses(supervisor.current())).toEqual(['t1', 't2'])
+    expect(fake.received.filter((r) => r.method !== 'terminal.read')).toEqual([
+      { method: 'events.subscribe', params: {} },
+    ])
   })
 
-  it('connects, builds the board, snapshots then subscribes once for every agent pane', async () => {
-    const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+  it('leaves out plain programs and finished terminals', async () => {
+    const fake = await startFake([
+      idle('t1'),
+      fakeTerminal({ address: 't2', status: null }),
+      fakeTerminal({ address: 't3', state: 'finished' }),
+    ])
+    const supervisor = supervise(clientFor(fake))
     supervisor.start()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(2))
-    expect(paneIds(supervisor.current())).toEqual(['wJ:p1', 'wK:p1'])
-    expect(methods(fake).filter((method) => method !== 'agent.read')).toEqual([
-      'session.snapshot',
-      'events.subscribe',
-      'session.snapshot',
-    ])
-    expect(subscribedPanes(fake, 0)).toEqual(['wJ:p1', 'wK:p1'])
+    expect(addresses(supervisor.current())).toEqual(['t1'])
   })
 
-  it('moves a card to Done on a status event and notifies', async () => {
+  it('moves a card on a status event and uses the core status time', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const supervisor = supervise(clientFor(fake))
     const seen: SupervisorState[] = []
     supervisor.onChange((state) => seen.push(state))
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
-    fake.pushStatus('wJ:p1', 'done')
-    await vi.waitFor(() =>
-      expect(supervisor.current().board.done.map((c) => c.paneId)).toEqual(['wJ:p1'])
-    )
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.pushStatus('t1', 'done', 4242)
+    await vi.waitFor(() => expect(done(supervisor)).toEqual(['t1']))
+    expect(cardOf(supervisor, 't1')).toMatchObject({ since: 4242, sinceIsLowerBound: false })
     expect(seen.at(-1)?.board.done).toHaveLength(1)
   })
 
-  it('does not notify when nothing changed and survives a throwing listener', async () => {
+  it('puts an error status in Waiting for you', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const supervisor = supervise(clientFor(fake))
+    supervisor.start()
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.pushStatus('t2', 'error')
+    await vi.waitFor(() =>
+      expect(supervisor.current().board.waiting.map((card) => card.address)).toEqual(['t2'])
+    )
+  })
+
+  it('updates the title on a title event', async () => {
+    const fake = await startFake()
+    const supervisor = supervise(clientFor(fake))
+    supervisor.start()
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.pushEvent('title', 't1', { title: 'Fix the login bug' })
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.title).toBe('Fix the login bug'))
+  })
+
+  it('ignores junk and heartbeats, and survives a throwing listener', async () => {
+    const fake = await startFake()
+    const supervisor = supervise(clientFor(fake))
     const seen: SupervisorState[] = []
     supervisor.onChange(() => {
       throw new Error('listener failure')
     })
     supervisor.onChange((state) => seen.push(state))
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
     const before = seen.length
-    fake.pushStatus('wJ:p1', 'idle')
+    fake.pushStatus('t1', 'idle')
     fake.pushRaw('not json')
-    fake.pushStatus('wJ:p1', 'done')
+    fake.heartbeat()
+    fake.pushEvent('turn', 't1', { turn: 4 })
+    fake.pushStatus('t1', 'done')
     await vi.waitFor(() => expect(seen.length).toBe(before + 1))
     expect(supervisor.current().herdr).toBe('connected')
   })
 
   it('stops notifying a listener once unsubscribed', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const supervisor = supervise(clientFor(fake))
     const listener = vi.fn()
     const unsubscribe = supervisor.onChange(listener)
     unsubscribe()
@@ -162,199 +178,185 @@ describe('supervisor', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 
-  it('re-snapshots and re-subscribes when a status arrives for an unknown pane', async () => {
+  it('lists terminals when a status arrives for an unknown terminal', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const supervisor = supervise(clientFor(fake))
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
-    fake.setSnapshot(
-      fakeSnapshot({
-        agents: [
-          fakeAgent({ pane_id: 'wJ:p1' }),
-          fakeAgent({ pane_id: 'wK:p1' }),
-          fakeAgent({ pane_id: 'wL:p1' }),
-        ],
-      })
-    )
-    fake.pushStatus('wL:p1', 'working')
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(2))
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(4))
-    expect(subscribedPanes(fake, 1)).toEqual(['wJ:p1', 'wK:p1', 'wL:p1'])
-    expect(paneIds(supervisor.current())).toEqual(['wJ:p1', 'wK:p1', 'wL:p1'])
-    expect(supervisor.current().herdr).toBe('connected')
-  })
-
-  it('re-snapshots and re-subscribes on a topology event', async () => {
-    const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
-    supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
-    fake.setSnapshot(
-      fakeSnapshot({
-        agents: [fakeAgent({ pane_id: 'wJ:p1' }), fakeAgent({ pane_id: 'wM:p1' })],
-      })
-    )
-    fake.pushRaw('{"event":"pane_created","data":{"type":"pane_created"}}')
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(2))
-    expect(subscribedPanes(fake, 1)).toEqual(['wJ:p1', 'wM:p1'])
-    expect(paneIds(supervisor.current())).toEqual(['wJ:p1', 'wM:p1'])
-  })
-
-  it('collapses a burst of topology events into one extra snapshot', async () => {
-    const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      debounceMs: 30,
-    })
-    supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(2))
-    for (let i = 0; i < 3; i += 1) fake.pushRaw('{"event":"pane_created","data":{}}')
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(3))
-    await new Promise((resolve) => setTimeout(resolve, 80))
-    expect(count(fake, 'session.snapshot')).toBe(3)
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.setTerminals([idle('t1'), idle('t2'), idle('t3', 'working')])
+    fake.pushStatus('t3', 'working')
+    await vi.waitFor(() => expect(addresses(supervisor.current())).toEqual(['t1', 't2', 't3']))
     expect(count(fake, 'events.subscribe')).toBe(1)
   })
 
-  it('does not lose a topology event that arrives while a snapshot is in flight', async () => {
+  it.each(['created', 'finished', 'removed', 'lost', 'labels'])(
+    'lists terminals after a %s event',
+    async (type) => {
+      const fake = await startFake()
+      const supervisor = supervise(clientFor(fake))
+      supervisor.start()
+      await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+      fake.setTerminals([idle('t1'), idle('t4')])
+      fake.pushEvent(type, 't4')
+      await vi.waitFor(() => expect(addresses(supervisor.current())).toEqual(['t1', 't4']))
+      expect(count(fake, 'events.subscribe')).toBe(1)
+    }
+  )
+
+  it('drops a card whose agent cleared its status', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      reconcileMs: 60000,
-    })
+    const supervisor = supervise(clientFor(fake))
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(2))
-    fake.setSnapshotDelay(100)
-    fake.pushRaw('{"event":"pane_created","data":{}}')
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(3))
-    fake.pushRaw('{"event":"pane_created","data":{}}')
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(4))
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.setTerminals([idle('t1'), fakeTerminal({ address: 't2', status: null })])
+    fake.pushStatus('t2', null)
+    await vi.waitFor(() => expect(addresses(supervisor.current())).toEqual(['t1']))
   })
 
-  it('keeps a status that arrives for a known pane while a snapshot is in flight', async () => {
+  it('lists terminals again after a missed notification', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      reconcileMs: 60000,
-    })
+    const supervisor = supervise(clientFor(fake))
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(2))
-    fake.setSnapshotDelay(100)
-    fake.pushRaw('{"event":"pane_created","data":{}}')
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(3))
-    fake.setSnapshot(
-      fakeSnapshot({
-        agents: [
-          fakeAgent({ pane_id: 'wJ:p1', agent_status: 'done' }),
-          fakeAgent({ pane_id: 'wK:p1' }),
-        ],
-      })
-    )
-    fake.pushStatus('wJ:p1', 'done')
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(4))
-    await vi.waitFor(() =>
-      expect(supervisor.current().board.done.map((c) => c.paneId)).toEqual(['wJ:p1'])
-    )
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.setTerminals([idle('t1', 'done')])
+    fake.pushRaw(JSON.stringify({ jsonrpc: '2.0', method: 'missed', params: { seq: 500 } }))
+    await vi.waitFor(() => expect(done(supervisor)).toEqual(['t1']))
+    expect(addresses(supervisor.current())).toEqual(['t1'])
   })
 
-  it('does not let an older in-flight snapshot undo a status event received meanwhile', async () => {
+  it('collapses a burst of topology events into one list', async () => {
+    const fake = await startFake()
+    const supervisor = supervise(clientFor(fake), { debounceMs: 30, reconcileMs: 60_000 })
+    supervisor.start()
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    for (let i = 0; i < 3; i += 1) fake.pushEvent('created', `t${10 + i}`)
+    await vi.waitFor(() => expect(count(fake, 'terminal.list')).toBe(1))
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(count(fake, 'terminal.list')).toBe(1)
+  })
+
+  it('does not lose a topology event that arrives while a list is in flight', async () => {
+    const fake = await startFake()
+    const supervisor = supervise(clientFor(fake), { reconcileMs: 60_000 })
+    supervisor.start()
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.setListDelay(100)
+    fake.pushEvent('created', 't5')
+    await vi.waitFor(() => expect(count(fake, 'terminal.list')).toBe(1))
+    fake.pushEvent('created', 't6')
+    await vi.waitFor(() => expect(count(fake, 'terminal.list')).toBe(2))
+  })
+
+  it('does not let an older in-flight list undo a status event received meanwhile', async () => {
     const fake = await startFake()
     let clock = 1000
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      reconcileMs: 60000,
-      now: () => clock,
-    })
+    const supervisor = supervise(clientFor(fake), { reconcileMs: 60_000, now: () => clock })
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(2))
-    fake.setSnapshotDelay(100)
-    fake.pushRaw('{"event":"pane_created","data":{}}')
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(3))
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.setListDelay(100)
+    fake.pushEvent('created', 't9')
+    await vi.waitFor(() => expect(count(fake, 'terminal.list')).toBe(1))
     clock = 2000
-    fake.pushStatus('wJ:p1', 'done')
-    await vi.waitFor(() =>
-      expect(supervisor.current().board.done.map((c) => c.paneId)).toEqual(['wJ:p1'])
-    )
-    fake.setSnapshotDelay(0)
-    fake.setSnapshot(
-      fakeSnapshot({
-        agents: [
-          fakeAgent({ pane_id: 'wJ:p1', agent_status: 'done' }),
-          fakeAgent({ pane_id: 'wK:p1' }),
-        ],
-      })
-    )
+    fake.pushStatus('t1', 'done')
+    await vi.waitFor(() => expect(done(supervisor)).toEqual(['t1']))
     const seen: SupervisorState[] = []
     supervisor.onChange((state) => seen.push(state))
+    fake.setListDelay(0)
+    fake.setTerminals([idle('t1', 'done'), idle('t2')])
     clock = 3000
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBe(4))
-    const done = seen.map((state) => state.board.done.map((c) => c.paneId))
-    expect(done.every((ids) => ids.includes('wJ:p1'))).toBe(true)
+    await vi.waitFor(() => expect(count(fake, 'terminal.list')).toBe(2))
+    await vi.waitFor(() => expect(seen.length).toBeGreaterThan(0))
+    expect(seen.every((state) => state.board.done.some((c) => c.address === 't1'))).toBe(true)
     expect(supervisor.current().board.done).toEqual([
-      expect.objectContaining({ paneId: 'wJ:p1', since: 2000, sinceIsLowerBound: false }),
+      expect.objectContaining({ address: 't1', since: 2000, sinceIsLowerBound: false }),
     ])
   })
 
-  it('recovers after Herdr restarts mid-stream', async () => {
+  it('recovers after hc restarts mid-stream', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const supervisor = supervise(clientFor(fake))
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
     await fake.stop()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('disconnected'))
-    expect(paneIds(supervisor.current())).toEqual(['wJ:p1', 'wK:p1'])
-    fake.setSnapshot(fakeSnapshot({ agents: [fakeAgent({ pane_id: 'wZ:p1' })] }))
+    expect(addresses(supervisor.current())).toEqual(['t1', 't2'])
+    fake.setTerminals([idle('t7')])
     await fake.restart()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
-    expect(paneIds(supervisor.current())).toEqual(['wZ:p1'])
-    await vi.waitFor(() => expect(subscribedPanes(fake, 1)).toEqual(['wZ:p1']))
+    expect(addresses(supervisor.current())).toEqual(['t7'])
+    expect(count(fake, 'events.subscribe')).toBeGreaterThanOrEqual(2)
   })
 
-  it('treats every status time as a lower bound after an outage, even when nothing looks changed', async () => {
+  it('connects once hc starts after Meerkat', async () => {
+    const fake = await startFake()
+    await fake.stop()
+    const supervisor = supervise(clientFor(fake))
+    supervisor.start()
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('disconnected'))
+    await fake.restart()
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    expect(addresses(supervisor.current())).toEqual(['t1', 't2'])
+  })
+
+  it('treats a silent stream as dead and subscribes again', async () => {
+    const fake = await startFake()
+    const supervisor = supervise(clientFor(fake), { silenceMs: 60, reconcileMs: 60_000 })
+    const connections: string[] = []
+    supervisor.onChange((state) => connections.push(state.herdr))
+    supervisor.start()
+    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBeGreaterThanOrEqual(2))
+    expect(connections).toContain('disconnected')
+  })
+
+  it('stays connected while heartbeats keep arriving', async () => {
+    const fake = await startFake()
+    const supervisor = supervise(clientFor(fake), { silenceMs: 100, reconcileMs: 60_000 })
+    const beat = setInterval(() => fake.heartbeat(), 20)
+    supervisor.start()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    clearInterval(beat)
+    expect(count(fake, 'events.subscribe')).toBe(1)
+    expect(supervisor.current().herdr).toBe('connected')
+  })
+
+  it('treats every status time without a core time as a lower bound after an outage', async () => {
     const fake = await startFake()
     let clock = 1000
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      now: () => clock,
-    })
+    const supervisor = supervise(clientFor(fake), { now: () => clock })
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
     clock = 2000
-    fake.pushStatus('wJ:p1', 'done')
+    fake.pushStatus('t1', 'done')
     await vi.waitFor(() =>
       expect(supervisor.current().board.done).toEqual([
-        expect.objectContaining({ paneId: 'wJ:p1', since: 2000, sinceIsLowerBound: false }),
+        expect.objectContaining({ address: 't1', since: 2000, sinceIsLowerBound: false }),
       ])
     )
     await fake.stop()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('disconnected'))
-    expect(supervisor.current().board.done).toEqual([
-      expect.objectContaining({ paneId: 'wJ:p1', since: 2000, sinceIsLowerBound: false }),
-    ])
-    fake.setSnapshot(
-      fakeSnapshot({
-        agents: [
-          fakeAgent({ pane_id: 'wJ:p1', agent_status: 'done' }),
-          fakeAgent({ pane_id: 'wK:p1' }),
-        ],
-      })
-    )
+    fake.setTerminals([idle('t1', 'done'), idle('t2')])
     clock = 5000
     await fake.restart()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
-    const { waiting, done, working, idle } = supervisor.current().board
+    const { waiting, done: finished, working, idle: resting } = supervisor.current().board
     expect(waiting).toEqual([])
-    expect(done.map((card) => card.paneId)).toEqual(['wJ:p1'])
-    for (const card of [...done, ...working, ...idle]) {
+    expect(finished.map((card) => card.address)).toEqual(['t1'])
+    for (const card of [...finished, ...working, ...resting]) {
       expect(card).toMatchObject({ since: 5000, sinceIsLowerBound: true })
     }
   })
 
-  it('stays disconnected while Herdr is absent, backing off up to the cap, then connects', async () => {
+  it('backs off up to the cap while hc is absent, then connects', async () => {
     const fake = await startFake()
     await fake.stop()
-    const real = createHerdrClient({ socketPath: fake.socketPath })
+    const real = clientFor(fake)
     const attempts: number[] = []
-    const client: HerdrClient = {
-      request(method, params) {
+    const client: HcClient = {
+      request: (method, params) => real.request(method, params),
+      subscribe(onLine) {
         attempts.push(performance.now())
-        return real.request(method, params)
+        return real.subscribe(onLine)
       },
-      subscribe: (params, onLine) => real.subscribe(params, onLine),
     }
     const supervisor = supervise(client)
     supervisor.start()
@@ -371,14 +373,14 @@ describe('supervisor', () => {
   it('logs why Herdr is not reachable once per disconnect', async () => {
     const fake = await startFake()
     await fake.stop()
-    const real = createHerdrClient({ socketPath: fake.socketPath })
+    const real = clientFor(fake)
     let attempts = 0
-    const client: HerdrClient = {
-      request(method, params) {
+    const client: HcClient = {
+      request: (method, params) => real.request(method, params),
+      subscribe(onLine) {
         attempts += 1
-        return real.request(method, params)
+        return real.subscribe(onLine)
       },
-      subscribe: (params, onLine) => real.subscribe(params, onLine),
     }
     const logged: string[] = []
     const supervisor = supervise(client, { log: (message) => logged.push(message) })
@@ -392,43 +394,16 @@ describe('supervisor', () => {
     await vi.waitFor(() => expect(logged).toHaveLength(2))
   })
 
-  it('confirms with one snapshot once the subscription has started', async () => {
+  it('backs off while hc keeps rejecting the subscription', async () => {
     const fake = await startFake()
-    const real = createHerdrClient({ socketPath: fake.socketPath })
-    const client: HerdrClient = {
-      request: (method, params) => real.request(method, params),
-      subscribe(params, onLine) {
-        fake.setSnapshot(
-          fakeSnapshot({
-            agents: [
-              fakeAgent({ pane_id: 'wJ:p1', agent_status: 'done' }),
-              fakeAgent({ pane_id: 'wK:p1' }),
-            ],
-          })
-        )
-        return real.subscribe(params, onLine)
-      },
-    }
-    const supervisor = supervise(client, { reconcileMs: 60000 })
-    supervisor.start()
-    await vi.waitFor(() =>
-      expect(supervisor.current().board.done.map((c) => c.paneId)).toEqual(['wJ:p1'])
-    )
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(count(fake, 'session.snapshot')).toBe(2)
-    expect(count(fake, 'events.subscribe')).toBe(1)
-  })
-
-  it('backs off while Herdr keeps rejecting the subscription', async () => {
-    const fake = await startFake()
-    fake.setSubscribeError({ code: 'invalid_request', message: 'no' })
-    const real = createHerdrClient({ socketPath: fake.socketPath })
+    fake.setSubscribeError({ kind: 'unavailable', message: 'no' })
+    const real = clientFor(fake)
     const attempts: number[] = []
-    const client: HerdrClient = {
+    const client: HcClient = {
       request: (method, params) => real.request(method, params),
-      subscribe(params, onLine) {
+      subscribe(onLine) {
         attempts.push(performance.now())
-        return real.subscribe(params, onLine)
+        return real.subscribe(onLine)
       },
     }
     const supervisor = supervise(client)
@@ -441,97 +416,82 @@ describe('supervisor', () => {
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
   })
 
-  it('treats a stream error item as a disconnect and recovers', async () => {
+  it('treats an error on the stream as a disconnect and recovers', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const supervisor = supervise(clientFor(fake))
     const connections: string[] = []
     supervisor.onChange((state) => connections.push(state.herdr))
     supervisor.start()
     await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
-    fake.pushRaw('{"error":{"code":"internal","message":"boom"}}')
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.pushRaw(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'boom', data: { kind: 'internal' } },
+      })
+    )
     await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(2))
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
     expect(connections).toEqual(['connected', 'disconnected', 'connected'])
   })
 
-  it('does not flicker to disconnected when it re-subscribes deliberately', async () => {
+  it('lists terminals every reconcile interval without subscribing again', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
-    const connections: string[] = []
-    supervisor.onChange((state) => connections.push(state.herdr))
+    const supervisor = supervise(clientFor(fake), { reconcileMs: 50 })
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
-    fake.setSnapshot(fakeSnapshot({ agents: [fakeAgent({ pane_id: 'wN:p1' })] }))
-    fake.pushRaw('{"event":"pane_created","data":{}}')
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(2))
-    await vi.waitFor(() => expect(paneIds(supervisor.current())).toEqual(['wN:p1']))
-    expect(connections).not.toContain('disconnected')
-  })
-
-  it('takes a fresh snapshot every reconcile interval without re-subscribing', async () => {
-    const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      reconcileMs: 50,
-    })
-    supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'session.snapshot')).toBeGreaterThanOrEqual(3))
+    await vi.waitFor(() => expect(count(fake, 'terminal.list')).toBeGreaterThanOrEqual(2))
     expect(count(fake, 'events.subscribe')).toBe(1)
     expect(supervisor.current().herdr).toBe('connected')
   })
 
   it('picks up changes found by reconcile', async () => {
     const fake = await startFake()
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      reconcileMs: 50,
-    })
+    const supervisor = supervise(clientFor(fake), { reconcileMs: 50 })
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
-    fake.setSnapshot(fakeSnapshot({ agents: [fakeAgent({ pane_id: 'wQ:p1' })] }))
-    await vi.waitFor(() => expect(paneIds(supervisor.current())).toEqual(['wQ:p1']))
-    await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(2))
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    fake.setTerminals([idle('t8')])
+    await vi.waitFor(() => expect(addresses(supervisor.current())).toEqual(['t8']))
   })
 
   it('records a reply on the card, publishes it and expires it on the reconcile tick', async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'blocked' })])
+    const fake = await startFake([idle('t1', 'blocked')])
     let clock = 1000
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      reconcileMs: 50,
-      now: () => clock,
-    })
+    const supervisor = supervise(clientFor(fake), { reconcileMs: 50, now: () => clock })
     supervisor.start()
-    await vi.waitFor(() => expect(supervisor.card('wJ:p1')).toBeDefined())
+    await vi.waitFor(() => expect(supervisor.card('t1')).toBeDefined())
     expect(supervisor.card('nope')).toBeUndefined()
     const published: unknown[] = []
     supervisor.onChange((state) => published.push(state))
-    supervisor.recordReply('wJ:p1', 'Yes')
-    expect(supervisor.card('wJ:p1')?.lastReply).toEqual({ summary: 'Yes', at: 1000, epoch: 0 })
-    expect(cardOf(supervisor, 'wJ:p1')?.lastReply?.summary).toBe('Yes')
+    supervisor.recordReply('t1', 'Yes')
+    expect(supervisor.card('t1')?.lastReply).toEqual({ summary: 'Yes', at: 1000, epoch: 0 })
+    expect(cardOf(supervisor, 't1')?.lastReply?.summary).toBe('Yes')
     expect(published).toHaveLength(1)
     clock = 1000 + 600_000
-    await vi.waitFor(() => expect(supervisor.card('wJ:p1')?.lastReply).toBeNull())
+    await vi.waitFor(() => expect(supervisor.card('t1')?.lastReply).toBeNull())
   })
 
   it('markSent bumps the card epoch, keeps the reply and publishes', async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'blocked' })])
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const fake = await startFake([idle('t1', 'blocked')])
+    const supervisor = supervise(clientFor(fake))
     supervisor.start()
-    await vi.waitFor(() => expect(supervisor.card('wJ:p1')).toBeDefined())
-    supervisor.recordReply('wJ:p1', 'Yes')
-    const before = supervisor.card('wJ:p1')?.statusEpoch ?? -1
+    await vi.waitFor(() => expect(supervisor.card('t1')).toBeDefined())
+    supervisor.recordReply('t1', 'Yes')
+    const before = supervisor.card('t1')?.statusEpoch ?? -1
     const published: unknown[] = []
     supervisor.onChange((state) => published.push(state))
-    supervisor.markSent('wJ:p1')
-    expect(supervisor.card('wJ:p1')?.statusEpoch).toBeGreaterThan(before)
-    expect(supervisor.card('wJ:p1')?.lastReply?.summary).toBe('Yes')
+    supervisor.markSent('t1')
+    expect(supervisor.card('t1')?.statusEpoch).toBeGreaterThan(before)
+    expect(supervisor.card('t1')?.lastReply?.summary).toBe('Yes')
     expect(published).toHaveLength(1)
     supervisor.markSent('nope')
     expect(published).toHaveLength(1)
   })
 
-  it('does not publish a reply for an unknown pane', async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'blocked' })])
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+  it('does not publish a reply for an unknown terminal', async () => {
+    const fake = await startFake([idle('t1', 'blocked')])
+    const supervisor = supervise(clientFor(fake))
     supervisor.start()
-    await vi.waitFor(() => expect(supervisor.card('wJ:p1')).toBeDefined())
+    await vi.waitFor(() => expect(supervisor.card('t1')).toBeDefined())
     const published: unknown[] = []
     supervisor.onChange((state) => published.push(state))
     supervisor.recordReply('nope', 'Yes')
@@ -539,44 +499,41 @@ describe('supervisor', () => {
   })
 
   it('keeps status epochs increasing across an observation gap', async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'blocked' })])
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }))
+    const fake = await startFake([idle('t1', 'blocked')])
+    const supervisor = supervise(clientFor(fake))
     supervisor.start()
-    await vi.waitFor(() => expect(supervisor.card('wJ:p1')).toBeDefined())
-    const before = supervisor.card('wJ:p1')?.statusEpoch ?? -1
+    await vi.waitFor(() => expect(supervisor.card('t1')).toBeDefined())
+    const before = supervisor.card('t1')?.statusEpoch ?? -1
     await fake.stop()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('disconnected'))
     await fake.restart()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
-    expect(supervisor.card('wJ:p1')?.statusEpoch).toBeGreaterThan(before)
+    expect(supervisor.card('t1')?.statusEpoch).toBeGreaterThan(before)
   })
 
   it('stop closes the subscription and makes no further requests', async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'working' })])
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      reconcileMs: 20,
-      ...PROGRESS,
-    })
+    const fake = await startFake([idle('t1', 'working')])
+    fake.setRead('t1', '⏺ Halfway there.')
+    const supervisor = supervise(clientFor(fake), { reconcileMs: 20, ...PROGRESS })
     supervisor.start()
     await vi.waitFor(() => expect(count(fake, 'events.subscribe')).toBe(1))
-    await vi.waitFor(() => expect(count(fake, 'agent.read')).toBeGreaterThan(1))
+    await vi.waitFor(() => expect(count(fake, 'terminal.read')).toBeGreaterThan(1))
     await supervisor.stop()
     const total = fake.received.length
     const connections = fake.connectionCount
-    fake.pushStatus('wJ:p1', 'done')
+    fake.pushStatus('t1', 'done')
     await new Promise((resolve) => setTimeout(resolve, 80))
     expect(fake.received.length).toBe(total)
     expect(fake.connectionCount).toBe(connections)
   })
 
-  it('cards get progress after the first snapshot', async () => {
+  it('cards get progress after they appear', async () => {
     const fake = await startFake()
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), PROGRESS)
+    fake.setRead('t1', '⏺ Halfway there.')
+    const supervisor = supervise(clientFor(fake), PROGRESS)
     supervisor.start()
     await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress).toMatchObject({
+      expect(cardOf(supervisor, 't1')?.progress).toMatchObject({
         text: 'Halfway there.',
         sinceIsLowerBound: true,
       })
@@ -584,129 +541,103 @@ describe('supervisor', () => {
   })
 
   it("a working card's progress updates on the interval", async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'working' })])
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), PROGRESS)
+    const fake = await startFake([idle('t1', 'working')])
+    fake.setRead('t1', '⏺ Halfway there.', 'working')
+    const supervisor = supervise(clientFor(fake), PROGRESS)
     supervisor.start()
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.progress?.text).toBe('Halfway there.'))
+    fake.setRead('t1', '⏺ Almost done.', 'working')
     await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Halfway there.')
-    )
-    fake.setRead('wJ:p1', '⏺ Almost done.')
-    await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress).toMatchObject({
+      expect(cardOf(supervisor, 't1')?.progress).toMatchObject({
         text: 'Almost done.',
         sinceIsLowerBound: false,
       })
     )
   })
 
-  it('a blocked card shows its newest sentence on a short pane', async () => {
+  it('a blocked card shows its newest sentence from a screen-only read', async () => {
     const fake = await startFake()
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), PROGRESS)
+    fake.setRead('t1', '⏺ Halfway there.')
+    const supervisor = supervise(clientFor(fake), PROGRESS)
     supervisor.start()
-    await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Halfway there.')
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.progress?.text).toBe('Halfway there.'))
+    fake.setRead(
+      't1',
+      '⏺ Need your OK to proceed.\n─────\n Do you want to proceed?\n ❯ 1. Yes',
+      'blocked'
     )
-    fake.setBusyViewport('wJ:p1', 28)
-    fake.setRead('wJ:p1', '⏺ Need your OK to proceed.\n─────\n Do you want to proceed?\n ❯ 1. Yes')
-    fake.pushStatus('wJ:p1', 'blocked')
+    fake.pushStatus('t1', 'blocked')
     await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Need your OK to proceed.')
+      expect(cardOf(supervisor, 't1')?.progress?.text).toBe('Need your OK to proceed.')
     )
   })
 
-  it('a working card on a short pane updates on the interval', async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'working' })])
-    fake.setBusyViewport('wJ:p1', 28)
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), PROGRESS)
-    supervisor.start()
-    await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Halfway there.')
-    )
-    fake.setRead('wJ:p1', '⏺ Almost done.')
-    await vi.waitFor(() => expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Almost done.'))
-  })
-
-  it('a failed busy read keeps the previous sentence and its age', async () => {
+  it('a failed read keeps the previous sentence and its age', async () => {
     const fake = await startFake()
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), PROGRESS)
+    fake.setRead('t1', '⏺ Halfway there.')
+    const supervisor = supervise(clientFor(fake), PROGRESS)
     supervisor.start()
-    await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Halfway there.')
-    )
-    const before = cardOf(supervisor, 'wJ:p1')?.progress
-    fake.setBusyViewport('wJ:p1', 28)
-    fake.setVisibleReadError('wJ:p1', { code: 'agent_not_idle', message: 'x' })
-    fake.setRead('wJ:p1', '⏺ Need your OK to proceed.')
-    const reads = count(fake, 'agent.read')
-    fake.pushStatus('wJ:p1', 'blocked')
-    await vi.waitFor(() => expect(cardOf(supervisor, 'wJ:p1')?.status).toBe('blocked'))
-    await vi.waitFor(() => expect(count(fake, 'agent.read')).toBeGreaterThanOrEqual(reads + 2))
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.progress?.text).toBe('Halfway there.'))
+    const before = cardOf(supervisor, 't1')?.progress
+    fake.setRead('t1', null)
+    const reads = count(fake, 'terminal.read')
+    fake.pushStatus('t1', 'blocked')
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.status).toBe('blocked'))
+    await vi.waitFor(() => expect(count(fake, 'terminal.read')).toBeGreaterThan(reads))
     await new Promise((resolve) => setTimeout(resolve, 2 * PROGRESS.progressIntervalMs))
-    expect(cardOf(supervisor, 'wJ:p1')?.progress).toEqual(before)
+    expect(cardOf(supervisor, 't1')?.progress).toEqual(before)
   })
 
   it('refreshProgress re-reads a card at once', async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'blocked' })])
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), {
-      progressIntervalMs: 60_000,
-    })
+    const fake = await startFake([idle('t1', 'blocked')])
+    fake.setRead('t1', '⏺ Halfway there.')
+    const supervisor = supervise(clientFor(fake), { progressIntervalMs: 60_000 })
     supervisor.start()
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.progress?.text).toBe('Halfway there.'))
+    fake.setRead('t1', '⏺ Answered from Meerkat.')
+    supervisor.refreshProgress('t1')
     await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Halfway there.')
-    )
-    fake.setRead('wJ:p1', '⏺ Answered from Meerkat.')
-    supervisor.refreshProgress('wJ:p1')
-    await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Answered from Meerkat.')
+      expect(cardOf(supervisor, 't1')?.progress?.text).toBe('Answered from Meerkat.')
     )
   })
 
   it('a status change triggers a read of an idle card', async () => {
     const fake = await startFake()
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), PROGRESS)
+    fake.setRead('t1', '⏺ Halfway there.')
+    const supervisor = supervise(clientFor(fake), PROGRESS)
     supervisor.start()
-    await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('Halfway there.')
-    )
-    fake.setRead('wJ:p1', '⏺ All finished.')
-    fake.pushStatus('wJ:p1', 'done')
-    await vi.waitFor(() =>
-      expect(cardOf(supervisor, 'wJ:p1')?.progress?.text).toBe('All finished.')
-    )
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.progress?.text).toBe('Halfway there.'))
+    fake.setRead('t1', '⏺ All finished.')
+    fake.pushStatus('t1', 'done')
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.progress?.text).toBe('All finished.'))
   })
 
-  it('makes no progress reads while Herdr is down and resumes after', async () => {
-    const fake = await startFake([fakeAgent({ pane_id: 'wJ:p1', agent_status: 'working' })])
-    fake.setRead('wJ:p1', '⏺ Halfway there.')
-    const supervisor = supervise(createHerdrClient({ socketPath: fake.socketPath }), PROGRESS)
+  it('makes no progress reads while hc is down and resumes after', async () => {
+    const fake = await startFake([idle('t1', 'working')])
+    fake.setRead('t1', '⏺ Halfway there.')
+    const supervisor = supervise(clientFor(fake), PROGRESS)
     supervisor.start()
-    await vi.waitFor(() => expect(count(fake, 'agent.read')).toBeGreaterThan(1))
+    await vi.waitFor(() => expect(count(fake, 'terminal.read')).toBeGreaterThan(1))
     await fake.stop()
     await vi.waitFor(() => expect(supervisor.current().herdr).toBe('disconnected'))
-    const reads = count(fake, 'agent.read')
+    const reads = count(fake, 'terminal.read')
     await new Promise((resolve) => setTimeout(resolve, 250))
-    expect(count(fake, 'agent.read')).toBe(reads)
+    expect(count(fake, 'terminal.read')).toBe(reads)
     await fake.restart()
-    await vi.waitFor(() => expect(count(fake, 'agent.read')).toBeGreaterThan(reads))
+    await vi.waitFor(() => expect(count(fake, 'terminal.read')).toBeGreaterThan(reads))
   })
 
-  it('stop while Herdr is absent resolves and stops retrying', async () => {
+  it('stop while hc is absent resolves and stops retrying', async () => {
     const fake = await startFake()
     await fake.stop()
-    const real = createHerdrClient({ socketPath: fake.socketPath })
+    const real = clientFor(fake)
     let attempts = 0
-    const client: HerdrClient = {
-      request(method, params) {
+    const client: HcClient = {
+      request: (method, params) => real.request(method, params),
+      subscribe(onLine) {
         attempts += 1
-        return real.request(method, params)
+        return real.subscribe(onLine)
       },
-      subscribe: (params, onLine) => real.subscribe(params, onLine),
     }
     const supervisor = supervise(client, { backoffInitialMs: 5000, backoffMaxMs: 5000 })
     supervisor.start()
@@ -717,7 +648,7 @@ describe('supervisor', () => {
     expect(attempts).toBe(settled)
   })
 
-  it('only ever asks Herdr for allow-listed methods', () => {
+  it('only ever asks hc for allow-listed read methods', () => {
     expect(allReceived.length).toBeGreaterThan(0)
     for (const method of allReceived) expect(READ_METHODS.has(method)).toBe(true)
   })

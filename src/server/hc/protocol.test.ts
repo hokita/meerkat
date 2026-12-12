@@ -188,10 +188,13 @@ describe('parseStreamLine', () => {
     expect(parseStreamLine(line)).toEqual({ kind: 'missed' })
   })
 
+  it('reads an error envelope as a stream error', () => {
+    expect(parseStreamLine(errorLine('unavailable'))).toEqual({ kind: 'error' })
+  })
+
   it.each([
     'garbage',
     '[]',
-    errorLine('unavailable'),
     JSON.stringify({ jsonrpc: '2.0', method: 'event', params: { type: 'status' } }),
   ])('marks %s as malformed', (line) => {
     expect(parseStreamLine(line)).toEqual({ kind: 'malformed' })

@@ -27,6 +27,7 @@ export type StreamItem =
   | { kind: 'topology' }
   | { kind: 'alive' }
   | { kind: 'missed' }
+  | { kind: 'error' }
   | { kind: 'malformed' }
 
 export type ReadResult =
@@ -162,6 +163,7 @@ export function parseStreamLine(line: string): StreamItem {
   } catch {
     return { kind: 'malformed' }
   }
+  if (errorOf(envelope) !== null) return { kind: 'error' }
   const method = envelope['method']
   if (method === 'event') return parseEvent(envelope['params'])
   if (method === 'heartbeat') return { kind: 'alive' }

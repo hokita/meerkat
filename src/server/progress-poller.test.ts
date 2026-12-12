@@ -22,13 +22,13 @@ function setup() {
   const pending: Deferred[] = []
   const progress: Array<[string, string]> = []
   const poller = createProgressPoller({
-    read: (paneId) => {
-      calls.push(paneId)
+    read: (address) => {
+      calls.push(address)
       const d = deferred()
       pending.push(d)
       return d.promise
     },
-    onProgress: (paneId, text) => progress.push([paneId, text]),
+    onProgress: (address, text) => progress.push([address, text]),
   })
   return { poller, calls, pending, progress }
 }
@@ -52,8 +52,8 @@ describe('createProgressPoller', () => {
     const { poller, calls, pending, progress } = setup()
     active = poller
     poller.sync([
-      { paneId: 'a', status: 'working' },
-      { paneId: 'b', status: 'idle' },
+      { address: 'a', status: 'working' },
+      { address: 'b', status: 'idle' },
     ])
     await settle()
     expect(calls).toEqual(['a'])
@@ -72,8 +72,8 @@ describe('createProgressPoller', () => {
     const { poller, calls, pending } = setup()
     active = poller
     poller.sync([
-      { paneId: 'a', status: 'working' },
-      { paneId: 'b', status: 'idle' },
+      { address: 'a', status: 'working' },
+      { address: 'b', status: 'idle' },
     ])
     await settle()
     pending[0]!.resolve('x')
@@ -95,8 +95,8 @@ describe('createProgressPoller', () => {
     const { poller, calls, pending } = setup()
     active = poller
     poller.sync([
-      { paneId: 'a', status: 'working' },
-      { paneId: 'b', status: 'idle' },
+      { address: 'a', status: 'working' },
+      { address: 'b', status: 'idle' },
     ])
     await settle()
     pending[0]!.resolve('x')
@@ -105,8 +105,8 @@ describe('createProgressPoller', () => {
     await settle()
 
     poller.sync([
-      { paneId: 'a', status: 'working' },
-      { paneId: 'b', status: 'done' },
+      { address: 'a', status: 'working' },
+      { address: 'b', status: 'done' },
     ])
     await settle()
     expect(calls).toEqual(['a', 'b', 'b'])
@@ -114,8 +114,8 @@ describe('createProgressPoller', () => {
     await settle()
 
     poller.sync([
-      { paneId: 'a', status: 'working' },
-      { paneId: 'b', status: 'done' },
+      { address: 'a', status: 'working' },
+      { address: 'b', status: 'done' },
     ])
     await settle()
     expect(calls).toEqual(['a', 'b', 'b'])
@@ -125,7 +125,7 @@ describe('createProgressPoller', () => {
     async function start(status: 'working' | 'idle') {
       const ctx = setup()
       active = ctx.poller
-      ctx.poller.sync([{ paneId: 'a', status }])
+      ctx.poller.sync([{ address: 'a', status }])
       await settle()
       ctx.pending[0]!.resolve('x')
       await settle()
@@ -134,7 +134,7 @@ describe('createProgressPoller', () => {
 
     it('reads once more at the next tick after working becomes done', async () => {
       const { poller, calls, pending } = await start('working')
-      poller.sync([{ paneId: 'a', status: 'done' }])
+      poller.sync([{ address: 'a', status: 'done' }])
       await settle()
       expect(calls).toEqual(['a', 'a'])
       pending[1]!.resolve('y')
@@ -151,7 +151,7 @@ describe('createProgressPoller', () => {
 
     it('does not follow up when the pane was not working', async () => {
       const { poller, calls, pending } = await start('idle')
-      poller.sync([{ paneId: 'a', status: 'done' }])
+      poller.sync([{ address: 'a', status: 'done' }])
       await settle()
       pending[1]!.resolve('y')
       await settle()
@@ -161,7 +161,7 @@ describe('createProgressPoller', () => {
 
     it('drops the follow-up when the pane is removed', async () => {
       const { poller, calls, pending } = await start('working')
-      poller.sync([{ paneId: 'a', status: 'done' }])
+      poller.sync([{ address: 'a', status: 'done' }])
       await settle()
       pending[1]!.resolve('y')
       await settle()
@@ -172,19 +172,19 @@ describe('createProgressPoller', () => {
 
     it('drops the follow-up when the pane works again', async () => {
       const { poller, calls, pending } = await start('working')
-      poller.sync([{ paneId: 'a', status: 'done' }])
+      poller.sync([{ address: 'a', status: 'done' }])
       await settle()
       pending[1]!.resolve('y')
       await settle()
-      poller.sync([{ paneId: 'a', status: 'working' }])
+      poller.sync([{ address: 'a', status: 'working' }])
       await settle()
       pending[2]!.resolve('z')
       await settle()
-      poller.sync([{ paneId: 'a', status: 'done' }])
+      poller.sync([{ address: 'a', status: 'done' }])
       await settle()
       pending[3]!.resolve('w')
       await settle()
-      poller.sync([{ paneId: 'a', status: 'working' }])
+      poller.sync([{ address: 'a', status: 'working' }])
       await settle()
       pending[4]!.resolve('v')
       await settle()
@@ -197,7 +197,7 @@ describe('createProgressPoller', () => {
     const { poller, calls, pending } = setup()
     active = poller
     poller.sync(
-      Array.from({ length: 60 }, (_, i) => ({ paneId: `p${i}`, status: 'working' as const }))
+      Array.from({ length: 60 }, (_, i) => ({ address: `p${i}`, status: 'working' as const }))
     )
     let maxOpen = 0
     for (let i = 0; i < 60; i += 1) {
@@ -213,7 +213,7 @@ describe('createProgressPoller', () => {
   it('does not pile up reads during a slow read', async () => {
     const { poller, calls, pending } = setup()
     active = poller
-    poller.sync([{ paneId: 'a', status: 'working' }])
+    poller.sync([{ address: 'a', status: 'working' }])
     await settle()
     await vi.advanceTimersByTimeAsync(30_000)
     expect(calls).toEqual(['a'])
@@ -226,9 +226,9 @@ describe('createProgressPoller', () => {
     const { poller, calls, pending, progress } = setup()
     active = poller
     poller.sync([
-      { paneId: 'a', status: 'working' },
-      { paneId: 'b', status: 'working' },
-      { paneId: 'c', status: 'working' },
+      { address: 'a', status: 'working' },
+      { address: 'b', status: 'working' },
+      { address: 'c', status: 'working' },
     ])
     await settle()
     pending[0]!.resolve(null)
@@ -245,7 +245,7 @@ describe('createProgressPoller', () => {
   it('drops results for panes removed while reading', async () => {
     const { poller, calls, pending, progress } = setup()
     active = poller
-    poller.sync([{ paneId: 'a', status: 'working' }])
+    poller.sync([{ address: 'a', status: 'working' }])
     await settle()
     poller.sync([])
     pending[0]!.resolve('late')
@@ -259,8 +259,8 @@ describe('createProgressPoller', () => {
     const { poller, calls, pending, progress } = setup()
     active = poller
     poller.sync([
-      { paneId: 'a', status: 'working' },
-      { paneId: 'b', status: 'working' },
+      { address: 'a', status: 'working' },
+      { address: 'b', status: 'working' },
     ])
     await settle()
     poller.stop()
@@ -277,8 +277,8 @@ describe('createProgressPoller', () => {
     let maxInFlight = 0
     let resynced = false
     const poller: ProgressPoller = createProgressPoller({
-      read: async (paneId) => {
-        calls.push(paneId)
+      read: async (address) => {
+        calls.push(address)
         inFlight += 1
         maxInFlight = Math.max(maxInFlight, inFlight)
         const d = deferred()
@@ -293,13 +293,13 @@ describe('createProgressPoller', () => {
         if (resynced) return
         resynced = true
         poller.sync([
-          { paneId: 'a', status: 'done' },
-          { paneId: 'b', status: 'working' },
+          { address: 'a', status: 'done' },
+          { address: 'b', status: 'working' },
         ])
       },
     })
     active = poller
-    poller.sync([{ paneId: 'a', status: 'working' }])
+    poller.sync([{ address: 'a', status: 'working' }])
     await settle()
     pending[0]!.resolve('first')
     await settle()
@@ -322,8 +322,8 @@ describe('createProgressPoller', () => {
     process.on('unhandledRejection', record)
     try {
       const poller = createProgressPoller({
-        read: (paneId) => {
-          calls.push(paneId)
+        read: (address) => {
+          calls.push(address)
           const d = deferred()
           pending.push(d)
           return d.promise
@@ -334,8 +334,8 @@ describe('createProgressPoller', () => {
       })
       active = poller
       poller.sync([
-        { paneId: 'a', status: 'working' },
-        { paneId: 'b', status: 'working' },
+        { address: 'a', status: 'working' },
+        { address: 'b', status: 'working' },
       ])
       await settle()
       pending[0]!.resolve('x')
@@ -353,9 +353,9 @@ describe('createProgressPoller', () => {
   it('reads a pane again when its status changes during its read', async () => {
     const { poller, calls, pending } = setup()
     active = poller
-    poller.sync([{ paneId: 'a', status: 'working' }])
+    poller.sync([{ address: 'a', status: 'working' }])
     await settle()
-    poller.sync([{ paneId: 'a', status: 'done' }])
+    poller.sync([{ address: 'a', status: 'done' }])
     await settle()
     expect(calls).toEqual(['a'])
     pending[0]!.resolve('stale')
@@ -369,7 +369,7 @@ describe('createProgressPoller', () => {
   it('stop resolves only after the in-flight read settles', async () => {
     const { poller, pending } = setup()
     active = poller
-    poller.sync([{ paneId: 'a', status: 'working' }])
+    poller.sync([{ address: 'a', status: 'working' }])
     await settle()
     let stopped = false
     const stopping = poller.stop().then(() => {
@@ -384,7 +384,7 @@ describe('createProgressPoller', () => {
   it('refresh reads a known pane at once', async () => {
     const { poller, calls, pending, progress } = setup()
     active = poller
-    poller.sync([{ paneId: 'a', status: 'blocked' }])
+    poller.sync([{ address: 'a', status: 'blocked' }])
     await settle()
     pending[0]!.resolve('first')
     await settle()
@@ -406,7 +406,7 @@ describe('createProgressPoller', () => {
 
   it('refresh does nothing after stop', async () => {
     const { poller, calls, pending } = setup()
-    poller.sync([{ paneId: 'a', status: 'idle' }])
+    poller.sync([{ address: 'a', status: 'idle' }])
     await settle()
     pending[0]!.resolve('x')
     await poller.stop()
