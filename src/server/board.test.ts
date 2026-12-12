@@ -131,6 +131,48 @@ describe('boardFromAgents', () => {
     expect(second.cards.get('p1')).toMatchObject({ since: 3000, sinceIsLowerBound: false })
   })
 
+  it('starts a new status period when the same status has a newer core time', () => {
+    const first = boardFromAgents(
+      null,
+      snapshot([agent('p1', 'blocked', { statusMs: 1000 })]),
+      1500,
+      HOME
+    )
+    const replied = applyReply(first, 'p1', 'Sent "1"', 1600)
+    const second = boardFromAgents(
+      replied,
+      snapshot([agent('p1', 'blocked', { statusMs: 3000 })]),
+      4000,
+      HOME
+    )
+    expect(second.cards.get('p1')).toMatchObject({
+      since: 3000,
+      sinceIsLowerBound: false,
+      statusEpoch: 1,
+      lastReply: null,
+    })
+    expect(second.nextEpoch).toBe(2)
+  })
+
+  it('keeps the status period when the core time is unchanged or missing', () => {
+    const first = boardFromAgents(
+      null,
+      snapshot([agent('p1', 'blocked', { statusMs: 1000 })]),
+      1500,
+      HOME
+    )
+    for (const statusMs of [1000, null]) {
+      const second = boardFromAgents(
+        first,
+        snapshot([agent('p1', 'blocked', { statusMs })]),
+        4000,
+        HOME
+      )
+      expect(second.cards.get('p1')).toMatchObject({ since: 1000, statusEpoch: 0 })
+      expect(second.nextEpoch).toBe(1)
+    }
+  })
+
   it('removes terminals that are gone', () => {
     const first = boardFromAgents(
       null,

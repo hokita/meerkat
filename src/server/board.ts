@@ -46,7 +46,10 @@ export function boardFromAgents(
   let nextEpoch = prev?.nextEpoch ?? 0
   for (const agent of agents) {
     const previous = prev?.cards.get(agent.address)
-    const unchanged = previous !== undefined && previous.status === agent.status
+    const unchanged =
+      previous !== undefined &&
+      previous.status === agent.status &&
+      (agent.statusMs === null || agent.statusMs === previous.since)
     const card: Card = {
       address: agent.address,
       where: agent.where,
