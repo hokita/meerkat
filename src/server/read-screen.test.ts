@@ -1,66 +1,53 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { fakeSnapshot, startFakeHerdr, type FakeHerdr } from '../../test-support/fake-herdr.js'
-import { createHerdrClient } from './herdr/client.js'
+import { startFakeHc, type FakeHc } from '../../test-support/fake-hc.js'
+import { createHcClient } from './hc/client.js'
 import { readScreen } from './read-screen.js'
 
-const RECENT = {
-  target: 'w1:p1',
-  source: 'recent_unwrapped',
-  lines: 120,
-  format: 'text',
-  strip_ansi: true,
-}
-const VISIBLE = { target: 'w1:p1', source: 'visible', format: 'text', strip_ansi: true }
+const READ = { terminal: 't7', lines: 120 }
 
 describe('readScreen', () => {
-  const fakes: FakeHerdr[] = []
+  const fakes: FakeHc[] = []
 
   afterEach(async () => {
     for (const fake of fakes.splice(0)) await fake.stop()
   })
 
   async function startFake(reads: Record<string, string> = {}) {
-    const fake = await startFakeHerdr({ snapshot: fakeSnapshot({ agents: [] }), reads })
+    const fake = await startFakeHc({ terminals: [], reads })
     fakes.push(fake)
-    return { fake, client: createHerdrClient({ socketPath: fake.socketPath }) }
+    return { fake, client: createHcClient({ socketPath: fake.socketPath }) }
   }
 
-  function readParams(fake: FakeHerdr): unknown[] {
-    return fake.received.filter((r) => r.method === 'agent.read').map((r) => r.params)
+  function readParams(fake: FakeHc): unknown[] {
+    return fake.received.filter((r) => r.method === 'terminal.read').map((r) => r.params)
   }
 
-  it('reads 120 recent lines from an idle pane', async () => {
-    const { fake, client } = await startFake({ 'w1:p1': 'hello' })
-    expect(await readScreen(client, 'w1:p1')).toEqual({
+  it('reads 120 lines of history once', async () => {
+    const { fake, client } = await startFake({ t7: 'hello' })
+    expect(await readScreen(client, 't7')).toEqual({
       kind: 'ok',
       text: 'hello',
       truncated: false,
-      source: 'recent_unwrapped',
+      screenOnly: false,
     })
-    expect(readParams(fake)).toEqual([RECENT])
+    expect(readParams(fake)).toEqual([READ])
   })
 
-  it('falls back to the visible screen on a busy pane shorter than 120 rows', async () => {
-    const { fake, client } = await startFake({ 'w1:p1': 'hello' })
-    fake.setBusyViewport('w1:p1', 28)
-    expect(await readScreen(client, 'w1:p1')).toMatchObject({
+  it('marks a screen-only read as truncated without retrying', async () => {
+    const { fake, client } = await startFake({ t7: 'hello' })
+    fake.setRead('t7', 'hello', 'blocked')
+    expect(await readScreen(client, 't7')).toEqual({
       kind: 'ok',
       text: 'hello',
-      source: 'visible',
+      truncated: true,
+      screenOnly: true,
     })
-    expect(readParams(fake)).toEqual([RECENT, VISIBLE])
+    expect(readParams(fake)).toEqual([READ])
   })
 
-  it('does not retry when the pane is tall enough', async () => {
-    const { fake, client } = await startFake({ 'w1:p1': 'hello' })
-    fake.setBusyViewport('w1:p1', 120)
-    expect(await readScreen(client, 'w1:p1')).toMatchObject({ source: 'recent_unwrapped' })
-    expect(readParams(fake)).toEqual([RECENT])
-  })
-
-  it('returns gone for a closed pane', async () => {
+  it('returns gone for a terminal that no longer exists', async () => {
     const { fake, client } = await startFake()
-    expect(await readScreen(client, 'w1:p1')).toEqual({ kind: 'gone' })
-    expect(readParams(fake)).toEqual([RECENT])
+    expect(await readScreen(client, 't7')).toEqual({ kind: 'gone' })
+    expect(readParams(fake)).toEqual([READ])
   })
 })

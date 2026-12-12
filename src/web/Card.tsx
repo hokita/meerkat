@@ -1,13 +1,13 @@
 import type { Card } from '../shared/types'
 import { formatElapsed } from './elapsed'
 
-const REPLYABLE: ReadonlySet<Card['status']> = new Set(['blocked', 'idle', 'done'])
+const REPLYABLE: ReadonlySet<Card['status']> = new Set(['blocked', 'error', 'idle', 'done'])
 
 interface CardViewProps {
   card: Card
   now: number
   stale?: boolean
-  onOpen: (paneId: string) => void
+  onOpen: (address: string) => void
 }
 
 export function CardView({ card, now, stale = false, onOpen }: CardViewProps) {
@@ -16,7 +16,7 @@ export function CardView({ card, now, stale = false, onOpen }: CardViewProps) {
       type="button"
       className="card"
       aria-disabled={stale ? 'true' : undefined}
-      onClick={() => onOpen(card.paneId)}
+      onClick={() => onOpen(card.address)}
     >
       <span className="card-name">{card.name ?? '(unnamed)'}</span>
       <span className="card-repo">{card.repo}</span>
@@ -34,7 +34,9 @@ export function CardView({ card, now, stale = false, onOpen }: CardViewProps) {
           {`${card.lastReply.summary} from Meerkat · ${formatElapsed(now - card.lastReply.at, false)} ago`}
         </span>
       )}
-      <span className="card-workspace">{card.workspaceId}</span>
+      <span className="card-place">
+        {card.where === null ? card.address : `${card.address} · ${card.where}`}
+      </span>
       <span className="card-footer">
         <span className={`pill pill-${card.status}`}>{card.status}</span>
         {REPLYABLE.has(card.status) && <span className="card-reply">Reply</span>}

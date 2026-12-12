@@ -5,17 +5,22 @@ describe('readConfig', () => {
   it('uses defaults', () => {
     const config = readConfig({}, '/Users/u')
     expect(config.port).toBe(4321)
-    expect(config.socketPath).toBe('/Users/u/.config/herdr/herdr.sock')
+    expect(config.socketPath).toBe('/Users/u/.local/state/herdr-core/default/default.sock')
     expect(config.staticDir.endsWith('/web')).toBe(true)
   })
 
   it('reads the port and socket from the environment', () => {
     const config = readConfig(
-      { MEERKAT_PORT: '43219', MEERKAT_HERDR_SOCKET: '/tmp/x.sock' },
+      { MEERKAT_PORT: '43219', MEERKAT_HC_SOCKET: '/tmp/x.sock' },
       '/Users/u'
     )
     expect(config.port).toBe(43219)
     expect(config.socketPath).toBe('/tmp/x.sock')
+  })
+
+  it('ignores the old Herdr socket variable', () => {
+    const config = readConfig({ MEERKAT_HERDR_SOCKET: '/tmp/old.sock' }, '/Users/u')
+    expect(config.socketPath).toBe('/Users/u/.local/state/herdr-core/default/default.sock')
   })
 
   it.each(['abc', '0', '70000', '12.5', '+80', '0x50', '', ' 80', '080'])(

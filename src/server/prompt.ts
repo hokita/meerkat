@@ -1,7 +1,6 @@
 import type { AgentStatus, PromptOption, RecognizedPrompt } from '../shared/types.js'
 import {
   MARKER,
-  ansiBoxIsFaint,
   collapse,
   isBlank,
   parseOptionGroup,
@@ -22,6 +21,7 @@ const TAB_STRIP = /[←→✔☐]/
 const CHECKBOX_LABEL = /^\[.?\]/
 const ACTIVE_SPINNER = /^[·✢✳✶✻✽⠀-⣿] .*…/
 const INTERRUPT_HINT = 'esc to interrupt'
+const CLAUDE_CODE = 'claude-code'
 
 const NONE: RecognizedPrompt = { kind: 'none' }
 const IDLE: RecognizedPrompt = { kind: 'idle' }
@@ -136,23 +136,14 @@ function isIdleStatus(status: AgentStatus): boolean {
 export function recognize(
   text: string,
   status: AgentStatus,
-  agent: string | null,
-  ansi: string | null = null
+  agent: string | null
 ): RecognizedPrompt {
   if (status === 'working') return NONE
-  if (agent !== 'claude') return UNRECOGNIZED
+  if (agent !== CLAUDE_CODE) return UNRECOGNIZED
   const lines = screenLines(text)
   if (status === 'blocked') return recognizeDialog(lines) ?? UNRECOGNIZED
   if (!isIdleStatus(status)) return UNRECOGNIZED
   const boxText = idleBoxText(lines)
   if (boxText === null) return UNRECOGNIZED
-  if (boxText === '') return IDLE
-  if (ansi === null) return UNRECOGNIZED
-  return ansiBoxIsFaint(ansi, boxText) ? IDLE : UNRECOGNIZED
-}
-
-export function hasIdleBoxText(text: string, status: AgentStatus, agent: string | null): boolean {
-  if (!isIdleStatus(status) || agent !== 'claude') return false
-  const boxText = idleBoxText(screenLines(text))
-  return boxText !== null && boxText !== ''
+  return boxText === '' ? IDLE : UNRECOGNIZED
 }

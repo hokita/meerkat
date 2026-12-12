@@ -6,7 +6,7 @@ import { parsePrompt, type ReplyResult } from './replyApi'
 type OutputStatus = 'ok' | 'closed' | 'unreachable' | 'error'
 
 interface OutputState {
-  paneId: string
+  address: string
   status: OutputStatus
   text: string | null
   truncated: boolean
@@ -18,16 +18,16 @@ interface OutputState {
 const NO_PROMPT: Prompt = { kind: 'none' }
 
 interface OutputDrawerProps {
-  paneId: string
+  address: string
   card: Card | null
   onClose: () => void
-  fetchOutput?: (paneId: string) => Promise<Response>
+  fetchOutput?: (address: string) => Promise<Response>
   herdrConnected?: boolean
-  send?: (paneId: string, request: ReplyRequest) => Promise<ReplyResult>
+  send?: (address: string, request: ReplyRequest) => Promise<ReplyResult>
 }
 
-function defaultFetchOutput(paneId: string): Promise<Response> {
-  return fetch('/api/sessions/' + encodeURIComponent(paneId) + '/output')
+function defaultFetchOutput(address: string): Promise<Response> {
+  return fetch('/api/sessions/' + encodeURIComponent(address) + '/output')
 }
 
 function statusFor(response: Response): OutputStatus {
@@ -38,13 +38,13 @@ function statusFor(response: Response): OutputStatus {
 }
 
 async function loadOutput(
-  fetchOutput: (paneId: string) => Promise<Response>,
-  paneId: string,
+  fetchOutput: (address: string) => Promise<Response>,
+  address: string,
   generation: number,
   epoch: number
 ): Promise<OutputState> {
   const failed = (status: OutputStatus): OutputState => ({
-    paneId,
+    address,
     status,
     text: null,
     truncated: false,
@@ -53,12 +53,12 @@ async function loadOutput(
     epoch,
   })
   try {
-    const response = await fetchOutput(paneId)
+    const response = await fetchOutput(address)
     const status = statusFor(response)
     if (status !== 'ok') return failed(status)
     const body = (await response.json()) as { text: string; truncated: boolean; prompt?: unknown }
     return {
-      paneId,
+      address,
       status,
       text: body.text,
       truncated: body.truncated,
@@ -80,7 +80,7 @@ function messageFor(card: Card | null, current: OutputState | null): string | nu
 }
 
 export function OutputDrawer({
-  paneId,
+  address,
   card,
   onClose,
   fetchOutput = defaultFetchOutput,
@@ -110,15 +110,15 @@ export function OutputDrawer({
 
   useEffect(() => {
     let cancelled = false
-    void loadOutput(fetchOutput, paneId, reloads, epoch).then((result) => {
+    void loadOutput(fetchOutput, address, reloads, epoch).then((result) => {
       if (!cancelled) setState((previous) => merge(previous, result))
     })
     return () => {
       cancelled = true
     }
-  }, [paneId, fetchOutput, reloads, epoch])
+  }, [address, fetchOutput, reloads, epoch])
 
-  const current = state !== null && state.paneId === paneId ? state : null
+  const current = state !== null && state.address === address ? state : null
   const text = current?.text ?? null
   const outputFirst = current?.prompt.kind === 'unrecognized'
 
@@ -136,7 +136,7 @@ export function OutputDrawer({
 
   const panel = card !== null && current !== null && (
     <ReplyPanel
-      paneId={paneId}
+      address={address}
       name={name}
       prompt={current.prompt}
       status={card.status}
@@ -188,7 +188,7 @@ export function OutputDrawer({
 }
 
 function merge(previous: OutputState | null, result: OutputState): OutputState {
-  if (result.status === 'ok' || previous === null || previous.paneId !== result.paneId) {
+  if (result.status === 'ok' || previous === null || previous.address !== result.address) {
     return result
   }
   return { ...result, text: previous.text, truncated: previous.truncated }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { fakeSnapshot, startFakeHerdr, type FakeHerdr } from '../../test-support/fake-herdr.js'
-import { createHerdrClient, type HerdrClient } from './herdr/client.js'
-import { HerdrProtocolError } from './herdr/protocol.js'
+import { startFakeHc, type FakeHc } from '../../test-support/fake-hc.js'
+import { createHcClient, type HcClient } from './hc/client.js'
+import { HcProtocolError } from './hc/protocol.js'
 import { extractProgress, readProgress } from './progress.js'
 
 const NBSP = '\u00a0'
@@ -131,88 +131,66 @@ describe('extractProgress', () => {
 })
 
 describe('readProgress', () => {
-  const fakes: FakeHerdr[] = []
+  const fakes: FakeHc[] = []
 
   afterEach(async () => {
     for (const fake of fakes.splice(0)) await fake.stop()
   })
 
   async function startFake(reads: Record<string, string> = {}) {
-    const fake = await startFakeHerdr({ snapshot: fakeSnapshot({ agents: [] }), reads })
+    const fake = await startFakeHc({ terminals: [], reads })
     fakes.push(fake)
-    return fake
+    return { fake, client: createHcClient({ socketPath: fake.socketPath }) }
   }
 
-  it('sends agent.read with the pinned params', async () => {
-    const fake = await startFake({ 'w1:p1': '⏺ Halfway there.' })
-    const client = createHerdrClient({ socketPath: fake.socketPath })
-    expect(await readProgress(client, 'w1:p1')).toBe('Halfway there.')
-    expect(fake.received).toContainEqual({
-      method: 'agent.read',
-      params: {
-        target: 'w1:p1',
-        source: 'recent_unwrapped',
-        lines: 120,
-        format: 'text',
-        strip_ansi: true,
-      },
-    })
+  it('sends terminal.read with 120 lines', async () => {
+    const { fake, client } = await startFake({ t7: '⏺ Halfway there.' })
+    expect(await readProgress(client, 't7')).toBe('Halfway there.')
+    expect(fake.received).toEqual([
+      { method: 'terminal.read', params: { terminal: 't7', lines: 120 } },
+    ])
   })
 
-  it('reads the latest sentence of a busy pane shorter than the requested lines', async () => {
-    const fake = await startFake({ 'w1:p1': '⏺ Waiting on your answer.' })
-    fake.setBusyViewport('w1:p1', 28)
-    const client = createHerdrClient({ socketPath: fake.socketPath })
-    expect(await readProgress(client, 'w1:p1')).toBe('Waiting on your answer.')
+  it('reads the latest sentence of a screen-only read', async () => {
+    const { fake, client } = await startFake()
+    fake.setRead('t7', '⏺ Waiting on your answer.', 'blocked')
+    expect(await readProgress(client, 't7')).toBe('Waiting on your answer.')
   })
 
-  it('returns null when the visible screen has no ⏺ block', async () => {
-    const fake = await startFake({
-      'w1:p1': [
+  it('returns null when a screen-only read has no ⏺ block', async () => {
+    const { fake, client } = await startFake()
+    fake.setRead(
+      't7',
+      [
         'Which color do you pick?',
         '❯ 1. Red',
         '  2. Blue',
         'Enter to select · ↑/↓ to navigate · Esc to cancel',
       ].join('\n'),
-    })
-    fake.setBusyViewport('w1:p1', 28)
-    const client = createHerdrClient({ socketPath: fake.socketPath })
-    expect(await readProgress(client, 'w1:p1')).toBeNull()
+      'blocked'
+    )
+    expect(await readProgress(client, 't7')).toBeNull()
   })
 
-  it('keeps the line fallback for idle panes', async () => {
-    const fake = await startFake({ 'w1:p1': 'npm test\nall 12 passed' })
-    const client = createHerdrClient({ socketPath: fake.socketPath })
-    expect(await readProgress(client, 'w1:p1')).toBe('all 12 passed')
+  it('keeps the line fallback for complete reads', async () => {
+    const { client } = await startFake({ t7: 'npm test\nall 12 passed' })
+    expect(await readProgress(client, 't7')).toBe('all 12 passed')
   })
 
-  it('throws when the visible retry fails too', async () => {
-    const fake = await startFake({ 'w1:p1': '⏺ Waiting on your answer.' })
-    fake.setBusyViewport('w1:p1', 28)
-    fake.setVisibleReadError('w1:p1', { code: 'agent_not_idle', message: 'x' })
-    const client = createHerdrClient({ socketPath: fake.socketPath })
-    await expect(readProgress(client, 'w1:p1')).rejects.toMatchObject({ code: 'agent_not_idle' })
-    expect(fake.received.filter((r) => r.method === 'agent.read')).toHaveLength(2)
-  })
-
-  it('throws on other errors without retrying', async () => {
-    let calls = 0
-    const client: HerdrClient = {
+  it('throws on errors', async () => {
+    const client: HcClient = {
       request() {
-        calls += 1
-        return Promise.reject(new HerdrProtocolError('internal', 'x'))
+        return Promise.reject(new HcProtocolError('internal', 'x'))
       },
       subscribe() {
         throw new Error('unused')
       },
     }
-    await expect(readProgress(client, 'w1:p1')).rejects.toMatchObject({ code: 'internal' })
-    expect(calls).toBe(1)
+    await expect(readProgress(client, 't7')).rejects.toMatchObject({ kind: 'internal' })
   })
 
-  it('returns null for a closed pane', async () => {
-    const fake = await startFake()
-    const client = createHerdrClient({ socketPath: fake.socketPath })
-    expect(await readProgress(client, 'w9:p9')).toBeNull()
+  it('returns null for a terminal that is gone', async () => {
+    const { client } = await startFake()
+    expect(await readProgress(client, 't9')).toBeNull()
   })
 })

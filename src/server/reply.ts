@@ -1,8 +1,8 @@
 import type { Readable } from 'node:stream'
 import { REPLY_KEYS, type Prompt, type ReplyAction, type ReplyKey } from '../shared/types.js'
-import { HerdrProtocolError } from './herdr/protocol.js'
-import type { ReplySender } from './herdr/reply-sender.js'
-import { paneIdFromSegment } from './pane-id.js'
+import { addressFromSegment } from './address.js'
+import { HcProtocolError } from './hc/protocol.js'
+import type { ReplySender } from './hc/reply-sender.js'
 import type { PromptRead } from './read-prompt.js'
 import { parseReplyRequest } from './reply-request.js'
 import type { Supervisor } from './supervisor.js'
@@ -13,14 +13,14 @@ export interface ReplyResult {
 }
 
 export interface ReplyMemory {
-  recall(paneId: string, replyId: string): ReplyResult | undefined
-  remember(paneId: string, replyId: string, result: ReplyResult): void
-  withLock<T>(paneId: string, task: () => Promise<T>): Promise<T>
+  recall(address: string, replyId: string): ReplyResult | undefined
+  remember(address: string, replyId: string, result: ReplyResult): void
+  withLock<T>(address: string, task: () => Promise<T>): Promise<T>
 }
 
 export interface ReplyDeps {
   supervisor: Pick<Supervisor, 'current' | 'recordReply' | 'markSent' | 'refreshProgress'>
-  read: (paneId: string) => Promise<PromptRead | 'gone' | 'changed'>
+  read: (address: string) => Promise<PromptRead | 'gone' | 'changed'>
   sender: ReplySender
   memory: ReplyMemory
 }
@@ -31,7 +31,7 @@ export const REPLY_MEMORY_MAX = 500
 const MAX_SUMMARY_CHARS = 80
 
 type Waiting = Exclude<Prompt, { kind: 'none' }>
-type Step = (sender: ReplySender, paneId: string) => Promise<void>
+type Step = (sender: ReplySender, address: string) => Promise<void>
 
 interface Plan {
   steps: Step[]
@@ -50,16 +50,16 @@ export function createReplyMemory(now: () => number = () => performance.now()): 
     }
   }
 
-  const keyOf = (paneId: string, replyId: string): string => `${paneId}\n${replyId}`
+  const keyOf = (address: string, replyId: string): string => `${address}\n${replyId}`
 
   return {
-    recall(paneId, replyId) {
+    recall(address, replyId) {
       expire()
-      return results.get(keyOf(paneId, replyId))?.result
+      return results.get(keyOf(address, replyId))?.result
     },
-    remember(paneId, replyId, result) {
+    remember(address, replyId, result) {
       expire()
-      const key = keyOf(paneId, replyId)
+      const key = keyOf(address, replyId)
       results.delete(key)
       results.set(key, { at: now(), result })
       for (const oldest of results.keys()) {
@@ -67,16 +67,16 @@ export function createReplyMemory(now: () => number = () => performance.now()): 
         results.delete(oldest)
       }
     },
-    withLock(paneId, task) {
-      const previous = locks.get(paneId) ?? Promise.resolve()
+    withLock(address, task) {
+      const previous = locks.get(address) ?? Promise.resolve()
       const run = previous.then(task)
       const settled = run.then(
         () => undefined,
         () => undefined
       )
-      locks.set(paneId, settled)
+      locks.set(address, settled)
       void settled.then(() => {
-        if (locks.get(paneId) === settled) locks.delete(paneId)
+        if (locks.get(address) === settled) locks.delete(address)
       })
       return run
     },
@@ -94,7 +94,7 @@ function oneLine(text: string): string {
 }
 
 function keysStep(keys: readonly ReplyKey[]): Step {
-  return (sender, paneId) => sender.sendKeys(paneId, keys)
+  return (sender, address) => sender.keys(address, keys)
 }
 
 function digitKey(n: number): ReplyKey | undefined {
@@ -117,11 +117,7 @@ function planFor(prompt: Waiting, action: ReplyAction): Plan | null {
       if (key === undefined) return null
       const { text } = action
       return {
-        steps: [
-          keysStep([key]),
-          (sender, paneId) => sender.sendText(paneId, text),
-          keysStep(['enter']),
-        ],
+        steps: [keysStep([key]), (sender, address) => sender.send(address, text, true)],
         summary: `Answered "${oneLine(text)}"`,
       }
     }
@@ -129,7 +125,7 @@ function planFor(prompt: Waiting, action: ReplyAction): Plan | null {
       if (prompt.kind !== 'idle') return null
       const { text } = action
       return {
-        steps: [(sender, paneId) => sender.prompt(paneId, text)],
+        steps: [(sender, address) => sender.send(address, text, false)],
         summary: `Sent "${oneLine(text)}"`,
       }
     }
@@ -140,30 +136,30 @@ function planFor(prompt: Waiting, action: ReplyAction): Plan | null {
       if (prompt.kind !== 'unrecognized') return null
       const { text } = action
       return {
-        steps: [(sender, paneId) => sender.sendText(paneId, text)],
-        summary: `Typed "${oneLine(text)}"`,
+        steps: [(sender, address) => sender.send(address, text, false)],
+        summary: `Sent "${oneLine(text)}"`,
       }
     }
   }
 }
 
-function herdrCode(error: unknown): string {
-  return error instanceof HerdrProtocolError ? error.code : 'unknown'
+function hcKind(error: unknown): string {
+  return error instanceof HcProtocolError ? error.kind : 'unknown'
 }
 
 function herdrError(error: unknown, sent: number): ReplyResult {
-  return { status: 502, body: { error: 'herdr_error', code: herdrCode(error), sent } }
+  return { status: 502, body: { error: 'herdr_error', code: hcKind(error), sent } }
 }
 
-function isHerdrRefusal(error: unknown): boolean {
-  return error instanceof HerdrProtocolError && error.code !== 'malformed'
+function isHcRefusal(error: unknown): boolean {
+  return error instanceof HcProtocolError && error.kind !== 'malformed'
 }
 
 function sendFailure(error: unknown, sent: number): Outcome {
-  if (isHerdrRefusal(error)) {
+  if (isHcRefusal(error)) {
     return { result: herdrError(error, sent), sent, summary: null, uncertain: false }
   }
-  const body = { error: 'herdr_error', code: herdrCode(error), sent, uncertain: true }
+  const body = { error: 'herdr_error', code: hcKind(error), sent, uncertain: true }
   return { result: { status: 502, body }, sent, summary: null, uncertain: true }
 }
 
@@ -180,13 +176,13 @@ function refusal(status: number, body: unknown): Outcome {
 
 async function answer(
   deps: ReplyDeps,
-  paneId: string,
+  address: string,
   fingerprint: string,
   action: ReplyAction
 ): Promise<Outcome> {
   let read: PromptRead | 'gone' | 'changed'
   try {
-    read = await deps.read(paneId)
+    read = await deps.read(address)
   } catch (error) {
     return { result: herdrError(error, 0), sent: 0, summary: null, uncertain: false }
   }
@@ -202,7 +198,7 @@ async function answer(
   let sent = 0
   for (const step of plan.steps) {
     try {
-      await step(deps.sender, paneId)
+      await step(deps.sender, address)
     } catch (error) {
       return sendFailure(error, sent)
     }
@@ -224,30 +220,30 @@ function bestEffort(task: () => void): void {
   }
 }
 
-function afterSend(deps: ReplyDeps, paneId: string, outcome: Outcome): void {
+function afterSend(deps: ReplyDeps, address: string, outcome: Outcome): void {
   const { summary } = outcome
   const mayHaveSent = outcome.sent > 0 || outcome.uncertain
-  if (mayHaveSent) bestEffort(() => deps.supervisor.markSent(paneId))
-  if (summary !== null) bestEffort(() => deps.supervisor.recordReply(paneId, summary))
-  if (mayHaveSent) bestEffort(() => deps.supervisor.refreshProgress(paneId))
+  if (mayHaveSent) bestEffort(() => deps.supervisor.markSent(address))
+  if (summary !== null) bestEffort(() => deps.supervisor.recordReply(address, summary))
+  if (mayHaveSent) bestEffort(() => deps.supervisor.refreshProgress(address))
 }
 
 export async function handleReply(
   deps: ReplyDeps,
-  paneId: string,
+  address: string,
   body: unknown
 ): Promise<ReplyResult> {
   const request = parseReplyRequest(body)
   if (request === null) return { status: 400, body: { error: 'invalid_body' } }
   const { replyId, fingerprint, action } = request
-  const stored = deps.memory.recall(paneId, replyId)
+  const stored = deps.memory.recall(address, replyId)
   if (stored !== undefined) return stored
-  return deps.memory.withLock(paneId, async () => {
-    const again = deps.memory.recall(paneId, replyId)
+  return deps.memory.withLock(address, async () => {
+    const again = deps.memory.recall(address, replyId)
     if (again !== undefined) return again
-    const outcome = await answer(deps, paneId, fingerprint, action)
-    deps.memory.remember(paneId, replyId, outcome.result)
-    afterSend(deps, paneId, outcome)
+    const outcome = await answer(deps, address, fingerprint, action)
+    deps.memory.remember(address, replyId, outcome.result)
+    afterSend(deps, address, outcome)
     return outcome.result
   })
 }
@@ -297,8 +293,8 @@ export async function serveReply(
   req: Readable,
   segment: string
 ): Promise<ReplyResult> {
-  const paneId = paneIdFromSegment(segment)
-  if (paneId === null) return { status: 400, body: { error: 'invalid_pane_id' } }
+  const address = addressFromSegment(segment)
+  if (address === null) return { status: 400, body: { error: 'invalid_address' } }
   if (deps.supervisor.current().herdr !== 'connected') {
     return { status: 503, body: { error: 'herdr_unreachable' } }
   }
@@ -306,5 +302,5 @@ export async function serveReply(
   if (body.kind === 'too_large') return { status: 413, body: { error: 'body_too_large' } }
   const parsed = parseJson(body.text)
   if (parsed === null) return { status: 400, body: { error: 'invalid_body' } }
-  return handleReply(deps, paneId, parsed.value)
+  return handleReply(deps, address, parsed.value)
 }

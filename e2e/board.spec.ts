@@ -1,29 +1,34 @@
 import { expect, test, type Meerkat } from './fixtures.js'
-import { fakeAgent, fakeSnapshot } from '../test-support/fake-herdr.js'
+import { fakeTerminal } from '../test-support/fake-hc.js'
 
 function column(page: import('@playwright/test').Page, title: string) {
   return page.getByRole('region', { name: title })
 }
 
+function agent(address: string, name: string | null, state: string) {
+  return fakeTerminal({ address, name, status: { app: 'claude-code', state } })
+}
+
 const agents = {
-  done: fakeAgent({ pane_id: 'w1:p1', name: 'done-one', agent_status: 'done' }),
-  blocked: fakeAgent({ pane_id: 'w2:p1', name: 'blocked-one', agent_status: 'blocked' }),
-  working: fakeAgent({ pane_id: 'w3:p1', name: 'working-one', agent_status: 'working' }),
-  idle: fakeAgent({ pane_id: 'w4:p1', name: 'idle-one', agent_status: 'idle' }),
-  unnamed: fakeAgent({ pane_id: 'w5:p1', name: null, agent_status: 'idle' }),
+  done: agent('t1', 'done-one', 'done'),
+  blocked: agent('t2', 'blocked-one', 'blocked'),
+  working: agent('t3', 'working-one', 'working'),
+  idle: agent('t4', 'idle-one', 'idle'),
+  unnamed: agent('t5', null, 'idle'),
+  shell: fakeTerminal({ address: 't6', name: 'plain-shell', status: null }),
 }
 
-const initialSnapshot = fakeSnapshot({ agents: Object.values(agents) })
+const initialTerminals = Object.values(agents)
 
-function changeStatus(meerkat: Meerkat, paneId: string, status: string): void {
-  const moved = Object.values(agents).map((agent) =>
-    agent.pane_id === paneId ? { ...agent, agent_status: status } : agent
+function changeStatus(meerkat: Meerkat, address: string, state: string): void {
+  const moved = Object.values(agents).map((terminal) =>
+    terminal.address === address ? { ...terminal, status: { app: 'claude-code', state } } : terminal
   )
-  meerkat.fake.setSnapshot(fakeSnapshot({ agents: moved }))
-  meerkat.fake.pushStatus(paneId, status)
+  meerkat.fake.setTerminals(moved)
+  meerkat.fake.pushStatus(address, state)
 }
 
-test.use({ initialSnapshot })
+test.use({ initialCore: { terminals: initialTerminals } })
 
 test('shows sessions in columns', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
@@ -41,16 +46,26 @@ test('shows sessions in columns', async ({ page, meerkat }) => {
   const idle = column(page, 'Idle')
   await expect(idle.getByRole('button', { name: /idle-one/ })).toBeVisible()
   await expect(idle.getByText('(unnamed)')).toBeVisible()
+  await expect(page.getByRole('button', { name: /plain-shell/ })).toHaveCount(0)
+})
+
+test('shows an error session in Waiting for you', async ({ page, meerkat }) => {
+  await page.goto(meerkat.baseURL)
+  await expect(column(page, 'Idle').getByRole('button', { name: /idle-one/ })).toBeVisible()
+  changeStatus(meerkat, agents.idle.address, 'error')
+  const card = column(page, 'Waiting for you').getByRole('button', { name: /idle-one/ })
+  await expect(card).toBeVisible({ timeout: 2000 })
+  await expect(card.locator('.pill-error')).toHaveText('error')
 })
 
 test('moves a card when status changes', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
   await expect(column(page, 'Working').getByRole('button', { name: /working-one/ })).toBeVisible()
-  changeStatus(meerkat, agents.working.pane_id, 'blocked')
+  changeStatus(meerkat, agents.working.address, 'blocked')
   await expect(
     column(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
   ).toBeVisible({ timeout: 2000 })
-  changeStatus(meerkat, agents.working.pane_id, 'done')
+  changeStatus(meerkat, agents.working.address, 'done')
   await expect(column(page, 'Done').getByRole('button', { name: /working-one/ })).toBeVisible({
     timeout: 2000,
   })
@@ -84,14 +99,14 @@ test('drawer stays on a card that moves from Waiting for you to Done', async ({
   page,
   meerkat,
 }) => {
-  meerkat.fake.setRead(agents.blocked.pane_id, 'question')
+  meerkat.fake.setRead(agents.blocked.address, 'question')
   await page.goto(meerkat.baseURL)
   await column(page, 'Waiting for you')
     .getByRole('button', { name: /blocked-one/ })
     .click()
   const dialog = page.getByRole('dialog', { name: 'Output for blocked-one' })
   await expect(dialog.locator('pre')).toHaveText('question')
-  changeStatus(meerkat, agents.blocked.pane_id, 'done')
+  changeStatus(meerkat, agents.blocked.address, 'done')
   await expect(column(page, 'Done').getByRole('button', { name: /blocked-one/ })).toBeAttached({
     timeout: 2000,
   })
@@ -100,7 +115,7 @@ test('drawer stays on a card that moves from Waiting for you to Done', async ({
 })
 
 test('opens output', async ({ page, meerkat }) => {
-  meerkat.fake.setRead(agents.working.pane_id, 'hello \x1b[32mworld\x1b[0m <b>x</b>')
+  meerkat.fake.setRead(agents.working.address, 'hello \x1b[32mworld\x1b[0m <b>x</b>')
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /working-one/ }).click()
   const dialog = page.getByRole('dialog')
@@ -109,15 +124,15 @@ test('opens output', async ({ page, meerkat }) => {
 })
 
 test('session closes while output is open', async ({ page, meerkat }) => {
-  const pane = agents.working.pane_id
-  meerkat.fake.setRead(pane, 'output')
+  const address = agents.working.address
+  meerkat.fake.setRead(address, 'output')
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /working-one/ }).click()
   await expect(page.getByRole('dialog').locator('pre')).toHaveText('output')
-  const remaining = Object.values(agents).filter((agent) => agent.pane_id !== pane)
-  meerkat.fake.setSnapshot(fakeSnapshot({ agents: remaining }))
-  meerkat.fake.pushRaw('{"event":"pane.closed","data":{}}')
-  meerkat.fake.setRead(pane, null)
+  const remaining = Object.values(agents).filter((terminal) => terminal.address !== address)
+  meerkat.fake.setTerminals(remaining)
+  meerkat.fake.pushEvent('finished', address)
+  meerkat.fake.setRead(address, null)
   await expect(page.getByRole('dialog').getByText('Session closed')).toBeVisible({
     timeout: 10_000,
   })
@@ -129,11 +144,7 @@ test('survives a Herdr restart', async ({ page, meerkat }) => {
   const banner = page.getByText('Herdr is not reachable — showing last known state')
   await meerkat.fake.stop()
   await expect(banner).toBeVisible({ timeout: 10_000 })
-  meerkat.fake.setSnapshot(
-    fakeSnapshot({
-      agents: [fakeAgent({ pane_id: 'w9:p1', name: 'reborn', agent_status: 'working' })],
-    })
-  )
+  meerkat.fake.setTerminals([agent('t9', 'reborn', 'working')])
   await meerkat.fake.restart()
   await expect(banner).toBeHidden({ timeout: 10_000 })
   await expect(page.getByRole('button', { name: /reborn/ })).toBeVisible({ timeout: 10_000 })
@@ -141,26 +152,21 @@ test('survives a Herdr restart', async ({ page, meerkat }) => {
 
 test.describe('with 60 sessions', () => {
   const many = Array.from({ length: 60 }, (_, index) =>
-    fakeAgent({ pane_id: `wm${index}:p1`, name: `many-${index}`, agent_status: 'working' })
+    agent(`t${100 + index}`, `many-${index}`, 'working')
   )
-  test.use({ initialSnapshot: fakeSnapshot({ agents: many }) })
+  test.use({ initialCore: { terminals: many } })
 
   test('renders 60 sessions', async ({ page, meerkat }) => {
     await page.goto(meerkat.baseURL)
     await expect(page.locator('button.card')).toHaveCount(60)
     const subscribes = meerkat.fake.received.filter((entry) => entry.method === 'events.subscribe')
-    expect(subscribes).toHaveLength(1)
-    const params = subscribes[0]?.params as { subscriptions: { type: string }[] }
-    const statusSubscriptions = params.subscriptions.filter(
-      (subscription) => subscription.type === 'pane.agent_status_changed'
-    )
-    expect(statusSubscriptions).toHaveLength(60)
+    expect(subscribes).toEqual([{ method: 'events.subscribe', params: {} }])
   })
 
   test('opens output for one of 60 sessions', async ({ page, meerkat }) => {
     const last = many.at(-1)
     if (last === undefined) throw new Error('no sessions')
-    meerkat.fake.setRead(last.pane_id, 'many output')
+    meerkat.fake.setRead(last.address, 'many output')
     await page.goto(meerkat.baseURL)
     await page.getByRole('button', { name: /many-59/ }).click()
     await expect(page.getByRole('dialog').locator('pre')).toHaveText('many output')
@@ -170,7 +176,7 @@ test.describe('with 60 sessions', () => {
 test.describe('with progress reads', () => {
   test.use({
     initialReads: {
-      [agents.working.pane_id]:
+      [agents.working.address]:
         '⏺ Bash(npm test)\n  ⎿  ok\n\n⏺ Tests are green; writing the docs next.\n\n❯ ',
     },
   })
@@ -181,14 +187,14 @@ test.describe('with progress reads', () => {
     await expect(working).toContainText('Tests are green; writing the docs next.')
     await expect(working).toContainText(/updated ≥ \d+s ago/)
 
-    meerkat.fake.setRead(agents.working.pane_id, '⏺ Docs written; all checks pass.')
-    changeStatus(meerkat, agents.working.pane_id, 'done')
+    meerkat.fake.setRead(agents.working.address, '⏺ Docs written; all checks pass.')
+    changeStatus(meerkat, agents.working.address, 'done')
     const done = column(page, 'Done').getByRole('button', { name: /working-one/ })
     await expect(done).toContainText('Docs written; all checks pass.')
     await expect(done).toContainText(/updated \d+s ago/)
   })
 
-  test('shows the newest sentence for a blocked session on a short pane', async ({
+  test('shows the newest sentence for a blocked session from a screen-only read', async ({
     page,
     meerkat,
   }) => {
@@ -196,23 +202,23 @@ test.describe('with progress reads', () => {
     const working = column(page, 'Working').getByRole('button', { name: /working-one/ })
     await expect(working).toContainText('Tests are green; writing the docs next.')
 
-    meerkat.fake.setBusyViewport(agents.working.pane_id, 28)
     meerkat.fake.setRead(
-      agents.working.pane_id,
-      '⏺ Need your OK to proceed.\n─────\n Do you want to proceed?\n ❯ 1. Yes\n   2. No'
+      agents.working.address,
+      '⏺ Need your OK to proceed.\n─────\n Do you want to proceed?\n ❯ 1. Yes\n   2. No',
+      'blocked'
     )
-    changeStatus(meerkat, agents.working.pane_id, 'blocked')
+    changeStatus(meerkat, agents.working.address, 'blocked')
     const waiting = column(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
     await expect(waiting).toContainText('Need your OK to proceed.')
   })
 })
 
-test('only read methods reach Herdr', async ({ page, meerkat }) => {
-  meerkat.fake.setRead(agents.working.pane_id, 'text')
+test('only read methods reach hc', async ({ page, meerkat }) => {
+  meerkat.fake.setRead(agents.working.address, 'text')
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /working-one/ }).click()
   await expect(page.getByRole('dialog').locator('pre')).toHaveText('text')
-  changeStatus(meerkat, agents.working.pane_id, 'done')
+  changeStatus(meerkat, agents.working.address, 'done')
   await expect(column(page, 'Done').getByRole('button', { name: /working-one/ })).toBeVisible()
   await meerkat.fake.restart()
   await expect(page.getByRole('button', { name: /idle-one/ })).toBeVisible()

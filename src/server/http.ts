@@ -2,9 +2,9 @@ import { readFile, stat } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
 import { checkReplyRequest } from './guard.js'
-import type { HerdrClient } from './herdr/client.js'
-import type { ReplySender } from './herdr/reply-sender.js'
-import { decodeSegment, paneIdFromSegment } from './pane-id.js'
+import { addressFromSegment, decodeSegment } from './address.js'
+import type { HcClient } from './hc/client.js'
+import type { ReplySender } from './hc/reply-sender.js'
 import { readPrompt } from './read-prompt.js'
 import { createReplyMemory, serveReply, type ReplyDeps } from './reply.js'
 import type { Supervisor, SupervisorState } from './supervisor.js'
@@ -14,7 +14,7 @@ export interface HttpServerOptions {
     Supervisor,
     'current' | 'onChange' | 'card' | 'recordReply' | 'markSent' | 'refreshProgress'
   >
-  client: HerdrClient
+  client: HcClient
   sender: ReplySender
   port: number
   token: string
@@ -123,9 +123,9 @@ async function serveOutput(
   encodedId: string,
   opts: HttpServerOptions
 ): Promise<void> {
-  const target = paneIdFromSegment(encodedId)
+  const target = addressFromSegment(encodedId)
   if (target === null) {
-    sendJson(res, 400, { error: 'invalid_pane_id' })
+    sendJson(res, 400, { error: 'invalid_address' })
     return
   }
   if (opts.supervisor.current().herdr !== 'connected') {
@@ -228,7 +228,7 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
   const heartbeatMs = opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS
   const replyDeps: ReplyDeps = {
     supervisor: opts.supervisor,
-    read: (paneId) => readPrompt(opts, paneId),
+    read: (address) => readPrompt(opts, address),
     sender: opts.sender,
     memory: createReplyMemory(),
   }

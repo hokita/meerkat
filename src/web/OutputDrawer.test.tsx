@@ -7,8 +7,8 @@ import type { ReplyResult } from './replyApi'
 
 function card(overrides: Partial<Card> = {}): Card {
   return {
-    paneId: 'p1',
-    workspaceId: 'w-7',
+    address: 'p1',
+    where: 'api / 2',
     name: 'refactor auth',
     repo: 'acme/api',
     title: null,
@@ -16,8 +16,7 @@ function card(overrides: Partial<Card> = {}): Card {
     since: 0,
     sinceIsLowerBound: false,
     progress: null,
-    agent: 'claude',
-    terminalId: 't1',
+    agent: 'claude-code',
     statusEpoch: 0,
     lastReply: null,
     ...overrides,
@@ -46,7 +45,7 @@ const permission: Prompt = {
 
 const unrecognized: Prompt = { kind: 'unrecognized', fingerprint: 'b'.repeat(64) }
 
-type Send = (paneId: string, request: ReplyRequest) => Promise<ReplyResult>
+type Send = (address: string, request: ReplyRequest) => Promise<ReplyResult>
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -55,7 +54,7 @@ afterEach(() => {
 describe('OutputDrawer', () => {
   it('shows Loading… and then the text in a pre', async () => {
     const fetchOutput = vi.fn().mockResolvedValue(ok('line one\nline two'))
-    render(<OutputDrawer paneId="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />)
+    render(<OutputDrawer address="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />)
     expect(screen.getByText('Loading…')).toBeInTheDocument()
     const pre = await screen.findByText(/line one/)
     expect(pre.tagName).toBe('PRE')
@@ -66,7 +65,7 @@ describe('OutputDrawer', () => {
   it('is a labelled dialog with the card name and repo', async () => {
     render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(ok('x'))}
@@ -80,7 +79,7 @@ describe('OutputDrawer', () => {
   it('uses (unnamed) for a card without a name', async () => {
     render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card({ name: null })}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(ok('x'))}
@@ -93,7 +92,7 @@ describe('OutputDrawer', () => {
   it('moves focus to the Close button on open', async () => {
     render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(ok('x'))}
@@ -106,7 +105,7 @@ describe('OutputDrawer', () => {
   it('shows the truncation note only when truncated', async () => {
     const { rerender } = render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(ok('a', true))}
@@ -115,8 +114,8 @@ describe('OutputDrawer', () => {
     expect(await screen.findByText('Showing the last 40 lines')).toBeInTheDocument()
     rerender(
       <OutputDrawer
-        paneId="p2"
-        card={card({ paneId: 'p2' })}
+        address="p2"
+        card={card({ address: 'p2' })}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(ok('b', false))}
       />
@@ -131,7 +130,7 @@ describe('OutputDrawer', () => {
       .fn()
       .mockResolvedValueOnce(ok('first'))
       .mockResolvedValueOnce(ok('second'))
-    render(<OutputDrawer paneId="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />)
+    render(<OutputDrawer address="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />)
     await screen.findByText('first')
     await user.click(screen.getByRole('button', { name: 'Refresh' }))
     expect(await screen.findByText('second')).toBeInTheDocument()
@@ -143,7 +142,7 @@ describe('OutputDrawer', () => {
     const onClose = vi.fn()
     render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={onClose}
         fetchOutput={vi.fn().mockResolvedValue(ok('x'))}
@@ -160,7 +159,7 @@ describe('OutputDrawer', () => {
     const text = '<b>bold</b><script>x()</script>'
     const { container } = render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(ok(text))}
@@ -174,10 +173,10 @@ describe('OutputDrawer', () => {
   it('shows Session closed, keeps the text and disables Refresh when the card goes null', async () => {
     const fetchOutput = vi.fn().mockResolvedValue(ok('last words'))
     const { rerender } = render(
-      <OutputDrawer paneId="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />
+      <OutputDrawer address="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />
     )
     await screen.findByText('last words')
-    rerender(<OutputDrawer paneId="p1" card={null} onClose={vi.fn()} fetchOutput={fetchOutput} />)
+    rerender(<OutputDrawer address="p1" card={null} onClose={vi.fn()} fetchOutput={fetchOutput} />)
     expect(screen.getByText('Session closed')).toBeInTheDocument()
     expect(screen.getByText('last words')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled()
@@ -188,7 +187,7 @@ describe('OutputDrawer', () => {
   it('shows Session closed for a 404', async () => {
     render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(json({ error: 'session_closed' }, 404))}
@@ -201,7 +200,7 @@ describe('OutputDrawer', () => {
   it('shows Herdr is not reachable for a 503', async () => {
     render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(json({ error: 'herdr_disconnected' }, 503))}
@@ -214,7 +213,7 @@ describe('OutputDrawer', () => {
   it('shows Could not load output for a network error', async () => {
     render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockRejectedValue(new TypeError('network'))}
@@ -227,7 +226,7 @@ describe('OutputDrawer', () => {
   it('shows Could not load output for a 502', async () => {
     render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(json({ error: 'herdr_error' }, 502))}
@@ -248,7 +247,7 @@ describe('OutputDrawer', () => {
     const text = 'x'.repeat(64 * 1024)
     const { container } = render(
       <OutputDrawer
-        paneId="p1"
+        address="p1"
         card={card()}
         onClose={vi.fn()}
         fetchOutput={vi.fn().mockResolvedValue(ok(text))}
@@ -267,12 +266,12 @@ describe('OutputDrawer', () => {
       .mockReturnValueOnce(new Promise<Response>((resolve) => (resolveFirst = resolve)))
       .mockResolvedValueOnce(ok('pane two'))
     const { rerender } = render(
-      <OutputDrawer paneId="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />
+      <OutputDrawer address="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />
     )
     rerender(
       <OutputDrawer
-        paneId="p2"
-        card={card({ paneId: 'p2' })}
+        address="p2"
+        card={card({ address: 'p2' })}
         onClose={vi.fn()}
         fetchOutput={fetchOutput}
       />
@@ -290,13 +289,13 @@ describe('OutputDrawer', () => {
       .mockResolvedValueOnce(ok('pane one'))
       .mockReturnValueOnce(new Promise<Response>(() => undefined))
     const { rerender } = render(
-      <OutputDrawer paneId="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />
+      <OutputDrawer address="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />
     )
     await screen.findByText('pane one')
     rerender(
       <OutputDrawer
-        paneId="p2"
-        card={card({ paneId: 'p2' })}
+        address="p2"
+        card={card({ address: 'p2' })}
         onClose={vi.fn()}
         fetchOutput={fetchOutput}
       />
@@ -310,7 +309,7 @@ describe('OutputDrawer', () => {
     let resolve: (response: Response) => void = () => undefined
     const fetchOutput = vi.fn().mockReturnValue(new Promise<Response>((r) => (resolve = r)))
     const { unmount } = render(
-      <OutputDrawer paneId="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />
+      <OutputDrawer address="p1" card={card()} onClose={vi.fn()} fetchOutput={fetchOutput} />
     )
     unmount()
     resolve(ok('late'))
@@ -320,14 +319,14 @@ describe('OutputDrawer', () => {
 
   describe('reply panel', () => {
     function drawer(
-      fetchOutput: (paneId: string) => Promise<Response>,
+      fetchOutput: (address: string) => Promise<Response>,
       send: Send,
       overrides: Partial<Card> = { status: 'blocked' },
       herdrConnected = true
     ) {
       return (
         <OutputDrawer
-          paneId="p1"
+          address="p1"
           card={card(overrides)}
           onClose={vi.fn()}
           fetchOutput={fetchOutput}
@@ -564,7 +563,7 @@ describe('OutputDrawer', () => {
       await screen.findByRole('region', { name: 'Reply' })
       rerender(
         <OutputDrawer
-          paneId="p1"
+          address="p1"
           card={null}
           onClose={vi.fn()}
           fetchOutput={fetchOutput}

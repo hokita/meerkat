@@ -1,21 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Card } from '../shared/types.js'
-import type { HerdrClient } from './herdr/client.js'
+import type { HcClient } from './hc/client.js'
 import { readPrompt } from './read-prompt.js'
 
 function screen(name: string): string {
   return readFileSync(new URL(`../../test-support/screens/${name}`, import.meta.url), 'utf8')
 }
 
-function suggestionScreen(): string {
-  return screen('idle-suggestion.txt').replace('ls -la made-by-bash.txt', 'run the tests again')
-}
-
-function card(status: Card['status'], agent: string | null = 'claude'): Card {
+function card(status: Card['status'], agent: string | null = 'claude-code'): Card {
   return {
-    paneId: 'w1:p1',
-    workspaceId: 'w1',
+    address: 't7',
+    where: 'repo / 1',
     name: null,
     repo: 'repo',
     title: null,
@@ -24,7 +20,6 @@ function card(status: Card['status'], agent: string | null = 'claude'): Card {
     sinceIsLowerBound: false,
     progress: null,
     agent,
-    terminalId: 't1',
     statusEpoch: 3,
     lastReply: null,
   }
@@ -32,20 +27,25 @@ function card(status: Card['status'], agent: string | null = 'claude'): Card {
 
 type Responder = (params: Record<string, unknown>) => string
 
-function readLine(text: string, truncated = false): string {
+function readLine(text: string, why: string | null = null): string {
   return JSON.stringify({
+    jsonrpc: '2.0',
     id: 'x',
-    result: { type: 'pane_read', read: { text, truncated } },
+    result: { text, complete: why === null, how: why === null ? 'history' : 'screen', why },
   })
 }
 
-function errorLine(code: string): string {
-  return JSON.stringify({ id: 'x', error: { code, message: code } })
+function errorLine(kind: string): string {
+  return JSON.stringify({
+    jsonrpc: '2.0',
+    id: 'x',
+    error: { code: -32000, message: kind, data: { kind } },
+  })
 }
 
 function setup(current: Card | undefined, respond: Responder) {
   const calls: Record<string, unknown>[] = []
-  const client: HerdrClient = {
+  const client: HcClient = {
     request(_method, params) {
       const p = params as Record<string, unknown>
       calls.push(p)
@@ -67,103 +67,62 @@ function moved(status: Card['status'], change: Partial<Card> = {}): Card {
 describe('readPrompt', () => {
   it('returns gone without reading when there is no card', async () => {
     const { opts, calls } = setup(undefined, () => readLine(''))
-    expect(await readPrompt(opts, 'w1:p1')).toBe('gone')
+    expect(await readPrompt(opts, 't7')).toBe('gone')
     expect(calls).toEqual([])
   })
 
-  it('returns gone when Herdr no longer knows the pane', async () => {
-    const { opts } = setup(card('blocked'), () => errorLine('agent_not_found'))
-    expect(await readPrompt(opts, 'w1:p1')).toBe('gone')
+  it('returns gone when hc no longer knows the terminal', async () => {
+    const { opts } = setup(card('blocked'), () => errorLine('not_found'))
+    expect(await readPrompt(opts, 't7')).toBe('gone')
   })
 
   it('recognizes a permission prompt from a 120-line read with a fingerprint', async () => {
     const { opts, calls } = setup(card('blocked'), () => readLine(screen('permission-bash.txt')))
-    const result = await readPrompt(opts, 'w1:p1')
+    const result = await readPrompt(opts, 't7')
     if (typeof result === 'string') throw new Error(result)
     expect(result.prompt.kind).toBe('permission')
     expect(result.prompt.kind === 'permission' && result.prompt.fingerprint).toMatch(
       /^[0-9a-f]{64}$/
     )
     expect(result.text.split('\n').length).toBeLessThanOrEqual(40)
-    expect(calls).toEqual([
-      {
-        target: 'w1:p1',
-        source: 'recent_unwrapped',
-        lines: 120,
-        format: 'text',
-        strip_ansi: true,
-      },
-    ])
+    expect(calls).toEqual([{ terminal: 't7', lines: 120 }])
   })
 
   it('returns none for a working card', async () => {
     const { opts } = setup(card('working'), () => readLine(screen('permission-bash.txt')))
-    const result = await readPrompt(opts, 'w1:p1')
+    const result = await readPrompt(opts, 't7')
     if (typeof result === 'string') throw new Error(result)
     expect(result.prompt).toEqual({ kind: 'none' })
   })
 
-  it('retries once with the visible source on agent_not_idle', async () => {
-    const { opts, calls } = setup(card('blocked'), (p) =>
-      p['source'] === 'visible'
-        ? readLine(screen('permission-bash.txt'))
-        : errorLine('agent_not_idle')
+  it('recognizes a dialog from a screen-only read and flags it truncated', async () => {
+    const { opts, calls } = setup(card('blocked'), () =>
+      readLine(screen('permission-bash.txt'), 'blocked')
     )
-    const result = await readPrompt(opts, 'w1:p1')
+    const result = await readPrompt(opts, 't7')
     if (typeof result === 'string') throw new Error(result)
     expect(result.prompt.kind).toBe('permission')
-    expect(calls[1]).toEqual({
-      target: 'w1:p1',
-      source: 'visible',
-      format: 'text',
-      strip_ansi: true,
-    })
+    expect(result.truncated).toBe(true)
+    expect(calls).toHaveLength(1)
   })
 
-  it('propagates a second failure', async () => {
-    const { opts } = setup(card('blocked'), () => errorLine('agent_not_idle'))
-    await expect(readPrompt(opts, 'w1:p1')).rejects.toMatchObject({ code: 'agent_not_idle' })
+  it('propagates a read failure', async () => {
+    const { opts } = setup(card('blocked'), () => errorLine('unavailable'))
+    await expect(readPrompt(opts, 't7')).rejects.toMatchObject({ kind: 'unavailable' })
   })
 
-  it('uses the ANSI read to accept a faint idle suggestion', async () => {
-    const { opts, calls } = setup(card('idle'), (p) =>
-      p['format'] === 'ansi'
-        ? readLine(screen('idle-suggestion.ansi.txt'))
-        : readLine(suggestionScreen())
-    )
-    const result = await readPrompt(opts, 'w1:p1')
-    if (typeof result === 'string') throw new Error(result)
-    expect(result.prompt.kind).toBe('idle')
-    expect(calls[1]).toEqual({
-      target: 'w1:p1',
-      source: 'visible',
-      format: 'ansi',
-      strip_ansi: false,
-    })
-  })
-
-  it('keeps unrecognized when the ANSI read fails', async () => {
-    const { opts } = setup(card('idle'), (p) =>
-      p['format'] === 'ansi' ? errorLine('boom') : readLine(suggestionScreen())
-    )
-    const result = await readPrompt(opts, 'w1:p1')
+  it('reads text in an idle box as unrecognized with a single read', async () => {
+    const { opts, calls } = setup(card('idle'), () => readLine(screen('idle-placeholder.txt')))
+    const result = await readPrompt(opts, 't7')
     if (typeof result === 'string') throw new Error(result)
     expect(result.prompt.kind).toBe('unrecognized')
-  })
-
-  it('keeps unrecognized when the pane vanishes during the ANSI read', async () => {
-    const { opts } = setup(card('idle'), (p) =>
-      p['format'] === 'ansi' ? errorLine('agent_not_found') : readLine(suggestionScreen())
-    )
-    const result = await readPrompt(opts, 'w1:p1')
-    if (typeof result === 'string') throw new Error(result)
-    expect(result.prompt.kind).toBe('unrecognized')
+    expect(calls).toHaveLength(1)
   })
 
   it('returns the last 40 lines and flags truncation when there are more', async () => {
     const text = Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n')
     const { opts } = setup(card('idle'), () => readLine(text))
-    const result = await readPrompt(opts, 'w1:p1')
+    const result = await readPrompt(opts, 't7')
     if (typeof result === 'string') throw new Error(result)
     const lines = result.text.split('\n')
     expect(lines).toHaveLength(40)
@@ -176,24 +135,7 @@ describe('readPrompt', () => {
       holder.card = moved('working')
       return readLine(screen('permission-bash.txt'))
     })
-    expect(await readPrompt(opts, 'w1:p1')).toBe('changed')
-  })
-
-  it('answers changed when the terminal changes during the screen read', async () => {
-    const { opts, holder } = setup(card('blocked'), () => {
-      holder.card = { ...card('blocked'), terminalId: 't2' }
-      return readLine(screen('permission-bash.txt'))
-    })
-    expect(await readPrompt(opts, 'w1:p1')).toBe('changed')
-  })
-
-  it('answers changed when the status epoch moves during the ANSI read', async () => {
-    const { opts, holder } = setup(card('idle'), (p) => {
-      if (p['format'] !== 'ansi') return readLine(suggestionScreen())
-      holder.card = moved('done')
-      return readLine(screen('idle-suggestion.ansi.txt'))
-    })
-    expect(await readPrompt(opts, 'w1:p1')).toBe('changed')
+    expect(await readPrompt(opts, 't7')).toBe('changed')
   })
 
   it('answers gone when the card disappears during the screen read', async () => {
@@ -201,6 +143,6 @@ describe('readPrompt', () => {
       holder.card = undefined
       return readLine(screen('permission-bash.txt'))
     })
-    expect(await readPrompt(opts, 'w1:p1')).toBe('gone')
+    expect(await readPrompt(opts, 't7')).toBe('gone')
   })
 })

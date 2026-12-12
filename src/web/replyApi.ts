@@ -160,13 +160,13 @@ function reloadOnce(env: ReplyEnv): ReplyResult {
 }
 
 export async function sendReply(
-  paneId: string,
+  address: string,
   request: ReplyRequest,
   env: ReplyEnv = browserEnv()
 ): Promise<ReplyResult> {
   let response: Response
   try {
-    response = await env.fetch('/api/sessions/' + encodeURIComponent(paneId) + '/reply', {
+    response = await env.fetch('/api/sessions/' + encodeURIComponent(address) + '/reply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Meerkat-Token': env.token() },
       body: JSON.stringify(request),

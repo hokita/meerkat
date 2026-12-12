@@ -1,19 +1,19 @@
 import type { AgentStatus } from '../shared/types.js'
 
-export interface PolledPane {
-  paneId: string
+export interface PolledTerminal {
+  address: string
   status: AgentStatus
 }
 
 export interface ProgressPoller {
-  sync(panes: readonly PolledPane[]): void
-  refresh(paneId: string): void
+  sync(terminals: readonly PolledTerminal[]): void
+  refresh(address: string): void
   stop(): Promise<void>
 }
 
 export interface ProgressPollerOptions {
-  read: (paneId: string) => Promise<string | null>
-  onProgress: (paneId: string, text: string) => void
+  read: (address: string) => Promise<string | null>
+  onProgress: (address: string, text: string) => void
   intervalMs?: number
 }
 
@@ -29,17 +29,17 @@ export function createProgressPoller(opts: ProgressPollerOptions): ProgressPolle
   let lastDrain: Promise<void> = Promise.resolve()
   let stopped = false
 
-  async function readOrNull(paneId: string): Promise<string | null> {
+  async function readOrNull(address: string): Promise<string | null> {
     try {
-      return await opts.read(paneId)
+      return await opts.read(address)
     } catch {
       return null
     }
   }
 
-  function deliver(paneId: string, text: string): void {
+  function deliver(address: string, text: string): void {
     try {
-      opts.onProgress(paneId, text)
+      opts.onProgress(address, text)
     } catch {
       return
     }
@@ -55,14 +55,14 @@ export function createProgressPoller(opts: ProgressPollerOptions): ProgressPolle
       while (!stopped) {
         const next = queue.values().next()
         if (next.done) return
-        const paneId = next.value
-        queue.delete(paneId)
-        if (!known.has(paneId)) continue
-        reading = paneId
-        const text = await readOrNull(paneId)
+        const address = next.value
+        queue.delete(address)
+        if (!known.has(address)) continue
+        reading = address
+        const text = await readOrNull(address)
         reading = null
         if (stopped) return
-        if (text !== null && known.has(paneId)) deliver(paneId, text)
+        if (text !== null && known.has(address)) deliver(address, text)
       }
     } finally {
       draining = false
@@ -70,36 +70,36 @@ export function createProgressPoller(opts: ProgressPollerOptions): ProgressPolle
   }
 
   const timer: NodeJS.Timeout = setInterval(() => {
-    for (const [paneId, status] of known) {
-      if (status === 'working' && paneId !== reading) queue.add(paneId)
+    for (const [address, status] of known) {
+      if (status === 'working' && address !== reading) queue.add(address)
     }
-    for (const paneId of followUps) {
-      if (known.get(paneId) !== 'working') queue.add(paneId)
+    for (const address of followUps) {
+      if (known.get(address) !== 'working') queue.add(address)
     }
     followUps.clear()
     drain()
   }, intervalMs)
 
   return {
-    sync(panes) {
+    sync(terminals) {
       if (stopped) return
       const previous = known
-      known = new Map(panes.map((pane) => [pane.paneId, pane.status]))
-      for (const [paneId, status] of known) {
-        if (previous.get(paneId) === status) continue
-        queue.add(paneId)
-        if (previous.get(paneId) === 'working') followUps.add(paneId)
+      known = new Map(terminals.map((terminal) => [terminal.address, terminal.status]))
+      for (const [address, status] of known) {
+        if (previous.get(address) === status) continue
+        queue.add(address)
+        if (previous.get(address) === 'working') followUps.add(address)
       }
-      for (const paneId of followUps) {
-        if (known.get(paneId) === undefined || known.get(paneId) === 'working') {
-          followUps.delete(paneId)
+      for (const address of followUps) {
+        if (known.get(address) === undefined || known.get(address) === 'working') {
+          followUps.delete(address)
         }
       }
       drain()
     },
-    refresh(paneId) {
-      if (stopped || !known.has(paneId)) return
-      queue.add(paneId)
+    refresh(address) {
+      if (stopped || !known.has(address)) return
+      queue.add(address)
       drain()
     },
     stop() {

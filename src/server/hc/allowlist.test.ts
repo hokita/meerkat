@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HERDR_METHODS } from '../../../test-support/herdr-methods.js'
+import { HC_METHODS } from '../../../test-support/hc-methods.js'
 import {
   MethodNotAllowedError,
   READ_METHODS,
@@ -8,15 +8,8 @@ import {
   assertReplyAllowed,
 } from './allowlist.js'
 
-const READ = [
-  'session.snapshot',
-  'events.subscribe',
-  'events.wait',
-  'agent.list',
-  'agent.get',
-  'agent.read',
-]
-const REPLY = ['agent.prompt', 'agent.send_keys', 'pane.send_text']
+const READ = ['terminal.list', 'terminal.read', 'events.subscribe']
+const REPLY = ['terminal.send', 'terminal.keys']
 
 function passes(assert: (method: string) => void, method: string): boolean {
   try {
@@ -29,14 +22,14 @@ function passes(assert: (method: string) => void, method: string): boolean {
 }
 
 describe('allow-lists', () => {
-  it('knows the schema methods', () => expect(HERDR_METHODS.length).toBe(102))
+  it('knows the hc 0.1.23 schema methods', () => expect(HC_METHODS.length).toBe(36))
 
-  it('has six read and three reply methods', () => {
-    expect(READ_METHODS.size).toBe(6)
-    expect(REPLY_METHODS.size).toBe(3)
+  it('has exactly three read and two reply methods', () => {
+    expect(READ_METHODS).toEqual(new Set(READ))
+    expect(REPLY_METHODS).toEqual(new Set(REPLY))
   })
 
-  it.each([...HERDR_METHODS])('routes %s to at most one path', (method) => {
+  it.each([...HC_METHODS])('routes %s to at most one path', (method) => {
     const read = passes(assertReadAllowed, method)
     const reply = passes(assertReplyAllowed, method)
     expect(read).toBe(READ.includes(method))
@@ -46,14 +39,16 @@ describe('allow-lists', () => {
 
   it.each([
     'server.stop',
-    'pane.close',
-    'agent.start',
-    'pane.run',
-    'pane.send_keys',
-    'pane.send_input',
-    'agent.focus',
+    'server.restart',
+    'terminal.run',
+    'terminal.kill',
+    'terminal.rm',
+    'terminal.interrupt',
+    'terminal.attach',
+    'machine.exec',
+    'file.write',
     '',
-    'AGENT.PROMPT',
+    'TERMINAL.SEND',
   ])('refuses %s on both paths', (method) => {
     expect(() => assertReadAllowed(method)).toThrow(MethodNotAllowedError)
     expect(() => assertReplyAllowed(method)).toThrow(MethodNotAllowedError)

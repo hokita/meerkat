@@ -2,29 +2,33 @@ import net from 'node:net'
 import { assertReadAllowed } from './allowlist.js'
 import { LineSplitter } from './lines.js'
 
-export class HerdrTimeoutError extends Error {
+export class HcTimeoutError extends Error {
   constructor(timeoutMs: number) {
-    super(`Herdr did not answer within ${timeoutMs} ms`)
-    this.name = 'HerdrTimeoutError'
+    super(`hc did not answer within ${timeoutMs} ms`)
+    this.name = 'HcTimeoutError'
   }
 }
 
-export interface HerdrSubscription {
+export interface HcSubscription {
   readonly ended: Promise<Error | null>
   close(): void
 }
 
-export interface HerdrClient {
+export interface HcClient {
   request(method: string, params: object): Promise<string>
-  subscribe(params: object, onLine: (line: string) => void): HerdrSubscription
+  subscribe(onLine: (line: string) => void): HcSubscription
 }
 
-export interface HerdrClientOptions {
+export interface HcClientOptions {
   socketPath: string
   timeoutMs?: number
 }
 
 const DEFAULT_TIMEOUT_MS = 5000
+
+export function jsonRpcLine(id: string, method: string, params: object): string {
+  return `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`
+}
 
 export function requestLine(
   socketPath: string,
@@ -42,10 +46,7 @@ export function requestLine(
       socket.destroy()
       outcome()
     }
-    const timer = setTimeout(
-      () => finish(() => reject(new HerdrTimeoutError(timeoutMs))),
-      timeoutMs
-    )
+    const timer = setTimeout(() => finish(() => reject(new HcTimeoutError(timeoutMs))), timeoutMs)
     socket.on('connect', () => socket.write(payload))
     socket.on('data', (chunk) => {
       try {
@@ -57,18 +58,18 @@ export function requestLine(
     })
     socket.on('error', (error) => finish(() => reject(error)))
     socket.on('close', () =>
-      finish(() => reject(new Error('Herdr closed the connection without answering')))
+      finish(() => reject(new Error('hc closed the connection without answering')))
     )
   })
 }
 
-export function createHerdrClient(opts: HerdrClientOptions): HerdrClient {
+export function createHcClient(opts: HcClientOptions): HcClient {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
   let counter = 0
 
   function nextRequest(method: string, params: object): string {
     counter += 1
-    return `${JSON.stringify({ id: `meerkat-${counter}`, method, params })}\n`
+    return jsonRpcLine(`meerkat-${counter}`, method, params)
   }
 
   return {
@@ -77,9 +78,9 @@ export function createHerdrClient(opts: HerdrClientOptions): HerdrClient {
       return requestLine(opts.socketPath, nextRequest(method, params), timeoutMs)
     },
 
-    subscribe(params, onLine) {
+    subscribe(onLine) {
       assertReadAllowed('events.subscribe')
-      const payload = nextRequest('events.subscribe', params)
+      const payload = nextRequest('events.subscribe', {})
       const socket = net.createConnection({ path: opts.socketPath })
       const splitter = new LineSplitter()
       let settle: (value: Error | null) => void = () => undefined

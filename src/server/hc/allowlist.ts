@@ -1,23 +1,16 @@
 export const READ_METHODS: ReadonlySet<string> = new Set([
-  'session.snapshot',
+  'terminal.list',
+  'terminal.read',
   'events.subscribe',
-  'events.wait',
-  'agent.list',
-  'agent.get',
-  'agent.read',
 ])
 
-export const REPLY_METHODS: ReadonlySet<string> = new Set([
-  'agent.prompt',
-  'agent.send_keys',
-  'pane.send_text',
-])
+export const REPLY_METHODS: ReadonlySet<string> = new Set(['terminal.send', 'terminal.keys'])
 
 export class MethodNotAllowedError extends Error {
   readonly method: string
 
   constructor(method: string) {
-    super(`Herdr method not allowed: ${method}`)
+    super(`hc method not allowed: ${method}`)
     this.name = 'MethodNotAllowedError'
     this.method = method
   }

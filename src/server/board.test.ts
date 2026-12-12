@@ -4,37 +4,34 @@ import {
   applyProgress,
   applyReply,
   applyStatusEvent,
-  boardFromSnapshot,
+  applyTitle,
+  boardFromAgents,
   bumpEpoch,
   columnOf,
   expireReplies,
   repoName,
   toView,
 } from './board.js'
-import type { HerdrAgent, HerdrSnapshot } from './herdr/protocol.js'
+import type { HcAgent } from './hc/protocol.js'
 
 const HOME = '/Users/u'
 
-function agent(paneId: string, status: AgentStatus, extra: Partial<HerdrAgent> = {}): HerdrAgent {
+function agent(address: string, status: AgentStatus, extra: Partial<HcAgent> = {}): HcAgent {
   return {
-    paneId,
-    workspaceId: 'w1',
+    address,
     name: null,
     status,
-    agent: 'claude',
-    terminalId: `t-${paneId}`,
-    cwd: '/Users/u/ghq/github.com/hokita/pigeon',
-    terminalTitle: null,
+    statusMs: null,
+    app: 'claude-code',
+    title: null,
+    cwd: '/Users/u/ghq/github.com/example/pigeon',
+    where: 'pigeon / 1',
     ...extra,
   }
 }
 
-function snapshot(agents: HerdrAgent[]): HerdrSnapshot {
-  return {
-    protocol: 1,
-    agents,
-    workspaces: [{ workspaceId: 'w1', label: 'one', repoName: null }],
-  }
+function snapshot(agents: HcAgent[]): HcAgent[] {
+  return agents
 }
 
 describe('columnOf', () => {
@@ -43,51 +40,59 @@ describe('columnOf', () => {
     expect(columnOf('done')).toBe('done')
     expect(columnOf('working')).toBe('working')
     expect(columnOf('idle')).toBe('idle')
+    expect(columnOf('error')).toBe('waiting')
     expect(columnOf('unknown')).toBe('idle')
   })
 })
 
 describe('repoName', () => {
-  it('prefers the workspace repo name', () => {
-    const workspace = { workspaceId: 'w1', label: 'x', repoName: 'hamster' }
-    expect(repoName('/anything', workspace, HOME)).toBe('hamster')
-  })
-
   it('uses the worktree repo directory under the herdr worktrees root', () => {
-    expect(repoName('/Users/u/.herdr/worktrees/meerkat/feat-initial-app', undefined, HOME)).toBe(
-      'meerkat'
-    )
+    expect(repoName('/Users/u/.herdr/worktrees/meerkat/feat-initial-app', HOME)).toBe('meerkat')
   })
 
   it('uses the cwd basename otherwise', () => {
-    expect(repoName('/Users/u/ghq/github.com/hokita/pigeon', undefined, HOME)).toBe('pigeon')
+    expect(repoName('/Users/u/ghq/github.com/example/pigeon', HOME)).toBe('pigeon')
   })
 
   it('ignores trailing slashes', () => {
-    expect(repoName('/Users/u/ghq/github.com/hokita/pigeon/', undefined, HOME)).toBe('pigeon')
+    expect(repoName('/Users/u/ghq/github.com/example/pigeon/', HOME)).toBe('pigeon')
   })
 
   it('does not apply the worktree rule outside the home worktrees root', () => {
-    expect(repoName('/other/.herdr/worktrees/meerkat/branch', undefined, HOME)).toBe('branch')
+    expect(repoName('/other/.herdr/worktrees/meerkat/branch', HOME)).toBe('branch')
   })
 
-  it('returns (unknown) for a null cwd or an empty basename', () => {
-    expect(repoName(null, undefined, HOME)).toBe('(unknown)')
-    expect(repoName('/', undefined, HOME)).toBe('(unknown)')
+  it('returns (unknown) for an empty basename', () => {
+    expect(repoName('/', HOME)).toBe('(unknown)')
   })
 })
 
-describe('boardFromSnapshot', () => {
-  it('creates cards with a lower-bound since on the first snapshot', () => {
-    const state = boardFromSnapshot(
+describe('boardFromAgents', () => {
+  it('takes an exact since from the core status time', () => {
+    const state = boardFromAgents(
       null,
-      snapshot([agent('p1', 'working', { terminalTitle: 'Fix bug' })]),
+      snapshot([agent('p1', 'done', { statusMs: 700 })]),
+      1000,
+      HOME
+    )
+    expect(state.cards.get('p1')).toMatchObject({ since: 700, sinceIsLowerBound: false })
+  })
+
+  it('puts an error card in Waiting for you', () => {
+    const state = boardFromAgents(null, snapshot([agent('p1', 'error')]), 1000, HOME)
+    expect(toView(state).waiting.map((card) => card.address)).toEqual(['p1'])
+  })
+
+  it('creates cards with a lower-bound since on the first snapshot', () => {
+    const state = boardFromAgents(
+      null,
+      snapshot([agent('p1', 'working', { title: 'Fix bug' })]),
       1000,
       HOME
     )
     expect(state.cards.get('p1')).toEqual({
-      paneId: 'p1',
-      workspaceId: 'w1',
+      address: 'p1',
+      where: 'pigeon / 1',
       name: null,
       repo: 'pigeon',
       title: 'Fix bug',
@@ -95,20 +100,19 @@ describe('boardFromSnapshot', () => {
       since: 1000,
       sinceIsLowerBound: true,
       progress: null,
-      agent: 'claude',
-      terminalId: 't-p1',
+      agent: 'claude-code',
       statusEpoch: 0,
       lastReply: null,
     })
   })
 
   it('keeps since for unchanged statuses and refreshes other fields', () => {
-    const first = boardFromSnapshot(null, snapshot([agent('p1', 'working')]), 1000, HOME)
-    const event = applyStatusEvent(first, { paneId: 'p1', status: 'working' }, 1500)
+    const first = boardFromAgents(null, snapshot([agent('p1', 'working')]), 1000, HOME)
+    const event = applyStatusEvent(first, { address: 'p1', status: 'working' }, 1500)
     expect(event).toBe(first)
-    const second = boardFromSnapshot(
+    const second = boardFromAgents(
       first,
-      snapshot([agent('p1', 'working', { name: 'renamed', terminalTitle: 'T' })]),
+      snapshot([agent('p1', 'working', { name: 'renamed', title: 'T' })]),
       2000,
       HOME
     )
@@ -121,26 +125,68 @@ describe('boardFromSnapshot', () => {
   })
 
   it('keeps an exact since from an event when the status is unchanged', () => {
-    const first = boardFromSnapshot(null, snapshot([agent('p1', 'working')]), 1000, HOME)
-    const evented = applyStatusEvent(first, { paneId: 'p1', status: 'done' }, 3000)
-    const second = boardFromSnapshot(evented, snapshot([agent('p1', 'done')]), 4000, HOME)
+    const first = boardFromAgents(null, snapshot([agent('p1', 'working')]), 1000, HOME)
+    const evented = applyStatusEvent(first, { address: 'p1', status: 'done' }, 3000)
+    const second = boardFromAgents(evented, snapshot([agent('p1', 'done')]), 4000, HOME)
     expect(second.cards.get('p1')).toMatchObject({ since: 3000, sinceIsLowerBound: false })
   })
 
-  it('removes panes that are gone', () => {
-    const first = boardFromSnapshot(
+  it('starts a new status period when the same status has a newer core time', () => {
+    const first = boardFromAgents(
+      null,
+      snapshot([agent('p1', 'blocked', { statusMs: 1000 })]),
+      1500,
+      HOME
+    )
+    const replied = applyReply(first, 'p1', 'Sent "1"', 1600)
+    const second = boardFromAgents(
+      replied,
+      snapshot([agent('p1', 'blocked', { statusMs: 3000 })]),
+      4000,
+      HOME
+    )
+    expect(second.cards.get('p1')).toMatchObject({
+      since: 3000,
+      sinceIsLowerBound: false,
+      statusEpoch: 1,
+      lastReply: null,
+    })
+    expect(second.nextEpoch).toBe(2)
+  })
+
+  it('keeps the status period when the core time is unchanged or missing', () => {
+    const first = boardFromAgents(
+      null,
+      snapshot([agent('p1', 'blocked', { statusMs: 1000 })]),
+      1500,
+      HOME
+    )
+    for (const statusMs of [1000, null]) {
+      const second = boardFromAgents(
+        first,
+        snapshot([agent('p1', 'blocked', { statusMs })]),
+        4000,
+        HOME
+      )
+      expect(second.cards.get('p1')).toMatchObject({ since: 1000, statusEpoch: 0 })
+      expect(second.nextEpoch).toBe(1)
+    }
+  })
+
+  it('removes terminals that are gone', () => {
+    const first = boardFromAgents(
       null,
       snapshot([agent('p1', 'idle'), agent('p2', 'idle')]),
       1000,
       HOME
     )
-    const second = boardFromSnapshot(first, snapshot([agent('p2', 'idle')]), 2000, HOME)
+    const second = boardFromAgents(first, snapshot([agent('p2', 'idle')]), 2000, HOME)
     expect([...second.cards.keys()]).toEqual(['p2'])
   })
 
   it('resets since when the status changed', () => {
-    const first = boardFromSnapshot(null, snapshot([agent('p1', 'working')]), 1000, HOME)
-    const second = boardFromSnapshot(first, snapshot([agent('p1', 'done')]), 2000, HOME)
+    const first = boardFromAgents(null, snapshot([agent('p1', 'working')]), 1000, HOME)
+    const second = boardFromAgents(first, snapshot([agent('p1', 'done')]), 2000, HOME)
     expect(second.cards.get('p1')).toMatchObject({
       status: 'done',
       since: 2000,
@@ -150,10 +196,10 @@ describe('boardFromSnapshot', () => {
 })
 
 describe('applyStatusEvent', () => {
-  const state = boardFromSnapshot(null, snapshot([agent('p1', 'working')]), 1000, HOME)
+  const state = boardFromAgents(null, snapshot([agent('p1', 'working')]), 1000, HOME)
 
   it('sets an exact since on a status change', () => {
-    const next = applyStatusEvent(state, { paneId: 'p1', status: 'done' }, 5000)
+    const next = applyStatusEvent(state, { address: 'p1', status: 'done' }, 5000)
     expect(next.cards.get('p1')).toMatchObject({
       status: 'done',
       since: 5000,
@@ -162,32 +208,35 @@ describe('applyStatusEvent', () => {
     expect(state.cards.get('p1')?.status).toBe('working')
   })
 
-  it('updates the title even when the status is unchanged', () => {
-    const next = applyStatusEvent(state, { paneId: 'p1', status: 'working', title: 'New' }, 5000)
-    expect(next).not.toBe(state)
+  it('uses the core status time when it has one', () => {
+    const next = applyStatusEvent(state, { address: 'p1', status: 'done', statusMs: 4200 }, 5000)
+    expect(next.cards.get('p1')).toMatchObject({ since: 4200, sinceIsLowerBound: false })
+  })
+
+  it('returns the same state for unknown terminals and unchanged statuses', () => {
+    expect(applyStatusEvent(state, { address: 'nope', status: 'done' }, 5000)).toBe(state)
+    expect(applyStatusEvent(state, { address: 'p1', status: 'working' }, 5000)).toBe(state)
+  })
+})
+
+describe('applyTitle', () => {
+  const state = boardFromAgents(null, snapshot([agent('p1', 'working')]), 1000, HOME)
+
+  it('updates the title and keeps status, since and epoch', () => {
+    const next = applyTitle(state, 'p1', 'New')
     expect(next.cards.get('p1')).toMatchObject({
-      status: 'working',
       title: 'New',
+      status: 'working',
       since: 1000,
-      sinceIsLowerBound: true,
+      statusEpoch: 0,
     })
+    expect(next.nextEpoch).toBe(state.nextEpoch)
   })
 
-  it('updates the title alongside a status change', () => {
-    const next = applyStatusEvent(state, { paneId: 'p1', status: 'done', title: null }, 5000)
-    expect(next.cards.get('p1')).toMatchObject({ status: 'done', title: null, since: 5000 })
-  })
-
-  it('returns the same state when the title is unchanged', () => {
-    const titled = applyStatusEvent(state, { paneId: 'p1', status: 'working', title: 'T' }, 5000)
-    expect(applyStatusEvent(titled, { paneId: 'p1', status: 'working', title: 'T' }, 6000)).toBe(
-      titled
-    )
-  })
-
-  it('returns the same state for unknown panes and unchanged statuses', () => {
-    expect(applyStatusEvent(state, { paneId: 'nope', status: 'done' }, 5000)).toBe(state)
-    expect(applyStatusEvent(state, { paneId: 'p1', status: 'working' }, 5000)).toBe(state)
+  it('returns the same state for an unchanged title or an unknown terminal', () => {
+    const titled = applyTitle(state, 'p1', 'T')
+    expect(applyTitle(titled, 'p1', 'T')).toBe(titled)
+    expect(applyTitle(state, 'nope', 'T')).toBe(state)
   })
 })
 
@@ -205,42 +254,42 @@ describe('toView', () => {
       agent('i4', 'idle'),
       agent('i3', 'idle'),
     ]
-    let state = boardFromSnapshot(null, snapshot(agents), 1000, HOME)
-    state = applyStatusEvent(state, { paneId: 'b1', status: 'done' }, 3000)
-    state = applyStatusEvent(state, { paneId: 'b1', status: 'blocked' }, 3500)
-    state = applyStatusEvent(state, { paneId: 'b2', status: 'done' }, 2000)
-    state = applyStatusEvent(state, { paneId: 'b2', status: 'blocked' }, 2500)
-    state = applyStatusEvent(state, { paneId: 'd1', status: 'blocked' }, 5000)
-    state = applyStatusEvent(state, { paneId: 'd1', status: 'done' }, 5200)
-    state = applyStatusEvent(state, { paneId: 'd2', status: 'blocked' }, 4800)
-    state = applyStatusEvent(state, { paneId: 'd2', status: 'done' }, 4900)
-    state = applyStatusEvent(state, { paneId: 'w1', status: 'idle' }, 4000)
-    state = applyStatusEvent(state, { paneId: 'w1', status: 'working' }, 4500)
-    state = applyStatusEvent(state, { paneId: 'w2', status: 'idle' }, 4600)
-    state = applyStatusEvent(state, { paneId: 'w2', status: 'working' }, 4100)
+    let state = boardFromAgents(null, snapshot(agents), 1000, HOME)
+    state = applyStatusEvent(state, { address: 'b1', status: 'done' }, 3000)
+    state = applyStatusEvent(state, { address: 'b1', status: 'blocked' }, 3500)
+    state = applyStatusEvent(state, { address: 'b2', status: 'done' }, 2000)
+    state = applyStatusEvent(state, { address: 'b2', status: 'blocked' }, 2500)
+    state = applyStatusEvent(state, { address: 'd1', status: 'blocked' }, 5000)
+    state = applyStatusEvent(state, { address: 'd1', status: 'done' }, 5200)
+    state = applyStatusEvent(state, { address: 'd2', status: 'blocked' }, 4800)
+    state = applyStatusEvent(state, { address: 'd2', status: 'done' }, 4900)
+    state = applyStatusEvent(state, { address: 'w1', status: 'idle' }, 4000)
+    state = applyStatusEvent(state, { address: 'w1', status: 'working' }, 4500)
+    state = applyStatusEvent(state, { address: 'w2', status: 'idle' }, 4600)
+    state = applyStatusEvent(state, { address: 'w2', status: 'working' }, 4100)
     const view = toView(state)
     expect(Object.keys(view)).toEqual(['waiting', 'done', 'working', 'idle'])
-    expect(view.waiting.map((c) => c.paneId)).toEqual(['b2', 'b1'])
-    expect(view.done.map((c) => c.paneId)).toEqual(['d2', 'd1'])
-    expect(view.working.map((c) => c.paneId)).toEqual(['w2', 'w1'])
-    expect(view.idle.map((c) => c.paneId)).toEqual(['i3', 'i4', 'i2', 'i1'])
+    expect(view.waiting.map((c) => c.address)).toEqual(['b2', 'b1'])
+    expect(view.done.map((c) => c.address)).toEqual(['d2', 'd1'])
+    expect(view.working.map((c) => c.address)).toEqual(['w2', 'w1'])
+    expect(view.idle.map((c) => c.address)).toEqual(['i3', 'i4', 'i2', 'i1'])
   })
 
   it('moves a card between Waiting for you and Done', () => {
-    let state = boardFromSnapshot(null, snapshot([agent('p1', 'blocked')]), 1000, HOME)
-    state = applyStatusEvent(state, { paneId: 'p1', status: 'done' }, 2000)
+    let state = boardFromAgents(null, snapshot([agent('p1', 'blocked')]), 1000, HOME)
+    state = applyStatusEvent(state, { address: 'p1', status: 'done' }, 2000)
     let view = toView(state)
     expect(view.waiting).toEqual([])
-    expect(view.done.map((c) => [c.paneId, c.since])).toEqual([['p1', 2000]])
-    state = applyStatusEvent(state, { paneId: 'p1', status: 'blocked' }, 3000)
+    expect(view.done.map((c) => [c.address, c.since])).toEqual([['p1', 2000]])
+    state = applyStatusEvent(state, { address: 'p1', status: 'blocked' }, 3000)
     view = toView(state)
     expect(view.done).toEqual([])
-    expect(view.waiting.map((c) => [c.paneId, c.since])).toEqual([['p1', 3000]])
+    expect(view.waiting.map((c) => [c.address, c.since])).toEqual([['p1', 3000]])
   })
 })
 
 describe('applyProgress', () => {
-  const state = boardFromSnapshot(null, snapshot([agent('p1', 'working')]), 1000, HOME)
+  const state = boardFromAgents(null, snapshot([agent('p1', 'working')]), 1000, HOME)
 
   it('new cards start with no progress', () => {
     expect(state.cards.get('p1')?.progress).toBeNull()
@@ -283,7 +332,7 @@ describe('applyProgress', () => {
       'hello',
       2500
     )
-    const both = boardFromSnapshot(
+    const both = boardFromAgents(
       withProgress,
       snapshot([agent('p1', 'working'), agent('p2', 'idle')]),
       3000,
@@ -291,30 +340,30 @@ describe('applyProgress', () => {
     )
     const expected = { text: 'hello', since: 2000, sinceIsLowerBound: true }
     expect(both.cards.get('p1')?.progress).toEqual(expected)
-    const evented = applyStatusEvent(both, { paneId: 'p1', status: 'done' }, 4000)
+    const evented = applyStatusEvent(both, { address: 'p1', status: 'done' }, 4000)
     expect(evented.cards.get('p1')?.progress).toEqual(expected)
-    const dropped = boardFromSnapshot(evented, snapshot([agent('p2', 'idle')]), 5000, HOME)
+    const dropped = boardFromAgents(evented, snapshot([agent('p2', 'idle')]), 5000, HOME)
     expect([...dropped.cards.keys()]).toEqual(['p2'])
   })
 })
 
 describe('statusEpoch', () => {
   it('counts status changes from events and snapshots, not title changes', () => {
-    let state = boardFromSnapshot(null, snapshot([agent('p1', 'working')]), 1000, HOME)
+    let state = boardFromAgents(null, snapshot([agent('p1', 'working')]), 1000, HOME)
     expect(state.cards.get('p1')?.statusEpoch).toBe(0)
-    state = applyStatusEvent(state, { paneId: 'p1', status: 'working', title: 'T' }, 1100)
+    state = applyTitle(state, 'p1', 'T')
     expect(state.cards.get('p1')?.statusEpoch).toBe(0)
-    state = applyStatusEvent(state, { paneId: 'p1', status: 'blocked' }, 1200)
+    state = applyStatusEvent(state, { address: 'p1', status: 'blocked' }, 1200)
     expect(state.cards.get('p1')?.statusEpoch).toBe(1)
-    state = boardFromSnapshot(state, snapshot([agent('p1', 'blocked')]), 1300, HOME)
+    state = boardFromAgents(state, snapshot([agent('p1', 'blocked')]), 1300, HOME)
     expect(state.cards.get('p1')?.statusEpoch).toBe(1)
-    state = boardFromSnapshot(state, snapshot([agent('p1', 'idle')]), 1400, HOME)
+    state = boardFromAgents(state, snapshot([agent('p1', 'idle')]), 1400, HOME)
     expect(state.cards.get('p1')?.statusEpoch).toBe(2)
   })
 
-  it('gives new cards and re-added panes the next counter value', () => {
-    const first = boardFromSnapshot(null, snapshot([agent('p1', 'idle')]), 1000, HOME)
-    const added = boardFromSnapshot(
+  it('gives new cards and re-added terminals the next counter value', () => {
+    const first = boardFromAgents(null, snapshot([agent('p1', 'idle')]), 1000, HOME)
+    const added = boardFromAgents(
       first,
       snapshot([agent('p1', 'idle'), agent('p2', 'idle')]),
       1200,
@@ -323,8 +372,8 @@ describe('statusEpoch', () => {
     expect(first.cards.get('p1')?.statusEpoch).toBe(0)
     expect(added.cards.get('p1')?.statusEpoch).toBe(0)
     expect(added.cards.get('p2')?.statusEpoch).toBe(1)
-    const removed = boardFromSnapshot(added, snapshot([agent('p2', 'idle')]), 1300, HOME)
-    const back = boardFromSnapshot(
+    const removed = boardFromAgents(added, snapshot([agent('p2', 'idle')]), 1300, HOME)
+    const back = boardFromAgents(
       removed,
       snapshot([agent('p1', 'idle'), agent('p2', 'idle')]),
       1400,
@@ -334,39 +383,39 @@ describe('statusEpoch', () => {
   })
 
   it('increases strictly across changes on different panes', () => {
-    let state = boardFromSnapshot(
+    let state = boardFromAgents(
       null,
       snapshot([agent('p1', 'working'), agent('p2', 'working')]),
       1000,
       HOME
     )
     const seen: number[] = [...state.cards.values()].map((card) => card.statusEpoch)
-    for (const [paneId, status] of [
+    for (const [address, status] of [
       ['p1', 'idle'],
       ['p2', 'idle'],
       ['p1', 'working'],
     ] as const) {
-      state = applyStatusEvent(state, { paneId, status }, 2000)
-      seen.push(state.cards.get(paneId)?.statusEpoch ?? -1)
+      state = applyStatusEvent(state, { address, status }, 2000)
+      seen.push(state.cards.get(address)?.statusEpoch ?? -1)
     }
     expect(seen).toEqual([0, 1, 2, 3, 4])
   })
 
   it('continues the counter when seeded from an earlier state after a gap', () => {
     const before = applyStatusEvent(
-      boardFromSnapshot(null, snapshot([agent('p1', 'blocked')]), 1000, HOME),
-      { paneId: 'p1', status: 'working' },
+      boardFromAgents(null, snapshot([agent('p1', 'blocked')]), 1000, HOME),
+      { address: 'p1', status: 'working' },
       1100
     )
     const seeded = { cards: new Map(), nextEpoch: before.nextEpoch }
-    const after = boardFromSnapshot(seeded, snapshot([agent('p1', 'blocked')]), 1200, HOME)
+    const after = boardFromAgents(seeded, snapshot([agent('p1', 'blocked')]), 1200, HOME)
     expect(before.cards.get('p1')?.statusEpoch).toBe(1)
     expect(after.cards.get('p1')?.statusEpoch).toBe(2)
   })
 })
 
 describe('replies', () => {
-  const blocked = boardFromSnapshot(null, snapshot([agent('p1', 'blocked')]), 1000, HOME)
+  const blocked = boardFromAgents(null, snapshot([agent('p1', 'blocked')]), 1000, HOME)
 
   it('applyReply records the summary, time and epoch', () => {
     const next = applyReply(blocked, 'p1', 'Yes', 2000)
@@ -376,22 +425,22 @@ describe('replies', () => {
 
   it('keeps the reply through working and snapshots', () => {
     let state = applyReply(blocked, 'p1', 'Yes', 2000)
-    state = applyStatusEvent(state, { paneId: 'p1', status: 'working' }, 2100)
+    state = applyStatusEvent(state, { address: 'p1', status: 'working' }, 2100)
     expect(state.cards.get('p1')?.lastReply).not.toBeNull()
-    state = boardFromSnapshot(state, snapshot([agent('p1', 'working')]), 2200, HOME)
+    state = boardFromAgents(state, snapshot([agent('p1', 'working')]), 2200, HOME)
     expect(state.cards.get('p1')?.lastReply).not.toBeNull()
   })
 
   it.each(['blocked', 'idle', 'done'] as const)('a later change into %s clears it', (status) => {
     let state = applyReply(blocked, 'p1', 'Yes', 2000)
-    state = applyStatusEvent(state, { paneId: 'p1', status: 'working' }, 2100)
-    state = applyStatusEvent(state, { paneId: 'p1', status }, 2200)
+    state = applyStatusEvent(state, { address: 'p1', status: 'working' }, 2100)
+    state = applyStatusEvent(state, { address: 'p1', status }, 2200)
     expect(state.cards.get('p1')?.lastReply).toBeNull()
   })
 
   it('a snapshot showing a later reply-able status clears it', () => {
     const replied = applyReply(blocked, 'p1', 'Yes', 2000)
-    const next = boardFromSnapshot(replied, snapshot([agent('p1', 'idle')]), 2200, HOME)
+    const next = boardFromAgents(replied, snapshot([agent('p1', 'idle')]), 2200, HOME)
     expect(next.cards.get('p1')?.lastReply).toBeNull()
   })
 
@@ -414,7 +463,7 @@ describe('replies', () => {
 
   it('a snapshot with the same status after a bump keeps the reply', () => {
     const bumped = bumpEpoch(applyReply(blocked, 'p1', 'Yes', 2000), 'p1')
-    const next = boardFromSnapshot(bumped, snapshot([agent('p1', 'blocked')]), 2200, HOME)
+    const next = boardFromAgents(bumped, snapshot([agent('p1', 'blocked')]), 2200, HOME)
     expect(next.cards.get('p1')?.lastReply).not.toBeNull()
     expect(next.cards.get('p1')?.statusEpoch).toBe(bumped.cards.get('p1')?.statusEpoch)
   })

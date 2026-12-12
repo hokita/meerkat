@@ -188,7 +188,7 @@ body {
   border-radius: 999px;
 }
 
-.card-workspace {
+.card-place {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
@@ -216,7 +216,8 @@ body {
 }
 
 .pill-done,
-.pill-blocked {
+.pill-blocked,
+.pill-error {
   background: var(--attention-bg);
   color: var(--attention-fg);
 }

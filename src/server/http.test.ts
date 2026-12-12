@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { fakeSnapshot, startFakeHerdr, type FakeHerdr } from '../../test-support/fake-herdr.js'
+import { startFakeHc, type FakeHc } from '../../test-support/fake-hc.js'
 import type { BoardView, Card } from '../shared/types.js'
 import { createToken } from './guard.js'
-import { createHerdrClient } from './herdr/client.js'
-import { createReplySender } from './herdr/reply-sender.js'
+import { createHcClient } from './hc/client.js'
+import { createReplySender } from './hc/reply-sender.js'
 import { createHttpServer, isAllowedHost, listen, PortInUseError } from './http.js'
 import type { SupervisorState } from './supervisor.js'
 
@@ -21,12 +21,12 @@ afterEach(async () => {
 
 const emptyBoard: BoardView = { waiting: [], done: [], working: [], idle: [] }
 
-function boardWith(paneId: string): BoardView {
+function boardWith(address: string): BoardView {
   return {
     waiting: [
       {
-        paneId,
-        workspaceId: 'w1',
+        address,
+        where: 'repo / 1',
         name: null,
         repo: 'repo',
         title: null,
@@ -34,8 +34,7 @@ function boardWith(paneId: string): BoardView {
         since: 1,
         sinceIsLowerBound: false,
         progress: null,
-        agent: 'claude',
-        terminalId: 't1',
+        agent: 'claude-code',
         statusEpoch: 0,
         lastReply: null,
       },
@@ -50,14 +49,14 @@ interface Stub {
   state: SupervisorState
   listeners: Set<(state: SupervisorState) => void>
   current(): SupervisorState
-  card(paneId: string): Card | undefined
+  card(address: string): Card | undefined
   onChange(listener: (state: SupervisorState) => void): () => void
   emit(state: SupervisorState): void
   replies: Array<[string, string]>
   refreshed: string[]
-  recordReply(paneId: string, summary: string): void
-  markSent(paneId: string): void
-  refreshProgress(paneId: string): void
+  recordReply(address: string, summary: string): void
+  markSent(address: string): void
+  refreshProgress(address: string): void
 }
 
 function stubSupervisor(state: SupervisorState): Stub {
@@ -65,14 +64,14 @@ function stubSupervisor(state: SupervisorState): Stub {
     state,
     listeners: new Set(),
     current: () => stub.state,
-    card: (paneId) => {
+    card: (address) => {
       const found = [
         ...stub.state.board.waiting,
         ...stub.state.board.done,
         ...stub.state.board.working,
         ...stub.state.board.idle,
       ]
-      return found.find((card) => card.paneId === paneId)
+      return found.find((card) => card.address === address)
     },
     onChange(listener) {
       stub.listeners.add(listener)
@@ -86,13 +85,13 @@ function stubSupervisor(state: SupervisorState): Stub {
     },
     replies: [],
     refreshed: [],
-    recordReply(paneId, summary) {
-      stub.replies.push([paneId, summary])
+    recordReply(address, summary) {
+      stub.replies.push([address, summary])
     },
-    markSent(paneId) {
+    markSent(address) {
       const bump = (cards: Card[]) =>
         cards.map((card) =>
-          card.paneId === paneId ? { ...card, statusEpoch: card.statusEpoch + 1 } : card
+          card.address === address ? { ...card, statusEpoch: card.statusEpoch + 1 } : card
         )
       const { board } = stub.state
       stub.state = {
@@ -105,8 +104,8 @@ function stubSupervisor(state: SupervisorState): Stub {
         },
       }
     },
-    refreshProgress(paneId) {
-      stub.refreshed.push(paneId)
+    refreshProgress(address) {
+      stub.refreshed.push(address)
     },
   }
   return stub
@@ -114,7 +113,7 @@ function stubSupervisor(state: SupervisorState): Stub {
 
 interface Harness {
   port: number
-  fake: FakeHerdr
+  fake: FakeHc
   stub: Stub
   staticParent: string
   token: string
@@ -123,9 +122,9 @@ interface Harness {
 async function harness(
   opts: { state?: SupervisorState; heartbeatMs?: number } = {}
 ): Promise<Harness> {
-  const fake = await startFakeHerdr({
-    snapshot: fakeSnapshot({ agents: [] }),
-    reads: { 'w1H:p1': 'hello \u001b[31mred\u001b[0m world' },
+  const fake = await startFakeHc({
+    terminals: [],
+    reads: { t11: 'hello \u001b[31mred\u001b[0m world' },
   })
   const staticParent = await mkdtemp(join(tmpdir(), 'mk-static-'))
   const staticDir = join(staticParent, 'public')
@@ -144,7 +143,7 @@ async function harness(
   const token = createToken()
   const real = createHttpServer({
     supervisor: stub,
-    client: createHerdrClient({ socketPath: fake.socketPath, timeoutMs: 500 }),
+    client: createHcClient({ socketPath: fake.socketPath, timeoutMs: 500 }),
     sender: createReplySender({ socketPath: fake.socketPath, timeoutMs: 500 }),
     port,
     token,
@@ -302,7 +301,7 @@ describe('host check and method guard', () => {
 
   it('checks the Host before the output route reaches Herdr', async () => {
     const h = await harness()
-    const reply = await get(h, '/api/sessions/w1H:p1/output', { host: 'evil.example:4321' })
+    const reply = await get(h, '/api/sessions/t11/output', { host: 'evil.example:4321' })
     expect(reply.status).toBe(421)
     expect(h.fake.received).toEqual([])
   })
@@ -312,7 +311,7 @@ describe('host check and method guard', () => {
     const headers = { Origin: 'https://evil.example' }
     const replies = [
       await get(h, '/', { headers }),
-      await get(h, '/api/sessions/w1H:p1/output', { headers }),
+      await get(h, '/api/sessions/t11/output', { headers }),
       await get(h, '/api/nothing', { headers }),
       await get(h, '/', { host: 'evil.example:4321', headers }),
       await get(h, '/api/events', { method: 'OPTIONS', headers }),
@@ -333,7 +332,7 @@ describe('host check and method guard', () => {
     const options = await get(h, '/api/events', { method: 'OPTIONS' })
     expect(options.status).toBe(405)
     expect(options.headers['allow']).toBe('GET')
-    const post = await get(h, '/api/sessions/w1:p1/output', { method: 'POST' })
+    const post = await get(h, '/api/sessions/t1/output', { method: 'POST' })
     expect(post.status).toBe(405)
     expect(post.headers['allow']).toBe('GET')
     expect(h.fake.received).toEqual([])
@@ -352,9 +351,9 @@ describe('GET /api/events', () => {
     expect(first).toContain(`event: board\ndata: ${JSON.stringify(emptyBoard)}\n\n`)
     expect(first.indexOf('event: connection')).toBeLessThan(first.indexOf('event: board'))
 
-    const next = boardWith('w9:p1')
+    const next = boardWith('t9')
     h.stub.emit({ herdr: 'connected', board: next })
-    const after = await stream.until('w9:p1')
+    const after = await stream.until('t9')
     expect(after).toContain(`event: board\ndata: ${JSON.stringify(next)}\n\n`)
 
     expect(h.stub.listeners.size).toBe(1)
@@ -381,8 +380,8 @@ describe('GET /api/events', () => {
   })
 })
 
-function outputHarness(paneId: string, status: 'blocked' | 'working' | 'idle' = 'blocked') {
-  const board = boardWith(paneId)
+function outputHarness(address: string, status: 'blocked' | 'working' | 'idle' = 'blocked') {
+  const board = boardWith(address)
   const card = board.waiting[0] as Card
   return harness({
     state: {
@@ -397,9 +396,9 @@ function screen(name: string): string {
 }
 
 describe('GET /api/sessions/:id/output', () => {
-  it('reads the pane through Herdr and returns sanitised text with a prompt', async () => {
-    const h = await outputHarness('w1H:p1', 'idle')
-    const reply = await get(h, '/api/sessions/w1H:p1/output')
+  it('reads the terminal through hc and returns sanitised text with a prompt', async () => {
+    const h = await outputHarness('t11', 'idle')
+    const reply = await get(h, '/api/sessions/t11/output')
     expect(reply.status).toBe(200)
     expect(reply.headers['content-type']).toContain('application/json')
     expect(JSON.parse(reply.body)).toEqual({
@@ -409,22 +408,16 @@ describe('GET /api/sessions/:id/output', () => {
     })
     expect(h.fake.received).toEqual([
       {
-        method: 'agent.read',
-        params: {
-          target: 'w1H:p1',
-          source: 'recent_unwrapped',
-          lines: 120,
-          format: 'text',
-          strip_ansi: true,
-        },
+        method: 'terminal.read',
+        params: { terminal: 't11', lines: 120 },
       },
     ])
   })
 
   it('returns a recognized permission prompt with at most 40 lines', async () => {
-    const h = await outputHarness('w2:p1')
-    h.fake.setRead('w2:p1', screen('permission-bash.txt'))
-    const reply = await get(h, '/api/sessions/w2:p1/output')
+    const h = await outputHarness('t2')
+    h.fake.setRead('t2', screen('permission-bash.txt'))
+    const reply = await get(h, '/api/sessions/t2/output')
     const body = JSON.parse(reply.body) as {
       text: string
       prompt: { kind: string; fingerprint: string }
@@ -435,70 +428,72 @@ describe('GET /api/sessions/:id/output', () => {
   })
 
   it('returns no prompt for a working pane', async () => {
-    const h = await outputHarness('w2:p1', 'working')
-    h.fake.setRead('w2:p1', screen('permission-bash.txt'))
-    const reply = await get(h, '/api/sessions/w2:p1/output')
+    const h = await outputHarness('t2', 'working')
+    h.fake.setRead('t2', screen('permission-bash.txt'))
+    const reply = await get(h, '/api/sessions/t2/output')
     expect((JSON.parse(reply.body) as { prompt: unknown }).prompt).toEqual({ kind: 'none' })
   })
 
   it('marks clipped output as truncated', async () => {
-    const h = await outputHarness('w2:p1', 'working')
-    h.fake.setRead('w2:p1', 'x'.repeat(70000))
-    const reply = await get(h, '/api/sessions/w2:p1/output')
+    const h = await outputHarness('t2', 'working')
+    h.fake.setRead('t2', 'x'.repeat(70000))
+    const reply = await get(h, '/api/sessions/t2/output')
     const body = JSON.parse(reply.body) as { text: string; truncated: boolean }
     expect(body.truncated).toBe(true)
     expect(body.text.length).toBe(65536)
   })
 
   it('answers 409 session_changed when the card moves on during the read', async () => {
-    const h = await outputHarness('w2:p1')
-    h.fake.setRead('w2:p1', screen('permission-bash.txt'))
+    const h = await outputHarness('t2')
+    h.fake.setRead('t2', screen('permission-bash.txt'))
     const look = h.stub.card
     let looks = 0
-    h.stub.card = (paneId) => {
+    h.stub.card = (address) => {
       looks += 1
-      const found = look(paneId)
+      const found = look(address)
       return looks > 1 && found !== undefined
         ? { ...found, statusEpoch: found.statusEpoch + 1 }
         : found
     }
-    const reply = await get(h, '/api/sessions/w2:p1/output')
+    const reply = await get(h, '/api/sessions/t2/output')
     expect(reply.status).toBe(409)
     expect(JSON.parse(reply.body)).toEqual({ error: 'session_changed' })
   })
 
-  it('accepts a percent-encoded pane id', async () => {
-    const h = await outputHarness('w1H:p1')
-    const reply = await get(h, '/api/sessions/w1H%3Ap1/output')
+  it('accepts a percent-encoded address', async () => {
+    const h = await outputHarness('t11')
+    const reply = await get(h, '/api/sessions/%74%31%31/output')
     expect(reply.status).toBe(200)
   })
 
   it('answers 404 session_closed for an unknown pane', async () => {
     const h = await harness()
-    const reply = await get(h, '/api/sessions/w7:p7/output')
+    const reply = await get(h, '/api/sessions/t77/output')
     expect(reply.status).toBe(404)
     expect(JSON.parse(reply.body)).toEqual({ error: 'session_closed' })
   })
 
   it('answers 503 without calling Herdr when disconnected', async () => {
     const h = await harness({ state: { herdr: 'disconnected', board: emptyBoard } })
-    const reply = await get(h, '/api/sessions/w1H:p1/output')
+    const reply = await get(h, '/api/sessions/t11/output')
     expect(reply.status).toBe(503)
     expect(h.fake.received).toEqual([])
   })
 
   it('answers 503 without calling Herdr while still connecting', async () => {
     const h = await harness({ state: { herdr: 'connecting', board: emptyBoard } })
-    const reply = await get(h, '/api/sessions/w1H:p1/output')
+    const reply = await get(h, '/api/sessions/t11/output')
     expect(reply.status).toBe(503)
     expect(h.fake.received).toEqual([])
   })
 
-  it('answers 400 without calling Herdr for invalid pane ids', async () => {
+  it('answers 400 without calling Herdr for invalid addresses', async () => {
     const h = await harness()
     for (const path of [
       '/api/sessions/..%2Fetc/output',
-      '/api/sessions/w1:p1;x/output',
+      '/api/sessions/w1:p1/output',
+      '/api/sessions/t1;x/output',
+      '/api/sessions/vps%2Ft1/output',
       '/api/sessions/%E0%A4%A/output',
       '/api/sessions/w1/output',
     ]) {
@@ -508,9 +503,9 @@ describe('GET /api/sessions/:id/output', () => {
   })
 
   it('answers 502 herdr_error when Herdr is unreachable', async () => {
-    const h = await outputHarness('w1H:p1')
+    const h = await outputHarness('t11')
     await h.fake.stop()
-    const reply = await get(h, '/api/sessions/w1H:p1/output')
+    const reply = await get(h, '/api/sessions/t11/output')
     expect(reply.status).toBe(502)
     expect(JSON.parse(reply.body)).toEqual({ error: 'herdr_error' })
   })
@@ -524,8 +519,8 @@ function replyHeaders(h: Harness): http.OutgoingHttpHeaders {
   }
 }
 
-function post(h: Harness, paneId: string, body: unknown, headers = replyHeaders(h)) {
-  return get(h, `/api/sessions/${paneId}/reply`, {
+function post(h: Harness, address: string, body: unknown, headers = replyHeaders(h)) {
+  return get(h, `/api/sessions/${address}/reply`, {
     method: 'POST',
     headers,
     body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -546,63 +541,63 @@ function rawRequest(h: Harness, request: string): Promise<string> {
 }
 
 function sends(h: Harness): string[] {
-  return h.fake.received.map((r) => r.method).filter((method) => method !== 'agent.read')
+  return h.fake.received.map((r) => r.method).filter((method) => method !== 'terminal.read')
 }
 
 describe('POST /api/sessions/:id/reply', () => {
-  it('re-reads the pane and sends the chosen option', async () => {
-    const h = await outputHarness('w2:p1')
-    h.fake.setRead('w2:p1', screen('permission-bash.txt'))
-    const output = JSON.parse((await get(h, '/api/sessions/w2:p1/output')).body) as {
+  it('re-reads the terminal and sends the chosen option', async () => {
+    const h = await outputHarness('t2')
+    h.fake.setRead('t2', screen('permission-bash.txt'))
+    const output = JSON.parse((await get(h, '/api/sessions/t2/output')).body) as {
       prompt: { fingerprint: string }
     }
     h.fake.received.length = 0
-    const reply = await post(h, 'w2:p1', {
+    const reply = await post(h, 't2', {
       replyId: 'reply-0001',
       fingerprint: output.prompt.fingerprint,
       action: { type: 'option', n: 1 },
     })
     expect(reply.status).toBe(200)
     expect(JSON.parse(reply.body)).toEqual({ sent: 1 })
-    expect(h.fake.received.map((r) => r.method)).toEqual(['agent.read', 'agent.send_keys'])
-    expect(h.fake.received[1]?.params).toEqual({ target: 'w2:p1', keys: ['1'] })
-    expect(h.stub.replies).toEqual([['w2:p1', 'Answered "Yes"']])
-    expect(h.stub.refreshed).toEqual(['w2:p1'])
-    const again = await post(h, 'w2:p1', {
+    expect(h.fake.received.map((r) => r.method)).toEqual(['terminal.read', 'terminal.keys'])
+    expect(h.fake.received[1]?.params).toEqual({ terminal: 't2', keys: ['1'] })
+    expect(h.stub.replies).toEqual([['t2', 'Answered "Yes"']])
+    expect(h.stub.refreshed).toEqual(['t2'])
+    const again = await post(h, 't2', {
       replyId: 'reply-0001',
       fingerprint: output.prompt.fingerprint,
       action: { type: 'option', n: 1 },
     })
     expect(JSON.parse(again.body)).toEqual({ sent: 1 })
-    expect(sends(h)).toEqual(['agent.send_keys'])
+    expect(sends(h)).toEqual(['terminal.keys'])
   })
 
   it('refuses the first fingerprint after a send even when the screen is the same', async () => {
-    const h = await outputHarness('w2:p1')
-    h.fake.setRead('w2:p1', screen('permission-bash.txt'))
-    const output = JSON.parse((await get(h, '/api/sessions/w2:p1/output')).body) as {
+    const h = await outputHarness('t2')
+    h.fake.setRead('t2', screen('permission-bash.txt'))
+    const output = JSON.parse((await get(h, '/api/sessions/t2/output')).body) as {
       prompt: { fingerprint: string }
     }
-    const first = await post(h, 'w2:p1', {
+    const first = await post(h, 't2', {
       replyId: 'reply-0001',
       fingerprint: output.prompt.fingerprint,
       action: { type: 'option', n: 1 },
     })
     expect(first.status).toBe(200)
-    const second = await post(h, 'w2:p1', {
+    const second = await post(h, 't2', {
       replyId: 'reply-0002',
       fingerprint: output.prompt.fingerprint,
       action: { type: 'option', n: 1 },
     })
     expect(second.status).toBe(409)
     expect((JSON.parse(second.body) as { error: string }).error).toBe('prompt_changed')
-    expect(sends(h)).toEqual(['agent.send_keys'])
+    expect(sends(h)).toEqual(['terminal.keys'])
   })
 
   it('answers 409 prompt_changed with the fresh prompt and sends nothing', async () => {
-    const h = await outputHarness('w2:p1')
-    h.fake.setRead('w2:p1', screen('permission-bash.txt'))
-    const reply = await post(h, 'w2:p1', {
+    const h = await outputHarness('t2')
+    h.fake.setRead('t2', screen('permission-bash.txt'))
+    const reply = await post(h, 't2', {
       replyId: 'reply-0001',
       fingerprint: 'f'.repeat(64),
       action: { type: 'option', n: 1 },
@@ -615,7 +610,7 @@ describe('POST /api/sessions/:id/reply', () => {
   })
 
   it('refuses a missing token with 403 and a form content type with 415', async () => {
-    const h = await outputHarness('w2:p1')
+    const h = await outputHarness('t2')
     const action = {
       replyId: 'reply-0001',
       fingerprint: 'f'.repeat(64),
@@ -623,15 +618,15 @@ describe('POST /api/sessions/:id/reply', () => {
     }
     const noToken = { ...replyHeaders(h) }
     delete noToken['X-Meerkat-Token']
-    expect((await post(h, 'w2:p1', action, noToken)).status).toBe(403)
+    expect((await post(h, 't2', action, noToken)).status).toBe(403)
     const form = { ...replyHeaders(h), 'Content-Type': 'application/x-www-form-urlencoded' }
-    expect((await post(h, 'w2:p1', action, form)).status).toBe(415)
+    expect((await post(h, 't2', action, form)).status).toBe(415)
     expect(h.fake.received).toEqual([])
   })
 
   it('refuses repeated Origin or X-Meerkat-Token headers with 403', async () => {
-    const h = await outputHarness('w2:p1')
-    h.fake.setRead('w2:p1', screen('permission-bash.txt'))
+    const h = await outputHarness('t2')
+    h.fake.setRead('t2', screen('permission-bash.txt'))
     const body = JSON.stringify({
       replyId: 'reply-0001',
       fingerprint: 'f'.repeat(64),
@@ -643,7 +638,7 @@ describe('POST /api/sessions/:id/reply', () => {
       rawRequest(
         h,
         [
-          'POST /api/sessions/w2:p1/reply HTTP/1.1',
+          'POST /api/sessions/t2/reply HTTP/1.1',
           `Host: localhost:${h.port}`,
           ...headers,
           'Content-Type: application/json',
@@ -665,17 +660,17 @@ describe('POST /api/sessions/:id/reply', () => {
   })
 
   it('answers 413 for a body over 8 KB', async () => {
-    const h = await outputHarness('w2:p1')
-    const reply = await post(h, 'w2:p1', ' '.repeat(9000))
+    const h = await outputHarness('t2')
+    const reply = await post(h, 't2', ' '.repeat(9000))
     expect(reply.status).toBe(413)
     expect(JSON.parse(reply.body)).toEqual({ error: 'body_too_large' })
     expect(h.fake.received).toEqual([])
   })
 
   it('answers 405 Allow: POST for other methods on the reply route', async () => {
-    const h = await outputHarness('w2:p1')
+    const h = await outputHarness('t2')
     for (const method of ['GET', 'PUT', 'DELETE']) {
-      const reply = await get(h, '/api/sessions/w2:p1/reply', { method, headers: replyHeaders(h) })
+      const reply = await get(h, '/api/sessions/t2/reply', { method, headers: replyHeaders(h) })
       expect(reply.status).toBe(405)
       expect(reply.headers['allow']).toBe('POST')
     }
@@ -742,7 +737,7 @@ describe('guard headers and token', () => {
 
   it('answers OPTIONS on the reply route with 405, Allow: POST and no CORS headers', async () => {
     const h = await harness()
-    const reply = await get(h, '/api/sessions/w1H:p1/reply', {
+    const reply = await get(h, '/api/sessions/t11/reply', {
       method: 'OPTIONS',
       headers: {
         Origin: 'https://evil.example',

@@ -3,19 +3,21 @@ import {
   applyProgress,
   applyReply,
   applyStatusEvent,
-  boardFromSnapshot,
+  applyTitle,
+  boardFromAgents,
   bumpEpoch,
   expireReplies,
   toView,
   type BoardState,
 } from './board.js'
-import type { HerdrClient, HerdrSubscription } from './herdr/client.js'
+import type { HcClient, HcSubscription } from './hc/client.js'
 import {
-  parseSnapshotResponse,
+  parseListResponse,
   parseStreamLine,
-  subscribeParams,
-  type HerdrSnapshot,
-} from './herdr/protocol.js'
+  parseSubscribeResult,
+  type HcAgent,
+  type StreamItem,
+} from './hc/protocol.js'
 import { createProgressPoller } from './progress-poller.js'
 import { readProgress } from './progress.js'
 
@@ -28,19 +30,20 @@ export interface Supervisor {
   start(): void
   stop(): Promise<void>
   current(): SupervisorState
-  card(paneId: string): Card | undefined
-  recordReply(paneId: string, summary: string): void
-  markSent(paneId: string): void
-  refreshProgress(paneId: string): void
+  card(address: string): Card | undefined
+  recordReply(address: string, summary: string): void
+  markSent(address: string): void
+  refreshProgress(address: string): void
   onChange(listener: (state: SupervisorState) => void): () => void
 }
 
 export interface SupervisorOptions {
-  client: HerdrClient
+  client: HcClient
   home: string
   now?: () => number
   debounceMs?: number
   reconcileMs?: number
+  silenceMs?: number
   backoffInitialMs?: number
   backoffMaxMs?: number
   progressIntervalMs?: number
@@ -50,9 +53,9 @@ export interface SupervisorOptions {
 class StreamFailure extends Error {}
 
 interface ReceivedStatus {
-  paneId: string
+  address: string
   status: AgentStatus
-  title?: string | null
+  statusMs: number | null
   receivedAt: number
 }
 
@@ -60,22 +63,12 @@ function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function endedOf(subscription: HerdrSubscription): Promise<'ended'> {
-  return subscription.ended.then(() => 'ended' as const)
-}
-
-function paneSetKey(snapshot: HerdrSnapshot): string {
-  return snapshot.agents
-    .map((agent) => agent.paneId)
-    .sort()
-    .join('\n')
-}
-
 export function createSupervisor(opts: SupervisorOptions): Supervisor {
   const { client, home } = opts
   const now = opts.now ?? Date.now
   const debounceMs = opts.debounceMs ?? 100
-  const reconcileMs = opts.reconcileMs ?? 60000
+  const reconcileMs = opts.reconcileMs ?? 60_000
+  const silenceMs = opts.silenceMs ?? 45_000
   const backoffInitialMs = opts.backoffInitialMs ?? 500
   const backoffMaxMs = opts.backoffMaxMs ?? 5000
   const log = opts.log ?? ((message: string) => console.error(message))
@@ -88,25 +81,27 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
 
   let running: Promise<void> | null = null
   let stopped = false
-  let subscription: HerdrSubscription | null = null
-  let snapshotDue = false
+  let subscription: HcSubscription | null = null
+  let listDue = false
+  let streamFailed = false
   let outageLogged = false
   let observationGap = false
   let backoff = backoffInitialMs
-  let streamFailed = false
-  let snapshotInFlight = false
-  let eventsDuringSnapshot = false
-  let statusesDuringSnapshot: ReceivedStatus[] = []
+  let listInFlight = false
+  let eventsDuringList = false
+  let statusesDuringList: ReceivedStatus[] = []
+  let backlog: StreamItem[] | null = null
   let wake: (() => void) | null = null
   let debounceTimer: NodeJS.Timeout | null = null
   let reconcileTimer: NodeJS.Timeout | null = null
+  let silenceTimer: NodeJS.Timeout | null = null
   let sleepTimer: NodeJS.Timeout | null = null
   let sleepDone: (() => void) | null = null
 
   const poller = createProgressPoller({
-    read: (paneId) => readProgress(client, paneId),
-    onProgress: (paneId, text) => {
-      board = applyProgress(board, paneId, text, now())
+    read: (address) => readProgress(client, address),
+    onProgress: (address, text) => {
+      board = applyProgress(board, address, text, now())
       publish()
     },
     intervalMs: opts.progressIntervalMs,
@@ -115,7 +110,7 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
   function publish(): void {
     poller.sync(
       herdr === 'connected'
-        ? [...board.cards.values()].map((card) => ({ paneId: card.paneId, status: card.status }))
+        ? [...board.cards.values()].map((card) => ({ address: card.address, status: card.status }))
         : []
     )
     state = { herdr, board: toView(board) }
@@ -131,11 +126,6 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     }
   }
 
-  function setConnection(next: HerdrConnection): void {
-    herdr = next
-    publish()
-  }
-
   function signal(): void {
     const resolve = wake
     wake = null
@@ -144,7 +134,7 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
 
   function waitForSignal(): Promise<'signal'> {
     return new Promise((resolve) => {
-      if (snapshotDue || streamFailed || stopped) {
+      if (listDue || streamFailed || stopped) {
         resolve('signal')
         return
       }
@@ -152,11 +142,16 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     })
   }
 
-  function scheduleSnapshot(): void {
+  function fail(): void {
+    streamFailed = true
+    signal()
+  }
+
+  function scheduleList(): void {
     if (debounceTimer !== null || stopped) return
     debounceTimer = setTimeout(() => {
       debounceTimer = null
-      snapshotDue = true
+      listDue = true
       signal()
     }, debounceMs)
   }
@@ -165,17 +160,26 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     if (reconcileTimer !== null) clearTimeout(reconcileTimer)
     reconcileTimer = setTimeout(() => {
       reconcileTimer = null
-      snapshotDue = true
+      listDue = true
       signal()
     }, reconcileMs)
   }
 
+  function armSilence(): void {
+    if (silenceTimer !== null) clearTimeout(silenceTimer)
+    silenceTimer = setTimeout(() => {
+      silenceTimer = null
+      fail()
+    }, silenceMs)
+  }
+
   function clearTimers(): void {
-    if (debounceTimer !== null) clearTimeout(debounceTimer)
-    if (reconcileTimer !== null) clearTimeout(reconcileTimer)
-    if (sleepTimer !== null) clearTimeout(sleepTimer)
+    for (const timer of [debounceTimer, reconcileTimer, silenceTimer, sleepTimer]) {
+      if (timer !== null) clearTimeout(timer)
+    }
     debounceTimer = null
     reconcileTimer = null
+    silenceTimer = null
     sleepTimer = null
     const done = sleepDone
     sleepDone = null
@@ -197,28 +201,10 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     })
   }
 
-  async function takeSnapshot(): Promise<HerdrSnapshot> {
-    snapshotDue = false
-    if (debounceTimer !== null) {
-      clearTimeout(debounceTimer)
-      debounceTimer = null
-    }
-    eventsDuringSnapshot = false
-    statusesDuringSnapshot = []
-    snapshotInFlight = true
-    let snapshot: HerdrSnapshot
-    let received: ReceivedStatus[]
-    try {
-      snapshot = parseSnapshotResponse(await client.request('session.snapshot', {}))
-    } finally {
-      snapshotInFlight = false
-      received = statusesDuringSnapshot
-      statusesDuringSnapshot = []
-    }
-    if (stopped) return snapshot
-    board = boardFromSnapshot(
+  function adopt(agents: readonly HcAgent[], received: readonly ReceivedStatus[]): void {
+    board = boardFromAgents(
       observationGap ? { cards: new Map(), nextEpoch: board.nextEpoch } : board,
-      snapshot,
+      agents,
       now(),
       home
     )
@@ -229,52 +215,81 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     armReconcile()
     board = expireReplies(board, now())
     publish()
-    if (eventsDuringSnapshot && !snapshotDue) scheduleSnapshot()
-    return snapshot
   }
 
-  function handleLine(line: string, owner: HerdrSubscription | null): void {
+  async function takeList(): Promise<void> {
+    listDue = false
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer)
+      debounceTimer = null
+    }
+    eventsDuringList = false
+    statusesDuringList = []
+    listInFlight = true
+    let agents: HcAgent[]
+    let received: ReceivedStatus[]
     try {
-      if (stopped || owner !== subscription) return
-      const item = parseStreamLine(line)
-      if (snapshotInFlight && (item.kind === 'status' || item.kind === 'topology')) {
-        eventsDuringSnapshot = true
-      }
-      if (item.kind === 'status') {
-        if (board.cards.has(item.paneId)) {
-          const receivedAt = now()
-          if (snapshotInFlight) statusesDuringSnapshot.push({ ...item, receivedAt })
-          board = applyStatusEvent(board, item, receivedAt)
-          publish()
-        } else {
-          scheduleSnapshot()
-        }
-      } else if (item.kind === 'started') {
-        backoff = backoffInitialMs
-        scheduleSnapshot()
-      } else if (item.kind === 'topology') {
-        scheduleSnapshot()
-      } else if (item.kind === 'error') {
-        streamFailed = true
-        signal()
-      }
-    } catch {
-      streamFailed = true
-      signal()
+      agents = parseListResponse(await client.request('terminal.list', {}))
+    } finally {
+      listInFlight = false
+      received = statusesDuringList
+      statusesDuringList = []
+    }
+    if (stopped) return
+    adopt(agents, received)
+    if (eventsDuringList && !listDue) scheduleList()
+  }
+
+  function handleItem(item: StreamItem): void {
+    if (item.kind === 'error') {
+      fail()
+      return
+    }
+    if (item.kind === 'alive' || item.kind === 'malformed') return
+    if (listInFlight) eventsDuringList = true
+    if (item.kind === 'status' && board.cards.has(item.address)) {
+      const receivedAt = now()
+      const status = { ...item, receivedAt }
+      if (listInFlight) statusesDuringList.push(status)
+      board = applyStatusEvent(board, status, receivedAt)
+      publish()
+    } else if (item.kind === 'title') {
+      board = applyTitle(board, item.address, item.title)
+      publish()
+    } else {
+      scheduleList()
     }
   }
 
-  function openSubscription(snapshot: HerdrSnapshot): HerdrSubscription {
-    const paneIds = snapshot.agents.map((agent) => agent.paneId)
-    let opened: HerdrSubscription | null = null
-    const pending: string[] = []
-    opened = client.subscribe(subscribeParams(paneIds), (line) => {
-      if (opened === null) pending.push(line)
-      else handleLine(line, opened)
+  function openStream(): Promise<HcAgent[]> {
+    return new Promise((resolve, reject) => {
+      let started = false
+      let opened: HcSubscription | null = null
+      opened = client.subscribe((line) => {
+        if (stopped || opened !== subscription) return
+        armSilence()
+        if (!started) {
+          started = true
+          try {
+            resolve(parseSubscribeResult(line))
+          } catch (error) {
+            reject(error instanceof Error ? error : new Error(String(error)))
+          }
+          return
+        }
+        const item = parseStreamLine(line)
+        if (backlog === null) handleItem(item)
+        else backlog.push(item)
+      })
+      backlog = []
+      subscription = opened
+      armSilence()
+      void opened.ended.then((error) => {
+        if (opened !== subscription) return
+        if (started) fail()
+        else reject(error ?? new StreamFailure('hc closed the event stream'))
+      })
     })
-    subscription = opened
-    for (const line of pending) handleLine(line, opened)
-    return opened
   }
 
   function closeSubscription(): void {
@@ -283,22 +298,22 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     closing?.close()
   }
 
-  async function monitor(initial: HerdrSnapshot): Promise<void> {
-    let subscribedKey = paneSetKey(initial)
-    let ended = endedOf(openSubscription(initial))
+  async function session(): Promise<void> {
+    const first = openStream()
+    first.catch(() => undefined)
+    const outcome = await Promise.race([first, waitForSignal()])
+    if (stopped) return
+    if (outcome === 'signal') throw new StreamFailure('hc did not start the event stream')
+    adopt(outcome, [])
+    const replay = backlog ?? []
+    backlog = null
+    for (const item of replay) handleItem(item)
+    backoff = backoffInitialMs
     while (!stopped) {
-      const outcome = await Promise.race([ended, waitForSignal()])
+      await waitForSignal()
       if (stopped) return
-      if (outcome === 'ended' || streamFailed) throw new StreamFailure('subscription ended')
-      if (!snapshotDue) continue
-      const snapshot = await takeSnapshot()
-      if (stopped) return
-      const key = paneSetKey(snapshot)
-      if (key !== subscribedKey) {
-        closeSubscription()
-        subscribedKey = key
-        ended = endedOf(openSubscription(snapshot))
-      }
+      if (streamFailed) throw new StreamFailure('hc event stream ended')
+      if (listDue) await takeList()
     }
   }
 
@@ -306,18 +321,18 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     backoff = backoffInitialMs
     while (!stopped) {
       try {
-        const snapshot = await takeSnapshot()
-        if (stopped) break
-        await monitor(snapshot)
+        await session()
       } catch (error) {
         if (stopped) break
         closeSubscription()
+        clearTimers()
         streamFailed = false
-        snapshotDue = false
+        listDue = false
         observationGap = true
         if (!outageLogged) log(`Herdr not reachable: ${reasonOf(error)}`)
         outageLogged = true
-        setConnection('disconnected')
+        herdr = 'disconnected'
+        publish()
         await sleep(backoff)
         backoff = Math.min(backoff * 2, backoffMaxMs)
       }
@@ -342,21 +357,21 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
     current() {
       return state
     },
-    card(paneId) {
-      return board.cards.get(paneId)
+    card(address) {
+      return board.cards.get(address)
     },
-    recordReply(paneId, summary) {
-      if (!board.cards.has(paneId)) return
-      board = applyReply(board, paneId, summary, now())
+    recordReply(address, summary) {
+      if (!board.cards.has(address)) return
+      board = applyReply(board, address, summary, now())
       publish()
     },
-    markSent(paneId) {
-      if (!board.cards.has(paneId)) return
-      board = bumpEpoch(board, paneId)
+    markSent(address) {
+      if (!board.cards.has(address)) return
+      board = bumpEpoch(board, address)
       publish()
     },
-    refreshProgress(paneId) {
-      poller.refresh(paneId)
+    refreshProgress(address) {
+      poller.refresh(address)
     },
     onChange(listener) {
       listeners.add(listener)

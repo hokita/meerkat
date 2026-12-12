@@ -13,7 +13,7 @@ const permission: RecognizedPrompt = {
   ],
 }
 
-const base = { paneId: 'p1', terminalId: 't1', statusEpoch: 3, prompt: permission, text: '' }
+const base = { address: 't7', statusEpoch: 3, prompt: permission, text: '' }
 
 describe('fingerprint', () => {
   it('is a stable sha256 hex for identical inputs', () => {
@@ -26,7 +26,7 @@ describe('fingerprint', () => {
     expect(fingerprint({ ...base, text: 'x\n✻ Working… (3s)' })).toBe(fingerprint(base))
   })
 
-  it('changes with option label, request, terminalId, statusEpoch, paneId and kind', () => {
+  it('changes with option label, request, statusEpoch, address and kind', () => {
     const a = fingerprint(base)
     const relabeled = {
       ...permission,
@@ -35,10 +35,8 @@ describe('fingerprint', () => {
     const requested = { ...permission, request: 'npm run build' } as RecognizedPrompt
     expect(fingerprint({ ...base, prompt: relabeled })).not.toBe(a)
     expect(fingerprint({ ...base, prompt: requested })).not.toBe(a)
-    expect(fingerprint({ ...base, terminalId: 't2' })).not.toBe(a)
-    expect(fingerprint({ ...base, terminalId: null })).not.toBe(a)
     expect(fingerprint({ ...base, statusEpoch: 4 })).not.toBe(a)
-    expect(fingerprint({ ...base, paneId: 'p2' })).not.toBe(a)
+    expect(fingerprint({ ...base, address: 't8' })).not.toBe(a)
     expect(fingerprint({ ...base, prompt: { kind: 'idle' } })).not.toBe(a)
   })
 
@@ -84,20 +82,12 @@ describe('fingerprint', () => {
 
 describe('withFingerprint', () => {
   it('adds a fingerprint to every kind except none', () => {
-    const got = withFingerprint(
-      { paneId: 'p1', terminalId: 't1', statusEpoch: 1, text: '' },
-      permission
-    )
+    const got = withFingerprint({ address: 't7', statusEpoch: 1, text: '' }, permission)
     expect(got).toMatchObject({
       kind: 'permission',
       fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
     })
-    expect(
-      withFingerprint(
-        { paneId: 'p1', terminalId: null, statusEpoch: 1, text: '' },
-        { kind: 'none' }
-      )
-    ).toEqual({
+    expect(withFingerprint({ address: 't7', statusEpoch: 1, text: '' }, { kind: 'none' })).toEqual({
       kind: 'none',
     })
   })
@@ -108,8 +98,7 @@ describe('idle', () => {
   const idleScreen = (suggestion: string, spinner = '') =>
     ['done', spinner, rule, `❯ ${suggestion}`, rule, '  ⏵⏵ accept edits on'].join('\n')
   const input = (text: string) => ({
-    paneId: 'p1',
-    terminalId: 't1',
+    address: 't7',
     statusEpoch: 1,
     prompt: { kind: 'idle' } as RecognizedPrompt,
     text,

@@ -1,4 +1,4 @@
-const PANE_ID = /^w[0-9A-Za-z]+:p[0-9A-Za-z]+$/
+const ADDRESS = /^t[0-9a-z]+$/
 
 export function decodeSegment(value: string): string | null {
   try {
@@ -8,7 +8,7 @@ export function decodeSegment(value: string): string | null {
   }
 }
 
-export function paneIdFromSegment(segment: string): string | null {
+export function addressFromSegment(segment: string): string | null {
   const decoded = decodeSegment(segment)
-  return decoded !== null && PANE_ID.test(decoded) ? decoded : null
+  return decoded !== null && ADDRESS.test(decoded) ? decoded : null
 }

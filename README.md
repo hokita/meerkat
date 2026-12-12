@@ -1,8 +1,9 @@
 # Meerkat
 
-A small local web app that answers one question at a glance: what needs my attention? It shows your
-[Herdr](https://herdr.dev) agent sessions in four live columns (Waiting for you, Done, Working, Idle) and
-opens the last lines of a session's output on demand. It can also reply to a session.
+A small local web app that answers one question at a glance: what needs my attention? It shows the agent
+sessions of desktop [Herdr](https://herdr.dev) (Herdr.app and its core, `hc`) in four live columns
+(Waiting for you, Done, Working, Idle) and opens the last lines of a session's output on demand. It can
+also reply to a session.
 
 ## Run
 
@@ -13,34 +14,43 @@ npm install
 npm start
 ```
 
-Then open http://localhost:4321. Herdr must be running for the board to fill; until Meerkat can reach
-it, the page shows `Herdr is not reachable — showing last known state`.
+Then open http://localhost:4321. Herdr's core must be running for the board to fill; until Meerkat can
+reach it, the page shows `Herdr is not reachable — showing last known state`. Meerkat never starts the
+core itself.
 
-Each card shows the session's latest update and how long ago it changed.
+Every terminal that reports an agent status gets a card, including helpers started with `hc run --bg`
+that have no pane in the window. Plain shells do not. A session in `error` shows under Waiting for you.
+Each card shows the session's latest update, how long ago it changed, its address (`t7`) and its place
+in the window (`app / 1`).
 
-| Variable               | Default                      | Meaning                       |
-| ---------------------- | ---------------------------- | ----------------------------- |
-| `MEERKAT_PORT`         | `4321`                       | Port, an integer from 1-65535 |
-| `MEERKAT_HERDR_SOCKET` | `~/.config/herdr/herdr.sock` | Herdr API socket              |
+| Variable            | Default                                          | Meaning                       |
+| ------------------- | ------------------------------------------------ | ----------------------------- |
+| `MEERKAT_PORT`      | `4321`                                           | Port, an integer from 1-65535 |
+| `MEERKAT_HC_SOCKET` | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket         |
 
 ## Reply from the board
 
 Meerkat can answer a session from its drawer. It understands Claude Code choice lists, permission
-prompts (any approving option asks for a confirm step first) and a session waiting at its prompt. For
-anything else it shows the output with a keypad (1-9 and Enter ask for a confirm, Esc does not) and a
-text box, or only Esc, behind a confirm, when the prompt box may hold a draft (an idle or done session).
+prompts (any approving option asks for a confirm step first) and a session waiting at an empty prompt.
+For anything else it shows the output with a keypad (1-9 and Enter ask for a confirm, Esc does not) and a
+text box whose text is sent with Enter after a confirm, or only Esc, behind a confirm, when the prompt
+box may hold a draft (an idle or done session). Text in Claude's prompt box counts as a possible draft,
+since hc reads the screen as plain text and a dim suggestion looks the same as typed text.
+
+hc delivers input after about three seconds of quiet, and waits for someone typing in that terminal to
+finish, so a reply can take a few seconds. Meerkat waits up to 75 seconds for it.
 
 Answering a worker from Meerkat skips the orchestrator's relay. The card shows `... from Meerkat`
 after a reply.
 
 ## Promises
 
-Meerkat sends input only through the reply endpoint, and only after it re-reads the screen. The Herdr
-client sends the read methods `session.snapshot`, `events.subscribe`, `events.wait`, `agent.list`,
-`agent.get` and `agent.read`, plus exactly three that change things: `agent.prompt`,
-`agent.send_keys` and `pane.send_text`. Every other mutating method (`agent.start`, `pane.close`,
-`pane.split`, `pane.focus`, `server.stop`, ...) is refused before a socket is opened. A unit test
-tries every method in the Herdr schema.
+Meerkat sends input only through the reply endpoint, and only after it re-reads the screen. The hc
+client sends the read methods `terminal.list`, `terminal.read` and `events.subscribe`, plus exactly two
+that change things: `terminal.send` and `terminal.keys`. Every other method (`terminal.run`,
+`terminal.kill`, `terminal.interrupt`, `server.stop`, ...) is refused before a socket is opened. A unit
+test tries every method in the `hc schema` of herdr-core 0.1.23. Only a free-text answer to a choice
+list is sent with `force`, because that dialog stays blocked while it waits for the text.
 
 Localhost only, Mac only:
 
@@ -53,7 +63,7 @@ Localhost only, Mac only:
 - Other methods get `405`.
 
 Tests in `src/server/http.test.ts` cover the Host check, the absence of CORS headers and the method
-check. The allow-list tests live beside the Herdr client in `src/server/herdr/`.
+check. The allow-list tests live beside the hc client in `src/server/hc/`.
 
 Not included: phone access, sign-in, notifications, auto-start, deploys.
 
@@ -69,4 +79,4 @@ npm run test:e2e
 ```
 
 `npm run test:e2e` drives Chromium through Playwright on port 43219; install the browser once with
-`npx playwright install chromium`. Tests use a fake Herdr and never touch the real socket.
+`npx playwright install chromium`. Tests use a fake herdr-core socket and never touch the real core.

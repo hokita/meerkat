@@ -41,7 +41,7 @@ const choice: Prompt = {
 const idle: Prompt = { kind: 'idle', fingerprint: FP }
 const unrecognized: Prompt = { kind: 'unrecognized', fingerprint: FP }
 
-type Send = (paneId: string, request: ReplyRequest) => Promise<ReplyResult>
+type Send = (address: string, request: ReplyRequest) => Promise<ReplyResult>
 
 interface Setup {
   prompt?: Prompt
@@ -56,7 +56,7 @@ function setup({ prompt = permission, status = 'blocked', disabled = false, send
   const onPromptChanged = vi.fn()
   const view = render(
     <ReplyPanel
-      paneId="w1:p1"
+      address="t1"
       name="meerkat-audit"
       prompt={prompt}
       status={status}
@@ -110,7 +110,7 @@ describe('ReplyPanel permission', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(actions()).toEqual([{ type: 'option', n: 2 }])
     const request = send.mock.calls[0]?.[1]
-    expect(send.mock.calls[0]?.[0]).toBe('w1:p1')
+    expect(send.mock.calls[0]?.[0]).toBe('t1')
     expect(request?.fingerprint).toBe(FP)
     expect(request?.replyId).toMatch(/^[A-Za-z0-9-]{8,64}$/)
     expect(onSent).toHaveBeenCalledTimes(1)
@@ -191,7 +191,7 @@ describe('ReplyPanel permission', () => {
     await user.click(screen.getByRole('button', { name: 'Yes' }))
     rerender(
       <ReplyPanel
-        paneId="w1:p1"
+        address="t1"
         name="meerkat-audit"
         prompt={{ ...permission, fingerprint: 'c'.repeat(64) }}
         status="blocked"
@@ -288,7 +288,7 @@ describe('ReplyPanel unrecognized', () => {
       screen.getByText("Meerkat couldn't read this prompt; check the output first.")
     ).toBeInTheDocument()
     for (const key of keys) expect(screen.getByRole('button', { name: key })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Text to type' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Text to send' })).toBeInTheDocument()
   })
 
   it.each([
@@ -304,7 +304,7 @@ describe('ReplyPanel unrecognized', () => {
       )
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
-    expect(screen.getByRole('textbox', { name: 'Text to type' })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'Text to send' })).toBeDisabled()
     const panel = screen.getByRole('group', { name: 'Confirm reply' })
     await user.click(within(panel).getByRole('button', { name: 'Send' }))
     expect(actions()).toEqual([{ type: 'keys', keys: [key] }])
@@ -316,11 +316,26 @@ describe('ReplyPanel unrecognized', () => {
     expect(actions()).toEqual([{ type: 'keys', keys: ['esc'] }])
   })
 
-  it('blocked: typed text sends at once without Enter', async () => {
+  it('blocked: typed text goes through the confirm panel, then sends with Enter', async () => {
     const { user, actions } = setup({ prompt: unrecognized, status: 'blocked' })
-    await user.type(screen.getByRole('textbox', { name: 'Text to type' }), 'yes please')
+    await user.type(screen.getByRole('textbox', { name: 'Text to send' }), 'yes please')
     await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(actions()).toEqual([])
+    expect(
+      screen.getByText(
+        'Send "yes please" and press Enter in meerkat-audit? This screen may be asking for permission; check the output above.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    const panel = screen.getByRole('group', { name: 'Confirm reply' })
+    await user.click(within(panel).getByRole('button', { name: 'Send' }))
     expect(actions()).toEqual([{ type: 'text', text: 'yes please' }])
+  })
+
+  it('error status: offers the keypad and text box like a blocked screen', () => {
+    setup({ prompt: unrecognized, status: 'error' })
+    expect(screen.getByRole('button', { name: 'Enter' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Text to send' })).toBeInTheDocument()
   })
 
   it('unknown status: digits still go through the confirm panel', async () => {
