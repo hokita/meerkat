@@ -69,7 +69,7 @@ Relevant API (`hc schema`):
 `Terminal` fields used: `address` (`t7`, never reused on this core), `name` (from `--name`, often null),
 `state` (`live`/`finished`), `status` (`{app, state, msg?, title?, kind?, progress?}` or null),
 `status_ms` (when the word last changed), `title` (terminal title, e.g. Claude's session title), `cwd`
-(launch folder), `foreground.cwd` (current folder), `labels.where` (e.g. `orch / 1`), `parent`, `turn`.
+(launch folder), `foreground.cwd` (current folder), `labels.where` (e.g. `app / 1`), `parent`, `turn`.
 Status words: `idle`, `working`, `done`, `blocked`, `error`; null for plain programs. `status.app` is
 `claude-code` for Claude Code (old Herdr said `claude`).
 
@@ -92,7 +92,7 @@ Legend: **D** direct equivalent, **A** needs a different approach, **N** no equi
 | `agent` = `claude` | `status.app` = `claude-code` | A |
 | `name` | `name` (hc `--name`); null for agents opened from the window → `(unnamed)` as today | D |
 | `terminal_title_stripped` | `title` | D |
-| `workspace_id` shown on the card | `labels.where` (`orch / 1`); card shows address and where | A |
+| `workspace_id` shown on the card | `labels.where` (`app / 1`); card shows address and where | A |
 | Repo from `worktree.repo_name` | no equivalent; `~/.herdr/worktrees/<repo>` rule still holds (herdr-app's default worktree folder), else basename of `foreground.cwd ?? cwd` | A |
 | `since` = Meerkat clock, lower bound after restart | `status_ms` from core: exact, not a lower bound | A (better) |
 | `terminal_id` (session identity in the fingerprint) | address is permanent per core; drop the separate id | A |
@@ -144,7 +144,7 @@ and token. Banner text stays "Herdr is not reachable" (it is still Herdr).
   user runs in Herdr.app, including hidden sub-agents started with `hc run --bg` (they report too). Plain
   shells are not shown.
 - New status `error` → Waiting for you column, red pill, Reply available (keypad fallback).
-- Card footer shows the address and the Herdr place (`t7 · orch / 1`) instead of `w1`.
+- Card footer shows the address and the Herdr place (`t7 · app / 1`) instead of `w1`.
 - Elapsed time is exact (from `status_ms`) also right after Meerkat starts.
 - Replies may take a few seconds (hc waits for ~3 s of quiet, longer if the person is typing in that
   terminal). The UI already shows a pending state.

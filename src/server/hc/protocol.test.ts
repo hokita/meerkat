@@ -19,7 +19,7 @@ function terminal(partial: Record<string, unknown> = {}): Record<string, unknown
     cols: 80,
     rows: 24,
     name: null,
-    labels: { where: 'orch / 1', 'herdr.space': 'sp1' },
+    labels: { where: 'app / 1', 'herdr.space': 'sp1' },
     status: { app: 'claude-code', state: 'idle' },
     status_ms: 1700,
     title: 'Fix the login bug',
@@ -69,7 +69,7 @@ describe('parseListResponse', () => {
         app: 'claude-code',
         title: 'Fix the login bug',
         cwd: '/Users/u/ghq/github.com/example/now',
-        where: 'orch / 1',
+        where: 'app / 1',
       },
     ])
   })
