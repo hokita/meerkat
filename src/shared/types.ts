@@ -15,8 +15,8 @@ export interface LastReply {
 }
 
 export interface Card {
-  paneId: string
-  workspaceId: string
+  address: string
+  where: string | null
   name: string | null
   repo: string
   title: string | null
@@ -25,7 +25,6 @@ export interface Card {
   sinceIsLowerBound: boolean
   progress: Progress | null
   agent: string | null
-  terminalId: string | null
   statusEpoch: number
   lastReply: LastReply | null
 }

@@ -6,8 +6,7 @@ import { isVolatileLine } from './progress.js'
 const UNRECOGNIZED_LINES = 40
 
 export interface FingerprintContext {
-  paneId: string
-  terminalId: string | null
+  address: string
   statusEpoch: number
   text: string
 }
@@ -52,8 +51,7 @@ function blockOf(input: FingerprintInput): unknown {
 export function fingerprint(input: FingerprintInput): string {
   const block = blockOf(input)
   const payload = canonical({
-    paneId: input.paneId,
-    terminalId: input.terminalId,
+    address: input.address,
     statusEpoch: input.statusEpoch,
     kind: input.prompt.kind,
     block,

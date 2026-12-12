@@ -1,5 +1,5 @@
 import type { AgentStatus, BoardView, Card, Column } from '../shared/types.js'
-import type { HerdrSnapshot, HerdrWorkspace } from './herdr/protocol.js'
+import type { HcAgent } from './hc/protocol.js'
 
 export interface BoardState {
   readonly cards: ReadonlyMap<string, Card>
@@ -11,19 +11,13 @@ const UNNAMED = '(unnamed)'
 export const REPLY_VISIBLE_MS = 600_000
 
 export function columnOf(status: AgentStatus): Column {
-  if (status === 'blocked') return 'waiting'
+  if (status === 'blocked' || status === 'error') return 'waiting'
   if (status === 'done') return 'done'
   if (status === 'working') return 'working'
   return 'idle'
 }
 
-export function repoName(
-  cwd: string | null,
-  workspace: HerdrWorkspace | undefined,
-  home: string
-): string {
-  if (workspace?.repoName) return workspace.repoName
-  if (cwd === null) return UNKNOWN_REPO
+export function repoName(cwd: string, home: string): string {
   const segments = cwd.split('/').filter((segment) => segment !== '')
   const worktreesRoot = `${home.replace(/\/+$/, '')}/.herdr/worktrees/`
   if (cwd.startsWith(worktreesRoot)) {
@@ -42,75 +36,77 @@ function withoutSupersededReply(card: Card): Card {
   return supersedesReply(card) ? { ...card, lastReply: null } : card
 }
 
-export function boardFromSnapshot(
+export function boardFromAgents(
   prev: BoardState | null,
-  snap: HerdrSnapshot,
+  agents: readonly HcAgent[],
   now: number,
   home: string
 ): BoardState {
-  const workspaces = new Map(snap.workspaces.map((workspace) => [workspace.workspaceId, workspace]))
   const cards = new Map<string, Card>()
   let nextEpoch = prev?.nextEpoch ?? 0
-  for (const agent of snap.agents) {
-    const previous = prev?.cards.get(agent.paneId)
+  for (const agent of agents) {
+    const previous = prev?.cards.get(agent.address)
     const unchanged = previous !== undefined && previous.status === agent.status
     const card: Card = {
-      paneId: agent.paneId,
-      workspaceId: agent.workspaceId,
+      address: agent.address,
+      where: agent.where,
       name: agent.name,
-      repo: repoName(agent.cwd, workspaces.get(agent.workspaceId), home),
-      title: agent.terminalTitle,
+      repo: repoName(agent.cwd, home),
+      title: agent.title,
       status: agent.status,
-      since: unchanged ? previous.since : now,
-      sinceIsLowerBound: unchanged ? previous.sinceIsLowerBound : true,
+      since: unchanged ? previous.since : (agent.statusMs ?? now),
+      sinceIsLowerBound: unchanged ? previous.sinceIsLowerBound : agent.statusMs === null,
       progress: previous?.progress ?? null,
-      agent: agent.agent,
-      terminalId: agent.terminalId,
+      agent: agent.app,
       statusEpoch: unchanged ? previous.statusEpoch : nextEpoch++,
       lastReply: previous?.lastReply ?? null,
     }
-    cards.set(agent.paneId, unchanged ? card : withoutSupersededReply(card))
+    cards.set(agent.address, unchanged ? card : withoutSupersededReply(card))
   }
   return { cards, nextEpoch }
 }
 
-export function applyStatusEvent(
-  state: BoardState,
-  ev: { paneId: string; status: AgentStatus; title?: string | null },
-  now: number
-): BoardState {
-  const card = state.cards.get(ev.paneId)
-  if (card === undefined) return state
-  const statusChanged = card.status !== ev.status
-  const title = ev.title === undefined ? card.title : ev.title
-  if (!statusChanged && title === card.title) return state
+export interface StatusChange {
+  address: string
+  status: AgentStatus
+  statusMs?: number | null
+}
+
+export function applyStatusEvent(state: BoardState, ev: StatusChange, now: number): BoardState {
+  const card = state.cards.get(ev.address)
+  if (card === undefined || card.status === ev.status) return state
   const cards = new Map(state.cards)
   cards.set(
-    ev.paneId,
-    statusChanged
-      ? withoutSupersededReply({
-          ...card,
-          title,
-          status: ev.status,
-          since: now,
-          sinceIsLowerBound: false,
-          statusEpoch: state.nextEpoch,
-        })
-      : { ...card, title }
+    ev.address,
+    withoutSupersededReply({
+      ...card,
+      status: ev.status,
+      since: ev.statusMs ?? now,
+      sinceIsLowerBound: false,
+      statusEpoch: state.nextEpoch,
+    })
   )
-  return { cards, nextEpoch: statusChanged ? state.nextEpoch + 1 : state.nextEpoch }
+  return { cards, nextEpoch: state.nextEpoch + 1 }
+}
+
+export function applyTitle(state: BoardState, address: string, title: string | null): BoardState {
+  const card = state.cards.get(address)
+  if (card === undefined || card.title === title) return state
+  const cards = new Map(state.cards)
+  cards.set(address, { ...card, title })
+  return { ...state, cards }
 }
 
 export function applyProgress(
   state: BoardState,
-  paneId: string,
+  address: string,
   text: string,
   now: number
 ): BoardState {
-  const card = state.cards.get(paneId)
+  const card = state.cards.get(address)
   if (card === undefined || card.progress?.text === text) return state
   const cards = new Map(state.cards)
-  cards.set(paneId, {
+  cards.set(address, {
     ...card,
     progress: { text, since: now, sinceIsLowerBound: card.progress === null },
   })
@@ -119,22 +115,22 @@ export function applyProgress(
 
 export function applyReply(
   state: BoardState,
-  paneId: string,
+  address: string,
   summary: string,
   now: number
 ): BoardState {
-  const card = state.cards.get(paneId)
+  const card = state.cards.get(address)
   if (card === undefined) return state
   const cards = new Map(state.cards)
-  cards.set(paneId, { ...card, lastReply: { summary, at: now, epoch: card.statusEpoch } })
+  cards.set(address, { ...card, lastReply: { summary, at: now, epoch: card.statusEpoch } })
   return { ...state, cards }
 }
 
-export function bumpEpoch(state: BoardState, paneId: string): BoardState {
-  const card = state.cards.get(paneId)
+export function bumpEpoch(state: BoardState, address: string): BoardState {
+  const card = state.cards.get(address)
   if (card === undefined) return state
   const cards = new Map(state.cards)
-  cards.set(paneId, { ...card, statusEpoch: state.nextEpoch })
+  cards.set(address, { ...card, statusEpoch: state.nextEpoch })
   return { cards, nextEpoch: state.nextEpoch + 1 }
 }
 
@@ -144,16 +140,16 @@ export function expireReplies(state: BoardState, now: number): BoardState {
   )
   if (expired.length === 0) return state
   const cards = new Map(state.cards)
-  for (const card of expired) cards.set(card.paneId, { ...card, lastReply: null })
+  for (const card of expired) cards.set(card.address, { ...card, lastReply: null })
   return { ...state, cards }
 }
 
 function bySince(a: Card, b: Card): number {
-  return a.since - b.since || compareText(a.paneId, b.paneId)
+  return a.since - b.since || compareText(a.address, b.address)
 }
 
 function byName(a: Card, b: Card): number {
-  return compareText(a.name ?? UNNAMED, b.name ?? UNNAMED) || compareText(a.paneId, b.paneId)
+  return compareText(a.name ?? UNNAMED, b.name ?? UNNAMED) || compareText(a.address, b.address)
 }
 
 function compareText(a: string, b: string): number {

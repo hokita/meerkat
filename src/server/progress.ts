@@ -1,4 +1,4 @@
-import type { HerdrClient } from './herdr/client.js'
+import type { HcClient } from './hc/client.js'
 import { sanitizeOutput } from './output.js'
 import { readScreen } from './read-screen.js'
 
@@ -93,10 +93,10 @@ export function extractProgress(text: string, opts: ExtractOptions = {}): string
   return fallback === undefined ? null : cap(collapse(fallback))
 }
 
-export async function readProgress(client: HerdrClient, paneId: string): Promise<string | null> {
-  const read = await readScreen(client, paneId)
+export async function readProgress(client: HcClient, address: string): Promise<string | null> {
+  const read = await readScreen(client, address)
   if (read.kind === 'gone') return null
   return extractProgress(sanitizeOutput(read.text).text, {
-    markerOnly: read.source === 'visible',
+    markerOnly: read.screenOnly,
   })
 }
