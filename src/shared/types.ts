@@ -1,4 +1,4 @@
-export type AgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown'
+export type AgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'error' | 'unknown'
 
 export type Column = 'waiting' | 'done' | 'working' | 'idle'
 
