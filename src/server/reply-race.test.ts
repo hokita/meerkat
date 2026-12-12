@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Card, Prompt } from '../shared/types.js'
-import type { HerdrClient } from './herdr/client.js'
-import type { ReplySender } from './herdr/reply-sender.js'
+import type { HcClient } from './hc/client.js'
+import type { ReplySender } from './hc/reply-sender.js'
 import { readPrompt } from './read-prompt.js'
 import { createReplyMemory, handleReply, type ReplyDeps } from './reply.js'
 
-const PANE = 'w1:p1'
+const PANE = 't7'
 
 function screen(name: string): string {
   return readFileSync(new URL(`../../test-support/screens/${name}`, import.meta.url), 'utf8')
@@ -14,8 +14,8 @@ function screen(name: string): string {
 
 function card(status: Card['status'], statusEpoch: number): Card {
   return {
-    paneId: PANE,
-    workspaceId: 'w1',
+    address: PANE,
+    where: 'repo / 1',
     name: null,
     repo: 'repo',
     title: null,
@@ -23,8 +23,7 @@ function card(status: Card['status'], statusEpoch: number): Card {
     since: 1,
     sinceIsLowerBound: false,
     progress: null,
-    agent: 'claude',
-    terminalId: 't1',
+    agent: 'claude-code',
     statusEpoch,
     lastReply: null,
   }
@@ -33,20 +32,20 @@ function card(status: Card['status'], statusEpoch: number): Card {
 function readLine(text: string): string {
   return JSON.stringify({
     id: 'x',
-    result: { type: 'pane_read', read: { text, truncated: false } },
+    jsonrpc: '2.0',
+    result: { text, complete: true, how: 'history', why: null },
   })
 }
 
-type Screens = (params: Record<string, unknown>, holder: { card: Card | undefined }) => string
+type Screens = (holder: { card: Card | undefined }) => string
 
 function setup(start: Card, screens: Screens) {
   const holder: { card: Card | undefined } = { card: start }
   const sent: unknown[] = []
   let race = false
-  const client: HerdrClient = {
-    request(_method, params) {
-      const p = params as Record<string, unknown>
-      return Promise.resolve(screens(p, race ? holder : { card: holder.card }))
+  const client: HcClient = {
+    request() {
+      return Promise.resolve(screens(race ? holder : { card: holder.card }))
     },
     subscribe() {
       throw new Error('unused')
@@ -58,9 +57,8 @@ function setup(start: Card, screens: Screens) {
     return Promise.resolve()
   }
   const sender: ReplySender = {
-    prompt: (paneId, text) => record(['prompt', paneId, text]),
-    sendKeys: (paneId, keys) => record(['sendKeys', paneId, [...keys]]),
-    sendText: (paneId, text) => record(['sendText', paneId, text]),
+    send: (address, text, force) => record(['send', address, text, force]),
+    keys: (address, keys) => record(['keys', address, [...keys]]),
   }
   const deps: ReplyDeps = {
     supervisor: {
@@ -72,7 +70,7 @@ function setup(start: Card, screens: Screens) {
       markSent: () => undefined,
       refreshProgress: () => undefined,
     },
-    read: (paneId) => readPrompt(opts, paneId),
+    read: (address) => readPrompt(opts, address),
     sender,
     memory: createReplyMemory(() => 0),
   }
@@ -92,7 +90,7 @@ function fingerprintOf(prompt: Prompt): string {
 
 describe('handleReply when the card moves on during the fresh read', () => {
   it('refuses without sending when blocked turns working during the screen read', async () => {
-    const t = setup(card('blocked', 1), (_p, holder) => {
+    const t = setup(card('blocked', 1), (holder) => {
       holder.card = card('working', 2)
       return readLine(screen('permission-bash.txt'))
     })
@@ -106,15 +104,10 @@ describe('handleReply when the card moves on during the fresh read', () => {
     expect(t.sent).toEqual([])
   })
 
-  it('refuses without sending when idle turns done during the ANSI read', async () => {
-    const suggestion = screen('idle-suggestion.txt').replace(
-      'ls -la made-by-bash.txt',
-      'run the tests again'
-    )
-    const t = setup(card('idle', 1), (p, holder) => {
-      if (p['format'] !== 'ansi') return readLine(suggestion)
+  it('refuses without sending when idle turns done during the screen read', async () => {
+    const t = setup(card('idle', 1), (holder) => {
       holder.card = card('done', 2)
-      return readLine(screen('idle-suggestion.ansi.txt'))
+      return readLine(screen('idle-empty.txt'))
     })
     const prompt = await t.shown()
     expect(prompt.kind).toBe('idle')

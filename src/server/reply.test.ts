@@ -1,10 +1,10 @@
 import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { HerdrConnection, Prompt } from '../shared/types.js'
-import { HerdrTimeoutError } from './herdr/client.js'
-import { HerdrProtocolError } from './herdr/protocol.js'
+import { HcTimeoutError } from './hc/client.js'
+import { HcProtocolError } from './hc/protocol.js'
 import type { ReplyKey } from '../shared/types.js'
-import type { ReplySender } from './herdr/reply-sender.js'
+import type { ReplySender } from './hc/reply-sender.js'
 import type { PromptRead } from './read-prompt.js'
 import {
   MAX_BODY_BYTES,
@@ -17,7 +17,7 @@ import {
   type ReplyDeps,
 } from './reply.js'
 
-const PANE = 'w1:p1'
+const PANE = 't7'
 const FP = 'a'.repeat(64)
 const OTHER = 'b'.repeat(64)
 
@@ -48,7 +48,7 @@ const idle: Prompt = { kind: 'idle', fingerprint: FP }
 const unrecognized: Prompt = { kind: 'unrecognized', fingerprint: FP }
 const none: Prompt = { kind: 'none' }
 
-type Call = [method: 'prompt' | 'sendKeys' | 'sendText', paneId: string, arg: unknown]
+type Call = ['send', string, string, boolean] | ['keys', string, ReplyKey[]]
 type Screen = Prompt | 'gone' | Error
 
 interface Deferred {
@@ -89,9 +89,8 @@ function setup(opts: SetupOptions = {}) {
   }
 
   const sender: ReplySender = {
-    prompt: (paneId, text) => step(['prompt', paneId, text]),
-    sendKeys: (paneId, keys: readonly ReplyKey[]) => step(['sendKeys', paneId, [...keys]]),
-    sendText: (paneId, text) => step(['sendText', paneId, text]),
+    send: (address, text, force) => step(['send', address, text, force]),
+    keys: (address, keys: readonly ReplyKey[]) => step(['keys', address, [...keys]]),
   }
 
   const deps: ReplyDeps = {
@@ -100,22 +99,22 @@ function setup(opts: SetupOptions = {}) {
         herdr: opts.herdr ?? 'connected',
         board: { waiting: [], done: [], working: [], idle: [] },
       }),
-      recordReply: (paneId, summary) => {
-        replies.push([paneId, summary])
-        bookkeeping.push(`reply ${paneId}`)
+      recordReply: (address, summary) => {
+        replies.push([address, summary])
+        bookkeeping.push(`reply ${address}`)
         if (opts.bookkeepingThrows === true) throw new Error('record failed')
       },
-      markSent: (paneId) => {
-        bookkeeping.push(`sent ${paneId}`)
+      markSent: (address) => {
+        bookkeeping.push(`sent ${address}`)
         if (opts.bookkeepingThrows === true) throw new Error('mark failed')
       },
-      refreshProgress: (paneId) => {
-        refreshed.push(paneId)
+      refreshProgress: (address) => {
+        refreshed.push(address)
         if (opts.bookkeepingThrows === true) throw new Error('refresh failed')
       },
     },
-    read: async (paneId): Promise<PromptRead | 'gone'> => {
-      reads.push(paneId)
+    read: async (address): Promise<PromptRead | 'gone'> => {
+      reads.push(address)
       const waiting = gate
       gate = undefined
       if (waiting !== undefined) await waiting
@@ -155,14 +154,14 @@ describe('handleReply sends', () => {
       'option on a permission',
       permission,
       { type: 'option', n: 1 },
-      [['sendKeys', PANE, ['1']]],
+      [['keys', PANE, ['1']]],
       'Answered "Yes"',
     ],
     [
       'option on a choice',
       choice,
       { type: 'option', n: 2 },
-      [['sendKeys', PANE, ['2']]],
+      [['keys', PANE, ['2']]],
       'Answered "Blue"',
     ],
     [
@@ -170,9 +169,8 @@ describe('handleReply sends', () => {
       choice,
       { type: 'freeText', text: '  Medium please ' },
       [
-        ['sendKeys', PANE, ['3']],
-        ['sendText', PANE, 'Medium please'],
-        ['sendKeys', PANE, ['enter']],
+        ['keys', PANE, ['3']],
+        ['send', PANE, 'Medium please', true],
       ],
       'Answered "Medium please"',
     ],
@@ -180,29 +178,23 @@ describe('handleReply sends', () => {
       'prompt on idle',
       idle,
       { type: 'prompt', text: 'continue' },
-      [['prompt', PANE, 'continue']],
+      [['send', PANE, 'continue', false]],
       'Sent "continue"',
     ],
-    [
-      'one key',
-      unrecognized,
-      { type: 'keys', keys: ['1'] },
-      [['sendKeys', PANE, ['1']]],
-      'Pressed 1',
-    ],
+    ['one key', unrecognized, { type: 'keys', keys: ['1'] }, [['keys', PANE, ['1']]], 'Pressed 1'],
     [
       'several keys',
       unrecognized,
       { type: 'keys', keys: ['esc', '2', 'enter'] },
-      [['sendKeys', PANE, ['esc', '2', 'enter']]],
+      [['keys', PANE, ['esc', '2', 'enter']]],
       'Pressed esc 2 enter',
     ],
     [
       'text',
       unrecognized,
       { type: 'text', text: ' hello ' },
-      [['sendText', PANE, 'hello']],
-      'Typed "hello"',
+      [['send', PANE, 'hello', false]],
+      'Sent "hello"',
     ],
   ])('%s: exactly its sequence', async (_name, prompt, action, expected, summary) => {
     const t = setup({ screens: [prompt] })
@@ -218,7 +210,7 @@ describe('handleReply sends', () => {
     const t = setup({ screens: [idle] })
     const result = await handleReply(t.deps, PANE, request({ type: 'prompt', text: 'one\ntwo' }))
     expect(result.status).toBe(200)
-    expect(t.calls).toEqual([['prompt', PANE, 'one\ntwo']])
+    expect(t.calls).toEqual([['send', PANE, 'one\ntwo', false]])
     expect(t.replies).toEqual([[PANE, 'Sent "one two"']])
   })
 
@@ -227,7 +219,7 @@ describe('handleReply sends', () => {
     await handleReply(t.deps, PANE, request({ type: 'text', text: 'x'.repeat(200) }))
     const summary = t.replies[0]?.[1] ?? ''
     expect([...summary]).toHaveLength(80)
-    expect(summary.startsWith('Typed "xxx')).toBe(true)
+    expect(summary.startsWith('Sent "xxx')).toBe(true)
     expect(summary.endsWith('…')).toBe(true)
   })
 })
@@ -300,16 +292,16 @@ describe('handleReply refuses', () => {
   })
 })
 
-describe('handleReply Herdr errors', () => {
+describe('handleReply hc errors', () => {
   it('reports agent_blocked as 502 herdr_error', async () => {
     const t = setup({
       screens: [idle],
-      failAt: { step: 1, error: new HerdrProtocolError('agent_blocked', 'blocked') },
+      failAt: { step: 1, error: new HcProtocolError('blocked', 'blocked') },
     })
     const result = await handleReply(t.deps, PANE, request({ type: 'prompt', text: 'go' }))
     expect(result).toEqual({
       status: 502,
-      body: { error: 'herdr_error', code: 'agent_blocked', sent: 0 },
+      body: { error: 'herdr_error', code: 'blocked', sent: 0 },
     })
     expect(t.replies).toEqual([])
     expect(t.refreshed).toEqual([])
@@ -318,16 +310,16 @@ describe('handleReply Herdr errors', () => {
   it('stops a freeText failing at step 2 and reports sent: 1', async () => {
     const t = setup({
       screens: [choice],
-      failAt: { step: 2, error: new HerdrProtocolError('pane_not_found', 'gone') },
+      failAt: { step: 2, error: new HcProtocolError('not_found', 'gone') },
     })
     const result = await handleReply(t.deps, PANE, request({ type: 'freeText', text: 'hi' }))
     expect(result).toEqual({
       status: 502,
-      body: { error: 'herdr_error', code: 'pane_not_found', sent: 1 },
+      body: { error: 'herdr_error', code: 'not_found', sent: 1 },
     })
     expect(t.calls).toEqual([
-      ['sendKeys', PANE, ['3']],
-      ['sendText', PANE, 'hi'],
+      ['keys', PANE, ['3']],
+      ['send', PANE, 'hi', true],
     ])
     expect(t.replies).toEqual([])
     expect(t.refreshed).toEqual([PANE])
@@ -336,7 +328,7 @@ describe('handleReply Herdr errors', () => {
   it('replays a partial freeText failure without pressing the number again', async () => {
     const t = setup({
       screens: [choice],
-      failAt: { step: 2, error: new HerdrProtocolError('pane_not_found', 'gone') },
+      failAt: { step: 2, error: new HcProtocolError('not_found', 'gone') },
     })
     const first = await handleReply(t.deps, PANE, request({ type: 'freeText', text: 'hi' }))
     const second = await handleReply(t.deps, PANE, request({ type: 'freeText', text: 'hi' }))
@@ -351,14 +343,14 @@ describe('handleReply Herdr errors', () => {
     expect(first).toEqual({ status: 200, body: { sent: 1 } })
     const second = await handleReply(t.deps, PANE, request({ type: 'keys', keys: ['1'] }))
     expect(second).toEqual(first)
-    expect(t.calls).toEqual([['sendKeys', PANE, ['1']]])
+    expect(t.calls).toEqual([['keys', PANE, ['1']]])
     expect(t.refreshed).toEqual([PANE])
   })
 
   it.each<[string, Error, string]>([
     ['a socket close', new Error('socket closed'), 'unknown'],
-    ['a timeout', new HerdrTimeoutError(500), 'unknown'],
-    ['a malformed answer', new HerdrProtocolError('malformed', 'bad'), 'malformed'],
+    ['a timeout', new HcTimeoutError(500), 'unknown'],
+    ['a malformed answer', new HcProtocolError('malformed', 'bad'), 'malformed'],
   ])('reports %s during a send as uncertain', async (_name, error, code) => {
     const t = setup({ failAt: { step: 1, error } })
     const result = await handleReply(t.deps, PANE, request({ type: 'option', n: 1 }))
@@ -372,7 +364,7 @@ describe('handleReply Herdr errors', () => {
   })
 
   it('reports a failed fresh read as 502 without sending', async () => {
-    const t = setup({ screens: [new HerdrProtocolError('timeout', 'slow')] })
+    const t = setup({ screens: [new HcProtocolError('timeout', 'slow')] })
     const result = await handleReply(t.deps, PANE, request({ type: 'option', n: 1 }))
     expect(result).toEqual({
       status: 502,
@@ -392,7 +384,7 @@ describe('handleReply marks sends', () => {
   it('bumps the epoch after a partial send without recording a reply', async () => {
     const t = setup({
       screens: [choice],
-      failAt: { step: 2, error: new HerdrProtocolError('pane_not_found', 'gone') },
+      failAt: { step: 2, error: new HcProtocolError('not_found', 'gone') },
     })
     await handleReply(t.deps, PANE, request({ type: 'freeText', text: 'hi' }))
     expect(t.bookkeeping).toEqual([`sent ${PANE}`])
@@ -401,7 +393,7 @@ describe('handleReply marks sends', () => {
   it('does not bump the epoch when nothing was sent', async () => {
     const t = setup({
       screens: [idle],
-      failAt: { step: 1, error: new HerdrProtocolError('agent_blocked', 'blocked') },
+      failAt: { step: 1, error: new HcProtocolError('blocked', 'blocked') },
     })
     await handleReply(t.deps, PANE, request({ type: 'prompt', text: 'go' }))
     expect(t.bookkeeping).toEqual([])
@@ -433,10 +425,10 @@ describe('handleReply replay and lock', () => {
   it('keeps reply ids per pane', async () => {
     const t = setup({ screens: [permission] })
     await handleReply(t.deps, PANE, request({ type: 'option', n: 1 }))
-    await handleReply(t.deps, 'w2:p1', request({ type: 'option', n: 1 }))
+    await handleReply(t.deps, 't8', request({ type: 'option', n: 1 }))
     expect(t.calls).toEqual([
-      ['sendKeys', PANE, ['1']],
-      ['sendKeys', 'w2:p1', ['1']],
+      ['keys', PANE, ['1']],
+      ['keys', 't8', ['1']],
     ])
   })
 
@@ -465,7 +457,7 @@ describe('handleReply replay and lock', () => {
     expect(await first).toEqual({ status: 200, body: { sent: 1 } })
     expect((await second).status).toBe(409)
     expect(t.reads).toHaveLength(2)
-    expect(t.calls).toEqual([['sendKeys', PANE, ['1']]])
+    expect(t.calls).toEqual([['keys', PANE, ['1']]])
   })
 
   it('sends once for two concurrent requests with the same replyId', async () => {
@@ -482,7 +474,7 @@ describe('handleReply replay and lock', () => {
     const gate = deferred()
     const t = setup({ screens: [permission], gate: gate.promise })
     const first = handleReply(t.deps, PANE, request({ type: 'option', n: 1 }))
-    const other = await handleReply(t.deps, 'w2:p1', request({ type: 'option', n: 1 }))
+    const other = await handleReply(t.deps, 't8', request({ type: 'option', n: 1 }))
     expect(other.status).toBe(200)
     gate.resolve()
     expect((await first).status).toBe(200)
@@ -514,19 +506,19 @@ describe('serveReply', () => {
     expect(result).toEqual({ status: 200, body: { sent: 1 } })
   })
 
-  it('decodes a percent-encoded pane id', async () => {
+  it('decodes a percent-encoded address', async () => {
     const t = setup()
-    const result = await serveReply(t.deps, incoming([json]), 'w1%3Ap1')
+    const result = await serveReply(t.deps, incoming([json]), '%74%37')
     expect(result.status).toBe(200)
-    expect(t.calls).toEqual([['sendKeys', PANE, ['1']]])
+    expect(t.calls).toEqual([['keys', PANE, ['1']]])
   })
 
-  it.each(['nope', 'w1:p1:p2', '%E0%A4%A', 'w1%2Fp1'])(
-    'answers 400 invalid_pane_id for %j',
+  it.each(['nope', 'w1:p1', '%E0%A4%A', 'vps%2Ft7'])(
+    'answers 400 invalid_address for %j',
     async (raw) => {
       const t = setup()
       const result = await serveReply(t.deps, incoming([json]), raw)
-      expect(result).toEqual({ status: 400, body: { error: 'invalid_pane_id' } })
+      expect(result).toEqual({ status: 400, body: { error: 'invalid_address' } })
       expect(t.reads).toEqual([])
     }
   )
