@@ -12,7 +12,7 @@ export interface ReceivedRequest {
   params: unknown
 }
 
-export interface FakeError {
+interface FakeError {
   kind: string
   message: string
 }
