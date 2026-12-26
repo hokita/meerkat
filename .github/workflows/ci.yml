@@ -18,6 +18,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:node-pins
+      - name: No tracked file matches .gitignore
+        run: '! git ls-files -ci --exclude-standard | grep .'
       - run: npm run lint
       - run: npm run lint:unused
       - run: npm run format:check
