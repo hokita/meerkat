@@ -72,6 +72,7 @@ Not included: phone access, sign-in, notifications, auto-start, deploys.
 ```sh
 npm test
 npm run lint
+npm run lint:unused
 npm run typecheck
 npm run format:check
 npm run check:node-pins
