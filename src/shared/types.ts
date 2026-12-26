@@ -2,13 +2,13 @@ export type AgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'error' | 'u
 
 export type Column = 'waiting' | 'done' | 'working' | 'idle'
 
-export interface Progress {
+interface Progress {
   text: string
   since: number
   sinceIsLowerBound: boolean
 }
 
-export interface LastReply {
+interface LastReply {
   summary: string
   at: number
   epoch: number

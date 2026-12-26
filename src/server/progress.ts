@@ -2,7 +2,7 @@ import type { HcClient } from './hc/client.js'
 import { sanitizeOutput } from './output.js'
 import { readScreen } from './read-screen.js'
 
-export const MAX_PROGRESS_CHARS = 280
+const MAX_PROGRESS_CHARS = 280
 
 const MARKER = '⏺'
 const RESULT_MARKER = '⎿'

@@ -1,7 +1,7 @@
 import type { HcClient } from './hc/client.js'
 import { parseReadResponse } from './hc/protocol.js'
 
-export const RECENT_LINES = 120
+const RECENT_LINES = 120
 
 export type ScreenRead =
   { kind: 'gone' } | { kind: 'ok'; text: string; truncated: boolean; screenOnly: boolean }

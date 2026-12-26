@@ -8,7 +8,7 @@ export interface BoardState {
 
 const UNKNOWN_REPO = '(unknown)'
 const UNNAMED = '(unnamed)'
-export const REPLY_VISIBLE_MS = 600_000
+const REPLY_VISIBLE_MS = 600_000
 
 export function columnOf(status: AgentStatus): Column {
   if (status === 'blocked' || status === 'error') return 'waiting'

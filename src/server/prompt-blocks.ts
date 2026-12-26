@@ -5,7 +5,7 @@ const OPTION_LINE = /^(\s*)(❯\s+)?([1-9]\d*)\.\s+(.+)$/
 const MAX_OPTIONS = 9
 const MIN_OPTIONS = 2
 
-export interface ParsedOption {
+interface ParsedOption {
   n: number
   label: string
   description: string | null
@@ -27,7 +27,7 @@ export function screenLines(text: string): string[] {
   return text.split('\n').map((line) => line.replaceAll(' ', ' ').trimEnd())
 }
 
-export function isRule(line: string): boolean {
+function isRule(line: string): boolean {
   return RULE.test(line)
 }
 

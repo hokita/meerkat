@@ -1,6 +1,6 @@
 import type { AgentStatus } from '../shared/types.js'
 
-export interface PolledTerminal {
+interface PolledTerminal {
   address: string
   status: AgentStatus
 }
