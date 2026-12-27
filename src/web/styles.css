@@ -86,10 +86,8 @@ body {
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--muted);
 }
 
@@ -171,18 +169,18 @@ body {
 }
 
 .card-progress-age {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
 .card-last-reply {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 
 .card-reply {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 0 8px;
   border: 1px solid currentColor;
@@ -191,7 +189,7 @@ body {
 
 .card-place {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -279,7 +277,7 @@ body {
 
 .drawer-repo {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .drawer-button {
@@ -307,7 +305,7 @@ body {
   margin: 0;
   padding: 8px 16px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .drawer-scroll {
@@ -449,7 +447,7 @@ body {
 .reply-problem,
 .reply-notice {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .reply-problem {

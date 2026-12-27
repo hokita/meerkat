@@ -1,7 +1,8 @@
+import type { Page } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
 import { fakeTerminal } from '../test-support/fake-hc.js'
 
-function column(page: import('@playwright/test').Page, title: string) {
+function column(page: Page, title: string) {
   return page.getByRole('region', { name: title })
 }
 
@@ -47,6 +48,38 @@ test('shows sessions in columns', async ({ page, meerkat }) => {
   await expect(idle.getByRole('button', { name: /idle-one/ })).toBeVisible()
   await expect(idle.getByText('(unnamed)')).toBeVisible()
   await expect(page.getByRole('button', { name: /plain-shell/ })).toHaveCount(0)
+})
+
+const VISIBLE_TEXT_SIZES = `[...new Set([...document.querySelectorAll('body *')]
+  .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== ''))
+  .filter((el) => el.getClientRects().length > 0)
+  .map((el) => getComputedStyle(el).fontSize))]`
+
+async function visibleTextSizes(page: Page): Promise<string[]> {
+  const sizes: unknown = await page.evaluate(VISIBLE_TEXT_SIZES)
+  if (!Array.isArray(sizes) || !sizes.every((size) => typeof size === 'string')) {
+    throw new Error('font sizes were not a list of strings')
+  }
+  return sizes
+}
+
+test('column headings are in sentence case', async ({ page, meerkat }) => {
+  await page.goto(meerkat.baseURL)
+  for (const heading of await page.locator('section.column h2').all()) {
+    await expect(heading).toHaveCSS('text-transform', 'none')
+  }
+})
+
+test('the board and the open drawer use at most four font sizes', async ({ page, meerkat }) => {
+  meerkat.fake.setRead(agents.idle.address, 'output')
+  await page.goto(meerkat.baseURL)
+  await expect(page.locator('button.card').first()).toBeVisible()
+  const board = await visibleTextSizes(page)
+  expect(board.length, board.join(', ')).toBeLessThanOrEqual(4)
+  await page.getByRole('button', { name: /idle-one/ }).click()
+  await expect(page.getByRole('dialog').locator('pre')).toHaveText('output')
+  const drawer = await visibleTextSizes(page)
+  expect(drawer.length, drawer.join(', ')).toBeLessThanOrEqual(4)
 })
 
 test('shows an error session in Waiting for you', async ({ page, meerkat }) => {
