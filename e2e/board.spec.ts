@@ -33,7 +33,7 @@ test.use({ initialCore: { terminals: initialTerminals } })
 
 test('shows sessions in columns', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
-  await expect(page.locator('section.column h2 > span:first-child')).toHaveText([
+  await expect(page.locator('section.group h2 > span:first-child')).toHaveText([
     'Waiting for you',
     'Done',
     'Working',
@@ -65,7 +65,7 @@ async function visibleTextSizes(page: Page): Promise<string[]> {
 
 test('column headings are in sentence case', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
-  for (const heading of await page.locator('section.column h2').all()) {
+  for (const heading of await page.locator('section.group h2').all()) {
     await expect(heading).toHaveCSS('text-transform', 'none')
   }
 })
@@ -73,7 +73,7 @@ test('column headings are in sentence case', async ({ page, meerkat }) => {
 test('the board and the open drawer use at most four font sizes', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.idle.address, 'output')
   await page.goto(meerkat.baseURL)
-  await expect(page.locator('button.card').first()).toBeVisible()
+  await expect(page.locator('button.row').first()).toBeVisible()
   const board = await visibleTextSizes(page)
   expect(board.length, board.join(', ')).toBeLessThanOrEqual(4)
   await page.getByRole('button', { name: /idle-one/ }).click()
@@ -101,7 +101,7 @@ test('the board and the open drawer use one radius plus full-round pills', async
 }) => {
   meerkat.fake.setRead(agents.idle.address, 'output')
   await page.goto(meerkat.baseURL)
-  await expect(page.locator('button.card').first()).toBeVisible()
+  await expect(page.locator('button.row').first()).toBeVisible()
   const board = await visibleRadii(page)
   await page.getByRole('button', { name: /idle-one/ }).click()
   await expect(page.getByRole('dialog').locator('pre')).toHaveText('output')
@@ -135,25 +135,48 @@ test('moves a card when status changes', async ({ page, meerkat }) => {
   ).toHaveCount(0)
 })
 
-test('lays out four, two and one columns by width', async ({ page, meerkat }) => {
+test('stacks the groups in one list that fits the width', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
   await expect(page.getByRole('region')).toHaveCount(4)
-  for (const [width, height, columns] of [
-    [1280, 800, 4],
-    [1024, 768, 2],
-    [390, 844, 1],
+  for (const [width, height] of [
+    [1280, 800],
+    [1024, 768],
+    [390, 844],
   ] as const) {
     await page.setViewportSize({ width, height })
     const boxes = await Promise.all(
       (await page.getByRole('region').all()).map((region) => region.boundingBox())
     )
     const lefts = new Set(boxes.map((box) => Math.round(box?.x ?? -1)))
-    expect(lefts.size, `columns at ${width}px`).toBe(columns)
+    expect(lefts.size, `one column at ${width}px`).toBe(1)
+    const tops = boxes.map((box) => box?.y ?? -1)
+    expect(tops, `groups top to bottom at ${width}px`).toEqual([...tops].sort((a, b) => a - b))
     const fits: unknown = await page.evaluate(
       'document.documentElement.scrollWidth <= window.innerWidth'
     )
     expect(fits, `no horizontal scroll at ${width}px`).toBe(true)
   }
+})
+
+test.describe('with a long name and title', () => {
+  const long = fakeTerminal({
+    address: 't7',
+    name: 'a-very-long-session-name-without-any-spaces-at-all',
+    title: 'Rewrite the retry and backoff logic for the bookmark sync worker and its tests',
+    status: { app: 'claude-code', state: 'working' },
+  })
+  test.use({ initialCore: { terminals: [...initialTerminals, long] } })
+
+  test('wraps them on a phone instead of scrolling sideways', async ({ page, meerkat }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(meerkat.baseURL)
+    const row = page.getByRole('button', { name: /a-very-long-session-name/ })
+    await expect(row).toContainText('bookmark sync worker and its tests')
+    const fits: unknown = await page.evaluate(
+      'document.documentElement.scrollWidth <= window.innerWidth'
+    )
+    expect(fits).toBe(true)
+  })
 })
 
 test('drawer stays on a card that moves from Waiting for you to Done', async ({
@@ -257,7 +280,7 @@ test.describe('with 60 sessions', () => {
 
   test('renders 60 sessions', async ({ page, meerkat }) => {
     await page.goto(meerkat.baseURL)
-    await expect(page.locator('button.card')).toHaveCount(60)
+    await expect(page.locator('button.row')).toHaveCount(60)
     const subscribes = meerkat.fake.received.filter((entry) => entry.method === 'events.subscribe')
     expect(subscribes).toEqual([{ method: 'events.subscribe', params: {} }])
   })
@@ -280,17 +303,26 @@ test.describe('with progress reads', () => {
     },
   })
 
-  test('shows progress on the card and updates it on status change', async ({ page, meerkat }) => {
+  function sessionMeta(page: Page) {
+    return page.getByRole('dialog', { name: 'Output for working-one' }).locator('.meta')
+  }
+
+  test('shows progress in the drawer header and updates it on status change', async ({
+    page,
+    meerkat,
+  }) => {
     await page.goto(meerkat.baseURL)
-    const working = column(page, 'Working').getByRole('button', { name: /working-one/ })
-    await expect(working).toContainText('Tests are green; writing the docs next.')
-    await expect(working).toContainText(/updated ≥ \d+s ago/)
+    await column(page, 'Working')
+      .getByRole('button', { name: /working-one/ })
+      .click()
+    await expect(sessionMeta(page)).toContainText('Tests are green; writing the docs next.')
+    await expect(sessionMeta(page)).toContainText(/updated ≥ \d+s ago/)
 
     meerkat.fake.setRead(agents.working.address, '⏺ Docs written; all checks pass.')
     changeStatus(meerkat, agents.working.address, 'done')
-    const done = column(page, 'Done').getByRole('button', { name: /working-one/ })
-    await expect(done).toContainText('Docs written; all checks pass.')
-    await expect(done).toContainText(/updated \d+s ago/)
+    await expect(column(page, 'Done').getByRole('button', { name: /working-one/ })).toBeAttached()
+    await expect(sessionMeta(page)).toContainText('Docs written; all checks pass.')
+    await expect(sessionMeta(page)).toContainText(/updated \d+s ago/)
   })
 
   test('shows the newest sentence for a blocked session from a screen-only read', async ({
@@ -298,8 +330,10 @@ test.describe('with progress reads', () => {
     meerkat,
   }) => {
     await page.goto(meerkat.baseURL)
-    const working = column(page, 'Working').getByRole('button', { name: /working-one/ })
-    await expect(working).toContainText('Tests are green; writing the docs next.')
+    await column(page, 'Working')
+      .getByRole('button', { name: /working-one/ })
+      .click()
+    await expect(sessionMeta(page)).toContainText('Tests are green; writing the docs next.')
 
     meerkat.fake.setRead(
       agents.working.address,
@@ -307,8 +341,10 @@ test.describe('with progress reads', () => {
       'blocked'
     )
     changeStatus(meerkat, agents.working.address, 'blocked')
-    const waiting = column(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
-    await expect(waiting).toContainText('Need your OK to proceed.')
+    await expect(
+      column(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
+    ).toBeAttached()
+    await expect(sessionMeta(page)).toContainText('Need your OK to proceed.')
   })
 })
 

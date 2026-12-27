@@ -60,7 +60,7 @@ test('answers a permission only after the in-page confirm and shows the last rep
     .click()
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([keys(pane, ['1'])])
-  await expect(page.locator('button.card', { hasText: /blocked-one/ })).toContainText(
+  await expect(page.getByRole('dialog').locator('.meta')).toContainText(
     /Answered "Yes" from Meerkat · /
   )
 })

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { BoardView, Card } from '../shared/types'
 import { Banners } from './Banners'
-import { Board, shownBoard } from './Board'
+import { SessionList, shownBoard } from './SessionList'
 import { useNow } from './elapsed'
 import { OutputDrawer } from './OutputDrawer'
 import { useMeerkatStream } from './useMeerkatStream'
@@ -24,7 +24,12 @@ export function App() {
         <h1>Meerkat</h1>
       </header>
       <Banners herdr={herdr} stream={stream} />
-      <Board board={shownBoard(board, herdr)} now={now} stale={stale} onOpen={setOpenAddress} />
+      <SessionList
+        board={shownBoard(board, herdr)}
+        now={now}
+        stale={stale}
+        onOpen={setOpenAddress}
+      />
       {openAddress !== null && (
         <OutputDrawer
           key={openAddress}

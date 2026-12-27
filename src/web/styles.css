@@ -75,19 +75,19 @@ body {
   font-weight: 500;
 }
 
-.board {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  padding: 16px;
-  align-items: start;
+.session-list {
+  margin: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
-.column-heading {
+.group-heading {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 10px;
+  margin: 0;
+  padding: 12px 16px 8px;
   font-size: 14px;
   font-weight: 650;
   color: var(--muted);
@@ -101,10 +101,79 @@ body {
   font-size: 12px;
 }
 
-.card-skeleton {
-  height: 94px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+.group-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-empty {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: var(--muted);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto;
+  grid-template-areas: 'name title status';
+  column-gap: 16px;
+  row-gap: 2px;
+  align-items: baseline;
+  width: 100%;
+  padding: 10px 16px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--bg);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.row[aria-disabled='true'] {
+  border-top-style: dashed;
+  border-top-color: var(--muted);
+}
+
+.row-name {
+  grid-area: name;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.row-title {
+  grid-area: title;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.row-status {
+  grid-area: status;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  justify-self: end;
+}
+
+.row-age {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-skeleton {
+  height: 40px;
+  margin: 0 16px 12px;
+  background: var(--bg);
   border-radius: var(--radius);
 }
 
@@ -124,12 +193,6 @@ body {
   padding: 16px;
 }
 
-.column-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .empty {
   margin: 0;
   padding: 16px;
@@ -139,119 +202,34 @@ body {
   border-radius: var(--radius);
 }
 
-.card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  width: 100%;
-  padding: 12px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.card:hover {
-  border-color: var(--muted);
-}
-
-.card:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.card[aria-disabled='true'] {
-  border-style: dashed;
-  border-color: var(--muted);
-}
-
-.card-name {
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.card-repo {
-  color: var(--text);
-}
-
-.card-title {
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.card-progress {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.card-progress-age {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.card-last-reply {
-  font-size: 12px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.card-place {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.card-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 4px;
-}
-
-.card-elapsed {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .pill {
   padding: 1px 8px;
   border-radius: var(--radius-full);
   font-size: 12px;
   font-weight: 600;
-  background: var(--idle-bg);
-  color: var(--idle-fg);
 }
 
-.pill-done,
-.pill-blocked,
 .pill-error {
   background: var(--attention-bg);
   color: var(--attention-fg);
 }
 
-.pill-working {
-  background: var(--working-bg);
-  color: var(--working-fg);
-}
-
-@media (min-width: 1100px) {
-  .board {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 719px) {
-  .board {
-    grid-template-columns: minmax(0, 1fr);
+  .session-list {
+    margin: 0;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name status'
+      'title title';
+  }
+
+  .row-title:empty {
+    display: none;
   }
 }
 
