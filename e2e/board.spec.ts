@@ -82,6 +82,34 @@ test('the board and the open drawer use at most four font sizes', async ({ page,
   expect(drawer.length, drawer.join(', ')).toBeLessThanOrEqual(4)
 })
 
+const VISIBLE_RADII = `[...new Set([...document.querySelectorAll('body *')]
+  .filter((el) => el.getClientRects().length > 0)
+  .map((el) => getComputedStyle(el).borderTopLeftRadius)
+  .filter((radius) => radius !== '0px'))]`
+
+async function visibleRadii(page: Page): Promise<string[]> {
+  const radii: unknown = await page.evaluate(VISIBLE_RADII)
+  if (!Array.isArray(radii) || !radii.every((radius) => typeof radius === 'string')) {
+    throw new Error('radii were not a list of strings')
+  }
+  return radii
+}
+
+test('the board and the open drawer use one radius plus full-round pills', async ({
+  page,
+  meerkat,
+}) => {
+  meerkat.fake.setRead(agents.idle.address, 'output')
+  await page.goto(meerkat.baseURL)
+  await expect(page.locator('button.card').first()).toBeVisible()
+  const board = await visibleRadii(page)
+  await page.getByRole('button', { name: /idle-one/ }).click()
+  await expect(page.getByRole('dialog').locator('pre')).toHaveText('output')
+  const drawer = await visibleRadii(page)
+  const radii = [...new Set([...board, ...drawer])].sort()
+  expect(radii).toEqual(['6px', '999px'])
+})
+
 test('shows an error session in Waiting for you', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
   await expect(column(page, 'Idle').getByRole('button', { name: /idle-one/ })).toBeVisible()

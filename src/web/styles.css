@@ -1,4 +1,6 @@
 :root {
+  --radius: 6px;
+  --radius-full: 999px;
   --bg: #f6f6f4;
   --surface: #ffffff;
   --border: #deded8;
@@ -93,7 +95,7 @@ body {
 
 .badge {
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--idle-bg);
   color: var(--idle-fg);
   font-size: 12px;
@@ -103,7 +105,7 @@ body {
   height: 94px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .visually-hidden {
@@ -134,7 +136,7 @@ body {
   text-align: center;
   color: var(--muted);
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .card {
@@ -148,7 +150,7 @@ body {
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -222,7 +224,7 @@ body {
 
 .pill {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: 12px;
   font-weight: 600;
   background: var(--idle-bg);
@@ -298,7 +300,7 @@ body {
 .drawer-button {
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -398,7 +400,7 @@ body {
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -434,7 +436,7 @@ body {
   gap: 8px;
   padding: 10px;
   border: 1px solid var(--attention-fg);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--attention-bg);
   color: var(--attention-fg);
 }
