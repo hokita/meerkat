@@ -172,6 +172,22 @@ test('survives a Herdr restart', async ({ page, meerkat }) => {
   await expect(page.getByRole('button', { name: /reborn/ })).toBeVisible({ timeout: 10_000 })
 })
 
+test('keeps stale cards at full opacity with a dashed border while Herdr is down', async ({
+  page,
+  meerkat,
+}) => {
+  await page.goto(meerkat.baseURL)
+  const card = page.getByRole('button', { name: /idle-one/ })
+  await expect(card).toHaveCSS('border-top-style', 'solid')
+  await meerkat.fake.stop()
+  await expect(page.getByText('Herdr is not reachable — showing last known state')).toBeVisible({
+    timeout: 10_000,
+  })
+  await expect(card).toHaveAttribute('aria-disabled', 'true')
+  await expect(card).toHaveCSS('opacity', '1')
+  await expect(card).toHaveCSS('border-top-style', 'dashed')
+})
+
 test.describe('with 60 sessions', () => {
   const many = Array.from({ length: 60 }, (_, index) =>
     agent(`t${100 + index}`, `many-${index}`, 'working')
