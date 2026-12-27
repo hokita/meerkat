@@ -141,7 +141,8 @@ body {
 }
 
 .card[aria-disabled='true'] {
-  opacity: 0.6;
+  border-style: dashed;
+  border-color: var(--muted);
 }
 
 .card-name {
