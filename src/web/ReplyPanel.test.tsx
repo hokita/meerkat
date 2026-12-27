@@ -71,11 +71,11 @@ function setup({ prompt = permission, status = 'blocked', disabled = false, send
 }
 
 describe('ReplyPanel permission', () => {
-  it('shows the tool, the full request in a pre and one button per option', () => {
+  it('shows the tool, the question and one button per option without repeating the request', () => {
     const { container } = setup()
     expect(screen.getByText('Permission: Bash command')).toBeInTheDocument()
-    const pre = container.querySelector('pre')
-    expect(pre?.textContent).toBe(permission.kind === 'permission' ? permission.request : '')
+    expect(container.querySelector('pre')).toBeNull()
+    expect(screen.queryByText(/npm test -- --run src\/server/)).toBeNull()
     expect(screen.getByText('Do you want to proceed?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument()
     expect(
@@ -90,7 +90,9 @@ describe('ReplyPanel permission', () => {
     const { user, send } = setup()
     await user.click(screen.getByRole('button', { name: 'Yes' }))
     expect(
-      screen.getByText('Send "Yes" to meerkat-audit? It will run the request above.')
+      screen.getByText(
+        'Send "Yes" to meerkat-audit? It will run the request shown in the output above.'
+      )
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
     expect(send).not.toHaveBeenCalled()
@@ -410,7 +412,7 @@ describe('ReplyPanel visibility and state', () => {
     }
   )
 
-  it('renders labels and the request as text, not markup', () => {
+  it('renders labels as text, not markup', () => {
     const markup: Prompt = {
       kind: 'permission',
       fingerprint: FP,
@@ -421,7 +423,8 @@ describe('ReplyPanel visibility and state', () => {
     }
     const { container } = setup({ prompt: markup })
     expect(container.querySelector('script, b, i, u, em')).toBeNull()
-    expect(screen.getByText('<script>x()</script><b>rm</b>')).toBeInTheDocument()
+    expect(screen.getByText('Permission: <i>Bash</i>')).toBeInTheDocument()
+    expect(screen.getByText('<u>Proceed?</u>')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '<em>Yes</em>' })).toBeInTheDocument()
   })
 })

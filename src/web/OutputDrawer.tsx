@@ -17,6 +17,7 @@ interface OutputState {
 }
 
 const NO_PROMPT: Prompt = { kind: 'none' }
+const OUTPUT_FIRST: ReadonlySet<Prompt['kind']> = new Set(['permission', 'unrecognized'])
 
 interface OutputDrawerProps {
   address: string
@@ -124,7 +125,7 @@ export function OutputDrawer({
 
   const current = state !== null && state.address === address ? state : null
   const text = current?.text ?? null
-  const outputFirst = current?.prompt.kind === 'unrecognized'
+  const outputFirst = current !== null && OUTPUT_FIRST.has(current.prompt.kind)
 
   useEffect(() => {
     const element = scrollRef.current

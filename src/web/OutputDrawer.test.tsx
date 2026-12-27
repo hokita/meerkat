@@ -315,12 +315,12 @@ describe('OutputDrawer', () => {
       )
     }
 
-    it('shows the reply panel above the output for a recognized prompt', async () => {
+    it('shows a permission panel below the output that holds its request', async () => {
       const send = vi.fn<Send>()
       render(drawer(vi.fn().mockResolvedValue(ok('screen', false, permission)), send))
       const panel = await screen.findByRole('region', { name: 'Reply' })
       const output = screen.getByText('screen')
-      expect(panel.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(panel.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
       expect(within(panel).getByText('Permission: Bash command')).toBeInTheDocument()
     })
 
@@ -391,7 +391,6 @@ describe('OutputDrawer', () => {
       await screen.findByText('before')
       await user.click(screen.getByRole('button', { name: 'No' }))
       expect(await screen.findByText('The prompt changed, here is the new one')).toBeInTheDocument()
-      expect(screen.getByText('npm run lint')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'No' })).toBeDisabled()
       finishRefresh(ok('after', false, fresh))
       await screen.findByText('after')
@@ -399,7 +398,7 @@ describe('OutputDrawer', () => {
       expect(screen.getByText('The prompt changed, here is the new one')).toBeInTheDocument()
     })
 
-    it('keeps the panel notice when the prompt moves the panel above the output', async () => {
+    it('keeps the panel notice when the prompt changes kind', async () => {
       const user = userEvent.setup()
       const fetchOutput = vi
         .fn()
@@ -438,7 +437,7 @@ describe('OutputDrawer', () => {
       expect(buttons.map((button) => button.textContent)).toContain('Yes')
       for (const button of buttons) expect(button).toBeDisabled()
       finishRefetch(ok('screen B', false, second))
-      expect(await screen.findByText('rm -rf build')).toBeInTheDocument()
+      expect(await screen.findByText('screen B')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Allow B' })).toBeEnabled()
       expect(fetchOutput.mock.calls.length).toBeGreaterThanOrEqual(2)
       expect(send).not.toHaveBeenCalled()
@@ -488,7 +487,6 @@ describe('OutputDrawer', () => {
       expect(await screen.findByText('The prompt changed, here is the new one')).toBeInTheDocument()
       finishRefetch(ok('after', false, fresh))
       await screen.findByText('after')
-      expect(screen.getByText('npm run lint')).toBeInTheDocument()
       expect(screen.getByText('The prompt changed, here is the new one')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'No' })).toBeEnabled()
     })
