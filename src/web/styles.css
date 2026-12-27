@@ -388,6 +388,10 @@ body {
   gap: 6px;
 }
 
+.reply-label {
+  font-weight: 600;
+}
+
 .reply-textarea {
   width: 100%;
   padding: 6px 8px;
