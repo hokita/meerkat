@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Card, Prompt, ReplyRequest } from '../shared/types'
 import { ReplyPanel } from './ReplyPanel'
 import { parsePrompt, type ReplyResult } from './replyApi'
+import { useFocusTrap } from './useFocusTrap'
 
 type OutputStatus = 'ok' | 'closed' | 'unreachable' | 'error'
 
@@ -92,6 +93,9 @@ export function OutputDrawer({
   const [lastCard, setLastCard] = useState<Card | null>(card)
   const scrollRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  const pressedOnBackdrop = useRef(false)
+  useFocusTrap(dialogRef)
 
   if (card !== null && card !== lastCard) setLastCard(card)
   const epoch = (card ?? lastCard)?.statusEpoch ?? 0
@@ -152,15 +156,29 @@ export function OutputDrawer({
   const output = (
     <>
       {current?.truncated === true && <p className="drawer-note">Showing the last 40 lines</p>}
-      <div className="drawer-scroll" ref={scrollRef}>
+      <div className="drawer-scroll" ref={scrollRef} role="region" aria-label="Output" tabIndex={0}>
         {text !== null && <pre className="drawer-output">{text}</pre>}
       </div>
     </>
   )
 
   return (
-    <div className="drawer-backdrop">
-      <aside className="drawer" role="dialog" aria-label={`Output for ${name}`}>
+    <div
+      className="drawer-backdrop"
+      onMouseDown={(event) => {
+        pressedOnBackdrop.current = event.target === event.currentTarget
+      }}
+      onClick={(event) => {
+        if (pressedOnBackdrop.current && event.target === event.currentTarget) onClose()
+      }}
+    >
+      <aside
+        className="drawer"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Output for ${name}`}
+      >
         <header className="drawer-header">
           <div className="drawer-heading">
             <span className="drawer-name">{name}</span>

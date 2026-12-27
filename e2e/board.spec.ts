@@ -123,6 +123,28 @@ test('opens output', async ({ page, meerkat }) => {
   await expect(dialog.locator('b')).toHaveCount(0)
 })
 
+test('drawer keeps keyboard focus inside and closes on a backdrop click', async ({
+  page,
+  meerkat,
+}) => {
+  meerkat.fake.setRead(agents.working.address, 'output')
+  await page.goto(meerkat.baseURL)
+  const opener = page.getByRole('button', { name: /working-one/ })
+  await opener.click()
+  const dialog = page.getByRole('dialog', { name: 'Output for working-one' })
+  await expect(dialog.locator('pre')).toHaveText('output')
+  for (let press = 0; press < 6; press += 1) {
+    await page.keyboard.press('Tab')
+    const inside: unknown = await page.evaluate(
+      "document.activeElement?.closest('[role=dialog]') !== null"
+    )
+    expect(inside, `focus after Tab ${String(press + 1)}`).toBe(true)
+  }
+  await page.mouse.click(20, 400)
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+})
+
 test('session closes while output is open', async ({ page, meerkat }) => {
   const address = agents.working.address
   meerkat.fake.setRead(address, 'output')
