@@ -1,8 +1,8 @@
-import type { BoardView, Card } from '../shared/types'
+import type { BoardView, Card, HerdrConnection } from '../shared/types'
 import { CardView } from './Card'
 
 interface BoardProps {
-  board: BoardView
+  board: BoardView | null
   now: number
   stale: boolean
   onOpen: (address: string) => void
@@ -14,6 +14,22 @@ interface ColumnProps {
   now: number
   stale: boolean
   onOpen: (address: string) => void
+}
+
+const COLUMNS = [
+  { title: 'Waiting for you', key: 'waiting' },
+  { title: 'Done', key: 'done' },
+  { title: 'Working', key: 'working' },
+  { title: 'Idle', key: 'idle' },
+] as const
+
+const NO_SESSIONS = 'No agent sessions yet. One appears here when Herdr reports its status.'
+
+export function shownBoard(
+  board: BoardView | null,
+  herdr: HerdrConnection | null
+): BoardView | null {
+  return herdr === null || herdr === 'connecting' ? null : board
 }
 
 function ColumnView({ title, cards, now, stale, onOpen }: ColumnProps) {
@@ -34,13 +50,30 @@ function ColumnView({ title, cards, now, stale, onOpen }: ColumnProps) {
   )
 }
 
-const NO_SESSIONS = 'No agent sessions yet. One appears here when Herdr reports its status.'
+function BoardSkeleton() {
+  return (
+    <div className="board" aria-busy="true">
+      <p className="visually-hidden" role="status">
+        Loading sessions…
+      </p>
+      {COLUMNS.map(({ title }) => (
+        <div className="column" key={title}>
+          <h2 className="column-heading">{title}</h2>
+          <div className="column-cards">
+            <div className="card-skeleton" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 function isEmpty(board: BoardView): boolean {
-  return [board.waiting, board.done, board.working, board.idle].every((cards) => cards.length === 0)
+  return COLUMNS.every(({ key }) => board[key].length === 0)
 }
 
 export function Board({ board, now, stale, onOpen }: BoardProps) {
+  if (board === null) return <BoardSkeleton />
   if (isEmpty(board)) {
     return (
       <div className="board-empty">
@@ -50,16 +83,16 @@ export function Board({ board, now, stale, onOpen }: BoardProps) {
   }
   return (
     <div className="board">
-      <ColumnView
-        title="Waiting for you"
-        cards={board.waiting}
-        now={now}
-        stale={stale}
-        onOpen={onOpen}
-      />
-      <ColumnView title="Done" cards={board.done} now={now} stale={stale} onOpen={onOpen} />
-      <ColumnView title="Working" cards={board.working} now={now} stale={stale} onOpen={onOpen} />
-      <ColumnView title="Idle" cards={board.idle} now={now} stale={stale} onOpen={onOpen} />
+      {COLUMNS.map(({ title, key }) => (
+        <ColumnView
+          key={key}
+          title={title}
+          cards={board[key]}
+          now={now}
+          stale={stale}
+          onOpen={onOpen}
+        />
+      ))}
     </div>
   )
 }
