@@ -16,6 +16,7 @@ interface Fixtures {
 interface Options {
   initialCore: { terminals: unknown[] }
   initialReads: Record<string, string>
+  subscribeDelayMs: number
 }
 
 const STARTUP_TIMEOUT_MS = 15_000
@@ -62,8 +63,13 @@ async function stopChild(child: ChildProcess): Promise<void> {
 export const test = base.extend<Fixtures & Options>({
   initialCore: [{ terminals: [] }, { option: true }],
   initialReads: [{}, { option: true }],
-  meerkat: async ({ initialCore, initialReads }, use) => {
-    const fake = await startFakeHc({ terminals: initialCore.terminals, reads: initialReads })
+  subscribeDelayMs: [0, { option: true }],
+  meerkat: async ({ initialCore, initialReads, subscribeDelayMs }, use) => {
+    const fake = await startFakeHc({
+      terminals: initialCore.terminals,
+      reads: initialReads,
+      subscribeDelayMs,
+    })
     const port = readPort()
     const child = spawn(process.execPath, [MAIN_PATH], {
       stdio: ['ignore', 'pipe', 'pipe'],

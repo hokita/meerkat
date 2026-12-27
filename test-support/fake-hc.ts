@@ -40,6 +40,7 @@ export interface FakeHc {
 export interface FakeHcOptions {
   terminals: unknown[]
   reads?: Record<string, string>
+  subscribeDelayMs?: number
 }
 
 export interface FakeTerminal {
@@ -211,9 +212,15 @@ export async function startFakeHc(options: FakeHcOptions): Promise<FakeHc> {
         socket.end(line(errorBody(id, subscribeError)))
         return
       }
-      subscribers.add(socket)
-      const trailer = subscribeTrailer.map((raw) => `${raw}\n`).join('')
-      socket.write(`${line({ id, result: { seq, channel: null, terminals } })}${trailer}`)
+      const answer = () => {
+        if (socket.destroyed) return
+        subscribers.add(socket)
+        const trailer = subscribeTrailer.map((raw) => `${raw}\n`).join('')
+        socket.write(`${line({ id, result: { seq, channel: null, terminals } })}${trailer}`)
+      }
+      const delay = options.subscribeDelayMs ?? 0
+      if (delay > 0) setTimeout(answer, delay)
+      else answer()
     } else if (method === 'terminal.read') {
       const address = args['terminal']
       const read = typeof address === 'string' ? reads.get(address) : undefined

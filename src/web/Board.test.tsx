@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BoardView, Card } from '../shared/types'
 import { Banners } from './Banners'
-import { Board } from './Board'
+import { Board, shownBoard } from './Board'
 import { useNow } from './elapsed'
 
 const now = 1_000_000_000
@@ -239,6 +239,16 @@ describe('Board', () => {
     expect(onOpen).toHaveBeenCalledWith('t7')
   })
 
+  it('shows a loading skeleton with the four column headings instead of the empty message', () => {
+    render(<Board board={null} now={now} stale={false} onOpen={() => {}} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading sessions…')
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+    ).toEqual(['Waiting for you', 'Done', 'Working', 'Idle'])
+    expect(screen.queryByText(/No agent sessions yet/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('shows one message instead of four empty columns when there are no sessions', () => {
     render(<Board board={empty} now={now} stale={false} onOpen={() => {}} />)
     expect(
@@ -305,5 +315,18 @@ describe('useNow', () => {
     expect(result.current).toBe(6_000)
     unmount()
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('shownBoard', () => {
+  it('has nothing to show until Herdr has answered once', () => {
+    expect(shownBoard(empty, null)).toBeNull()
+    expect(shownBoard(empty, 'connecting')).toBeNull()
+    expect(shownBoard(null, 'connected')).toBeNull()
+  })
+
+  it('shows the board once Herdr is connected or known to be down', () => {
+    expect(shownBoard(empty, 'connected')).toBe(empty)
+    expect(shownBoard(empty, 'disconnected')).toBe(empty)
   })
 })

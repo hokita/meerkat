@@ -304,3 +304,21 @@ test('rejects a foreign Host', async ({ request, meerkat }) => {
   const names = Object.keys(response.headers())
   expect(names.filter((name) => name.startsWith('access-control-'))).toEqual([])
 })
+
+test.describe('while Herdr has not answered yet', () => {
+  test.use({ subscribeDelayMs: 3000 })
+
+  test('shows a loading board instead of the empty message, then the sessions', async ({
+    page,
+    meerkat,
+  }) => {
+    await page.goto(meerkat.baseURL)
+    await expect(page.getByRole('status')).toHaveText('Loading sessions…')
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(4)
+    await expect(page.getByText(/No agent sessions yet/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /blocked-one/ })).toBeVisible({
+      timeout: 10_000,
+    })
+    await expect(page.getByText('Loading sessions…')).toHaveCount(0)
+  })
+})
