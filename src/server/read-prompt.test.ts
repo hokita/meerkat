@@ -88,6 +88,25 @@ describe('readPrompt', () => {
     expect(calls).toEqual([{ terminal: 't7', lines: 120 }])
   })
 
+  it('keeps the whole permission request when it starts above the last 40 lines', async () => {
+    const lines = screen('permission-bash.txt').split('\n')
+    const at = lines.indexOf(' touch made-by-bash.txt')
+    const more = Array.from({ length: 44 }, (_, n) => ` echo line ${String(n + 1)}`)
+    const long = [...lines.slice(0, at + 1), ...more, ...lines.slice(at + 1)].join('\n')
+    const { opts } = setup(card('blocked'), () => readLine(long))
+    const result = await readPrompt(opts, 't7')
+    if (typeof result === 'string') throw new Error(result)
+    const request = result.prompt.kind === 'permission' ? result.prompt.request : ''
+    expect(request).toContain('touch made-by-bash.txt')
+    expect(request).toContain('echo line 44')
+    const shown = result.text.split('\n')
+    expect(shown).toContain(' touch made-by-bash.txt')
+    expect(shown).toContain(' Bash command')
+    expect(shown).toContain(' Esc to cancel · Tab to amend')
+    expect(shown).not.toContain('  Creating empty file made-by-bash.txt')
+    expect(result.truncated).toBe(true)
+  })
+
   it('returns none for a working card', async () => {
     const { opts } = setup(card('working'), () => readLine(screen('permission-bash.txt')))
     const result = await readPrompt(opts, 't7')

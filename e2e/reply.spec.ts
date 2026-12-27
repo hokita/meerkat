@@ -48,7 +48,9 @@ test('answers a permission only after the in-page confirm and shows the last rep
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /blocked-one/ }).click()
   const panel = page.getByRole('dialog').getByRole('region', { name: 'Reply' })
-  await expect(panel.locator('pre')).toContainText('touch made-by-bash.txt')
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Output' })).toContainText(
+    'touch made-by-bash.txt'
+  )
   await panel.getByRole('button', { name: 'Yes', exact: true }).click()
   await expect(panel.getByRole('button', { name: 'Cancel' })).toBeFocused()
   expect(inputs(meerkat)).toEqual([])
@@ -88,10 +90,10 @@ for (const width of [1280, 390]) {
   }) => {
     meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
     await page.setViewportSize({ width, height: 844 })
-    const panel = await openReply(page, meerkat, /blocked-one/)
-    const request = panel.locator('pre')
-    await expect(request).toContainText('touch made-by-bash.txt')
-    const scrolls: unknown = await request.evaluate(
+    await openReply(page, meerkat, /blocked-one/)
+    const output = page.getByRole('dialog').getByRole('region', { name: 'Output' })
+    await expect(output).toContainText('touch made-by-bash.txt')
+    const scrolls: unknown = await output.evaluate(
       (element) => element.scrollWidth > element.clientWidth
     )
     expect(scrolls).toBe(true)
@@ -99,6 +101,44 @@ for (const width of [1280, 390]) {
       'document.documentElement.scrollWidth <= window.innerWidth'
     )
     expect(pageFits).toBe(true)
+  })
+}
+
+const REQUEST_IN_VIEW = `(() => {
+  const region = document.querySelector('[role=dialog] [role=region][aria-label=Output]')
+  const pre = region?.querySelector('pre')
+  const text = pre?.firstChild
+  if (!region || !text || text.nodeType !== 3) return 'no output'
+  const at = text.textContent.lastIndexOf('touch made-by-bash.txt')
+  if (at < 0) return 'no request'
+  const range = document.createRange()
+  range.setStart(text, at)
+  range.setEnd(text, at + 'touch made-by-bash.txt'.length)
+  const line = range.getBoundingClientRect()
+  const box = region.getBoundingClientRect()
+  const yes = [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent === 'Yes')
+  if (!yes) return 'no Yes button'
+  const inBox = line.top >= box.top && line.bottom <= box.bottom
+  const aboveButtons = line.bottom <= yes.getBoundingClientRect().top
+  return inBox && aboveButtons ? 'visible' : 'line ' + line.top + '-' + line.bottom + ' box ' + box.top + '-' + box.bottom
+})()`
+
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+] as const) {
+  test(`the permission request is in view above the buttons at ${String(width)}px`, async ({
+    page,
+    meerkat,
+  }) => {
+    meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
+    await page.setViewportSize({ width, height })
+    const panel = await openReply(page, meerkat, /blocked-one/)
+    await expect(panel.getByRole('button', { name: 'Yes', exact: true })).toBeEnabled()
+    expect(await page.evaluate(REQUEST_IN_VIEW)).toBe('visible')
+    await panel.getByRole('button', { name: 'Yes', exact: true }).click()
+    await expect(panel.getByRole('group', { name: 'Confirm reply' })).toBeVisible()
+    expect(await page.evaluate(REQUEST_IN_VIEW)).toBe('visible')
   })
 }
 
@@ -222,11 +262,12 @@ test('a changed prompt is shown and nothing is sent', async ({ page, meerkat }) 
   const pane = agents.blocked.address
   meerkat.fake.setRead(pane, screen('permission-bash.txt'))
   const panel = await openReply(page, meerkat, /blocked-one/)
-  await expect(panel.locator('pre')).toContainText('touch made-by-bash.txt')
+  const output = page.getByRole('dialog').getByRole('region', { name: 'Output' })
+  await expect(output).toContainText('touch made-by-bash.txt')
   meerkat.fake.setRead(pane, screen('permission-edit.txt'))
   await panel.getByRole('button', { name: 'No', exact: true }).click()
   await expect(panel.getByText('The prompt changed')).toBeVisible()
-  await expect(panel.locator('pre')).toContainText('notes.txt')
+  await expect(output).toContainText('notes.txt')
   expect(inputs(meerkat)).toEqual([])
 })
 

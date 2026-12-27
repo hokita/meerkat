@@ -331,26 +331,9 @@ body {
   border-top: 1px solid var(--border);
 }
 
-.reply-request {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-}
-
 .reply-title {
   margin: 0;
-  padding: 6px 10px 0;
   font-weight: 650;
-}
-
-.reply-request-text {
-  margin: 0;
-  padding: 6px 10px 8px;
-  max-height: 240px;
-  overflow: auto;
-  font-family: var(--mono);
-  font-size: 12px;
-  white-space: pre-wrap;
 }
 
 .reply-question {

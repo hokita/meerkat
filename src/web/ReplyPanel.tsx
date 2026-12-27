@@ -136,7 +136,10 @@ export function ReplyPanel({
   function pickOption(option: PromptOption) {
     const action: ReplyAction = { type: 'option', n: option.n }
     if (option.approving) {
-      confirm(`Send "${option.label}" to ${name}? It will run the request above.`, action)
+      confirm(
+        `Send "${option.label}" to ${name}? It will run the request shown in the output above.`,
+        action
+      )
     } else {
       void submit(action)
     }
@@ -181,10 +184,7 @@ export function ReplyPanel({
     <section className="reply-panel" aria-label="Reply">
       {waiting.kind === 'permission' && (
         <>
-          <div className="reply-request">
-            <p className="reply-title">Permission: {waiting.tool}</p>
-            <pre className="reply-request-text">{waiting.request}</pre>
-          </div>
+          <p className="reply-title">Permission: {waiting.tool}</p>
           <p className="reply-question">{waiting.question}</p>
           <OptionButtons options={waiting.options} disabled={locked} onPick={pickOption} />
         </>

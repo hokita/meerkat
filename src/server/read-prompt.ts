@@ -2,6 +2,7 @@ import type { Prompt } from '../shared/types.js'
 import { withFingerprint } from './fingerprint.js'
 import type { HcClient } from './hc/client.js'
 import { sanitizeOutput } from './output.js'
+import { ruleIndices, screenLines } from './prompt-blocks.js'
 import { recognize } from './prompt.js'
 import { readScreen } from './read-screen.js'
 import type { Supervisor } from './supervisor.js'
@@ -17,6 +18,13 @@ export interface PromptRead {
   text: string
   truncated: boolean
   prompt: Prompt
+}
+
+function shownFrom(text: string, prompt: Prompt): number {
+  const tail = Math.max(0, text.split('\n').length - SHOWN_LINES)
+  if (prompt.kind !== 'permission') return tail
+  const dialogTop = ruleIndices(screenLines(text)).at(-1) ?? tail
+  return Math.min(tail, dialogTop)
 }
 
 export async function readPrompt(
@@ -37,10 +45,10 @@ export async function readPrompt(
     { address: card.address, statusEpoch: card.statusEpoch, text },
     recognized
   )
-  const lines = text.split('\n')
+  const from = shownFrom(text, prompt)
   return {
-    text: lines.slice(-SHOWN_LINES).join('\n'),
-    truncated: read.truncated || sanitized.clipped || lines.length > SHOWN_LINES,
+    text: text.split('\n').slice(from).join('\n'),
+    truncated: read.truncated || sanitized.clipped || from > 0,
     prompt,
   }
 }
