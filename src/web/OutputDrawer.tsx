@@ -156,7 +156,7 @@ export function OutputDrawer({
   )
   const output = (
     <>
-      {current?.truncated === true && <p className="drawer-note">Showing the last 40 lines</p>}
+      {current?.truncated === true && <p className="drawer-note">Earlier output is not shown</p>}
       <div className="drawer-scroll" ref={scrollRef} role="region" aria-label="Output" tabIndex={0}>
         {text !== null && <pre className="drawer-output">{text}</pre>}
       </div>

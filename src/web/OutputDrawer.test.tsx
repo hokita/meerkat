@@ -86,7 +86,7 @@ describe('OutputDrawer', () => {
         fetchOutput={vi.fn().mockResolvedValue(ok('a', true))}
       />
     )
-    expect(await screen.findByText('Showing the last 40 lines')).toBeInTheDocument()
+    expect(await screen.findByText('Earlier output is not shown')).toBeInTheDocument()
     rerender(
       <OutputDrawer
         address="p2"
@@ -96,7 +96,7 @@ describe('OutputDrawer', () => {
       />
     )
     await screen.findByText('b')
-    expect(screen.queryByText('Showing the last 40 lines')).not.toBeInTheDocument()
+    expect(screen.queryByText('Earlier output is not shown')).not.toBeInTheDocument()
   })
 
   it('Refresh fetches again', async () => {
