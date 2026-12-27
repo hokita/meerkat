@@ -81,6 +81,27 @@ test('Esc on an idle screen Meerkat cannot read waits for the confirm', async ({
   expect(inputs(meerkat)).toEqual([keys(pane, ['esc'])])
 })
 
+for (const width of [1280, 390]) {
+  test(`box-drawing rules scroll instead of wrapping at ${String(width)}px`, async ({
+    page,
+    meerkat,
+  }) => {
+    meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
+    await page.setViewportSize({ width, height: 844 })
+    const panel = await openReply(page, meerkat, /blocked-one/)
+    const request = panel.locator('pre')
+    await expect(request).toContainText('touch made-by-bash.txt')
+    const scrolls: unknown = await request.evaluate(
+      (element) => element.scrollWidth > element.clientWidth
+    )
+    expect(scrolls).toBe(true)
+    const pageFits: unknown = await page.evaluate(
+      'document.documentElement.scrollWidth <= window.innerWidth'
+    )
+    expect(pageFits).toBe(true)
+  })
+}
+
 test('cancelling the confirm sends nothing', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
   await page.goto(meerkat.baseURL)
