@@ -185,7 +185,7 @@ describe('OutputDrawer', () => {
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled()
   })
 
-  it('shows Could not load output for a network error', async () => {
+  it('shows a retry hint for a network error', async () => {
     render(
       <OutputDrawer
         address="p1"
@@ -194,11 +194,13 @@ describe('OutputDrawer', () => {
         fetchOutput={vi.fn().mockRejectedValue(new TypeError('network'))}
       />
     )
-    expect(await screen.findByText('Could not load output')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Could not load output. Refresh to try again.')
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled()
   })
 
-  it('shows Could not load output for a 502', async () => {
+  it('shows a retry hint for a 502', async () => {
     render(
       <OutputDrawer
         address="p1"
@@ -207,7 +209,9 @@ describe('OutputDrawer', () => {
         fetchOutput={vi.fn().mockResolvedValue(json({ error: 'herdr_error' }, 502))}
       />
     )
-    expect(await screen.findByText('Could not load output')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Could not load output. Refresh to try again.')
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled()
   })
 
@@ -457,7 +461,7 @@ describe('OutputDrawer', () => {
       const box = screen.getByRole('textbox', { name: 'Message' })
       expect(box).toHaveValue('half done')
       expect(box).toBeDisabled()
-      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Send reply' })).toBeDisabled()
       finishRefetch(ok('screen B', false, later))
       await screen.findByText('screen B')
       expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('half done')

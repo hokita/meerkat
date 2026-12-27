@@ -3,6 +3,10 @@ import { formatElapsed } from './elapsed'
 
 const REPLYABLE: ReadonlySet<Card['status']> = new Set(['blocked', 'error', 'idle', 'done'])
 
+function whereNamesRepo(card: Card): boolean {
+  return card.where !== null && card.where.startsWith(`${card.repo} /`)
+}
+
 interface CardViewProps {
   card: Card
   now: number
@@ -19,7 +23,7 @@ export function CardView({ card, now, stale = false, onOpen }: CardViewProps) {
       onClick={() => onOpen(card.address)}
     >
       <span className="card-name">{card.name ?? '(unnamed)'}</span>
-      <span className="card-repo">{card.repo}</span>
+      {!whereNamesRepo(card) && <span className="card-repo">{card.repo}</span>}
       {card.title !== null && <span className="card-title">{card.title}</span>}
       {card.progress !== null && (
         <>

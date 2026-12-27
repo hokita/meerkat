@@ -100,14 +100,14 @@ describe('ReplyPanel permission', () => {
     const { user, send } = setup()
     await user.click(screen.getByRole('button', { name: 'Yes' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send reply' })).not.toBeInTheDocument()
     expect(send).not.toHaveBeenCalled()
   })
 
   it('Send in the confirm sends the option with the fingerprint and a fresh reply id', async () => {
     const { user, send, actions, onSent } = setup()
     await user.click(screen.getByRole('button', { name: "Yes, and don't ask again for npm test" }))
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send reply' }))
     expect(actions()).toEqual([{ type: 'option', n: 2 }])
     const request = send.mock.calls[0]?.[1]
     expect(send.mock.calls[0]?.[0]).toBe('t1')
@@ -201,7 +201,7 @@ describe('ReplyPanel permission', () => {
         send={send}
       />
     )
-    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send reply' })).not.toBeInTheDocument()
   })
 })
 
@@ -221,7 +221,7 @@ describe('ReplyPanel choice', () => {
     const { user, actions } = setup({ prompt: choice })
     await user.click(screen.getByRole('button', { name: 'Type something.' }))
     await user.type(screen.getByRole('textbox', { name: 'Your answer' }), '  use develop  ')
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send reply' }))
     expect(actions()).toEqual([{ type: 'freeText', text: 'use develop' }])
   })
 
@@ -229,7 +229,7 @@ describe('ReplyPanel choice', () => {
     const { user, send } = setup({ prompt: choice })
     await user.click(screen.getByRole('button', { name: 'Type something.' }))
     await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'one{Enter}two')
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send reply' }))
     expect(screen.getByText("Line breaks can't be sent here")).toBeInTheDocument()
     expect(send).not.toHaveBeenCalled()
   })
@@ -239,7 +239,7 @@ describe('ReplyPanel idle', () => {
   it('shows a text box whose Send sends a prompt with newlines', async () => {
     const { user, actions } = setup({ prompt: idle, status: 'idle' })
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'continue{Enter}please')
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send reply' }))
     expect(actions()).toEqual([{ type: 'prompt', text: 'continue\nplease' }])
   })
 
@@ -254,7 +254,7 @@ describe('ReplyPanel idle', () => {
     const { user } = setup({ prompt: idle, status: 'idle' })
     const box = screen.getByRole('textbox', { name: 'Message' })
     await user.type(box, 'continue')
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send reply' }))
     await screen.findByText('Sent')
     expect(box).toHaveValue('')
   })
@@ -268,12 +268,12 @@ describe('ReplyPanel idle', () => {
 
   it('refuses empty and over-long text without sending', async () => {
     const { user, send } = setup({ prompt: idle, status: 'idle' })
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send reply' }))
     expect(screen.getByText('Type something first')).toBeInTheDocument()
     const box = screen.getByRole('textbox', { name: 'Message' })
     await user.click(box)
     await user.paste('x'.repeat(4001))
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send reply' }))
     expect(screen.getByText('Keep it to 4000 characters or fewer')).toBeInTheDocument()
     expect(send).not.toHaveBeenCalled()
   })
@@ -306,7 +306,7 @@ describe('ReplyPanel unrecognized', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
     expect(screen.getByRole('textbox', { name: 'Text to send' })).toBeDisabled()
     const panel = screen.getByRole('group', { name: 'Confirm reply' })
-    await user.click(within(panel).getByRole('button', { name: 'Send' }))
+    await user.click(within(panel).getByRole('button', { name: 'Send reply' }))
     expect(actions()).toEqual([{ type: 'keys', keys: [key] }])
   })
 
@@ -319,7 +319,7 @@ describe('ReplyPanel unrecognized', () => {
   it('blocked: typed text goes through the confirm panel, then sends with Enter', async () => {
     const { user, actions } = setup({ prompt: unrecognized, status: 'blocked' })
     await user.type(screen.getByRole('textbox', { name: 'Text to send' }), 'yes please')
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send reply' }))
     expect(actions()).toEqual([])
     expect(
       screen.getByText(
@@ -328,7 +328,7 @@ describe('ReplyPanel unrecognized', () => {
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
     const panel = screen.getByRole('group', { name: 'Confirm reply' })
-    await user.click(within(panel).getByRole('button', { name: 'Send' }))
+    await user.click(within(panel).getByRole('button', { name: 'Send reply' }))
     expect(actions()).toEqual([{ type: 'text', text: 'yes please' }])
   })
 
@@ -369,7 +369,7 @@ describe('ReplyPanel unrecognized', () => {
       ).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
       const panel = screen.getByRole('group', { name: 'Confirm reply' })
-      await user.click(within(panel).getByRole('button', { name: 'Send' }))
+      await user.click(within(panel).getByRole('button', { name: 'Send reply' }))
       expect(actions()).toEqual([{ type: 'keys', keys: ['esc'] }])
     }
   )

@@ -34,7 +34,20 @@ function ColumnView({ title, cards, now, stale, onOpen }: ColumnProps) {
   )
 }
 
+const NO_SESSIONS = 'No agent sessions yet. One appears here when Herdr reports its status.'
+
+function isEmpty(board: BoardView): boolean {
+  return [board.waiting, board.done, board.working, board.idle].every((cards) => cards.length === 0)
+}
+
 export function Board({ board, now, stale, onOpen }: BoardProps) {
+  if (isEmpty(board)) {
+    return (
+      <div className="board-empty">
+        <p className="empty">{NO_SESSIONS}</p>
+      </div>
+    )
+  }
   return (
     <div className="board">
       <ColumnView

@@ -49,7 +49,7 @@ export function ConfirmPanel({ message, disabled, onCancel, onSend }: ConfirmPan
           disabled={disabled}
           onClick={onSend}
         >
-          Send
+          Send reply
         </button>
       </div>
     </div>
@@ -165,7 +165,7 @@ export function TextReply({
           disabled={disabled}
           onClick={submit}
         >
-          {commands && looksLikeCommand(value) ? 'Send as command' : 'Send'}
+          {commands && looksLikeCommand(value) ? 'Send as command' : 'Send reply'}
         </button>
         <span className="reply-hint">⌘↩ sends</span>
       </div>
