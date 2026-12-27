@@ -413,7 +413,15 @@ body {
 }
 
 .reply-send {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
   font-weight: 600;
+}
+
+.reply-send:disabled {
+  border-color: var(--border);
+  background: var(--bg);
 }
 
 .reply-hint {
