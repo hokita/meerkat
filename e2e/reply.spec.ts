@@ -54,7 +54,7 @@ test('answers a permission only after the in-page confirm and shows the last rep
   expect(inputs(meerkat)).toEqual([])
   await panel
     .getByRole('group', { name: 'Confirm reply' })
-    .getByRole('button', { name: 'Send' })
+    .getByRole('button', { name: 'Send reply' })
     .click()
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([keys(pane, ['1'])])
@@ -75,7 +75,7 @@ test('Esc on an idle screen Meerkat cannot read waits for the confirm', async ({
   expect(inputs(meerkat)).toEqual([])
   await panel
     .getByRole('group', { name: 'Confirm reply' })
-    .getByRole('button', { name: 'Send' })
+    .getByRole('button', { name: 'Send reply' })
     .click()
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([keys(pane, ['esc'])])
@@ -123,7 +123,10 @@ test('the confirm Send is the one filled button', async ({ page, meerkat }) => {
   const panel = page.getByRole('dialog').getByRole('region', { name: 'Reply' })
   await panel.getByRole('button', { name: 'Yes', exact: true }).click()
   const confirm = panel.getByRole('group', { name: 'Confirm reply' })
-  await expect(confirm.getByRole('button', { name: 'Send' })).toHaveCSS('background-color', FILLED)
+  await expect(confirm.getByRole('button', { name: 'Send reply' })).toHaveCSS(
+    'background-color',
+    FILLED
+  )
   await expect(confirm.getByRole('button', { name: 'Cancel' })).toHaveCSS(
     'background-color',
     OUTLINED
@@ -136,7 +139,7 @@ test('the text Send is filled while it can send and outlined once disabled', asy
 }) => {
   meerkat.fake.setRead(agents.idle.address, screen('idle-empty.txt'))
   const panel = await openReply(page, meerkat, /idle-one/)
-  const send = panel.getByRole('button', { name: 'Send', exact: true })
+  const send = panel.getByRole('button', { name: 'Send reply' })
   await expect(send).toBeEnabled()
   await expect(send).toHaveCSS('background-color', FILLED)
   await meerkat.fake.stop()
@@ -170,7 +173,7 @@ test('types into "Type something"', async ({ page, meerkat }) => {
   const panel = await openReply(page, meerkat, /asking-one/)
   await panel.getByRole('button', { name: 'Type something.' }).click()
   await panel.getByRole('textbox', { name: 'Your answer' }).fill('Green please')
-  await panel.getByRole('button', { name: 'Send', exact: true }).click()
+  await panel.getByRole('button', { name: 'Send reply' }).click()
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([
     keys(pane, ['3']),
@@ -183,7 +186,7 @@ test('sends "continue" to an idle session', async ({ page, meerkat }) => {
   meerkat.fake.setRead(pane, screen('idle-empty.txt'))
   const panel = await openReply(page, meerkat, /idle-one/)
   await panel.getByRole('textbox', { name: 'Message' }).fill('continue')
-  await panel.getByRole('button', { name: 'Send', exact: true }).click()
+  await panel.getByRole('button', { name: 'Send reply' }).click()
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([
     { method: 'terminal.send', params: { terminal: pane, text: 'continue' } },
@@ -199,7 +202,7 @@ test('presses a key on an unrecognized screen after the confirm', async ({ page,
   expect(inputs(meerkat)).toEqual([])
   await panel
     .getByRole('group', { name: 'Confirm reply' })
-    .getByRole('button', { name: 'Send' })
+    .getByRole('button', { name: 'Send reply' })
     .click()
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([keys(pane, ['2'])])
@@ -348,7 +351,7 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
       run: async (panel) => {
         await panel.getByRole('button', { name: 'Type something.' }).click()
         await panel.getByRole('textbox', { name: 'Your answer' }).fill('Teal')
-        await panel.getByRole('button', { name: 'Send', exact: true }).click()
+        await panel.getByRole('button', { name: 'Send reply' }).click()
       },
     },
     {
@@ -357,7 +360,7 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
       read: 'idle-empty.txt',
       run: async (panel) => {
         await panel.getByRole('textbox', { name: 'Message' }).fill('go on')
-        await panel.getByRole('button', { name: 'Send', exact: true }).click()
+        await panel.getByRole('button', { name: 'Send reply' }).click()
       },
     },
     {
@@ -374,10 +377,10 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
       read: 'trust.txt',
       run: async (panel) => {
         await panel.getByRole('textbox', { name: 'Text to send' }).fill('hello')
-        await panel.getByRole('button', { name: 'Send', exact: true }).click()
+        await panel.getByRole('button', { name: 'Send reply' }).click()
         await panel
           .getByRole('group', { name: 'Confirm reply' })
-          .getByRole('button', { name: 'Send' })
+          .getByRole('button', { name: 'Send reply' })
           .click()
       },
     },

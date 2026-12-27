@@ -99,6 +99,10 @@ body {
   font-size: 12px;
 }
 
+.board-empty {
+  padding: 16px;
+}
+
 .column-cards {
   display: flex;
   flex-direction: column;

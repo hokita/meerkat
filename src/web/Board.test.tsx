@@ -68,6 +68,33 @@ describe('Board', () => {
     expect(within(button).getByText('1m')).toBeInTheDocument()
   })
 
+  it('hides the repo when the Herdr label already starts with it', () => {
+    render(
+      <Board
+        board={{ ...empty, working: [card({ repo: 'api', where: 'api / 2' })] }}
+        now={now}
+        stale={false}
+        onOpen={() => {}}
+      />
+    )
+    const button = screen.getByRole('button', { name: /refactor auth/ })
+    expect(within(button).queryByText('api')).not.toBeInTheDocument()
+    expect(within(button).getByText('t7 · api / 2')).toBeInTheDocument()
+  })
+
+  it('keeps the repo when the Herdr label only shares a prefix with it', () => {
+    render(
+      <Board
+        board={{ ...empty, working: [card({ repo: 'api', where: 'api-docs / 1' })] }}
+        now={now}
+        stale={false}
+        onOpen={() => {}}
+      />
+    )
+    const button = screen.getByRole('button', { name: /refactor auth/ })
+    expect(within(button).getByText('api')).toBeInTheDocument()
+  })
+
   it('shows (unnamed) for sessions without a name', () => {
     render(
       <Board
@@ -216,9 +243,19 @@ describe('Board', () => {
     expect(onOpen).toHaveBeenCalledWith('t7')
   })
 
-  it('shows Nothing here in an empty column', () => {
+  it('shows one message instead of four empty columns when there are no sessions', () => {
     render(<Board board={empty} now={now} stale={false} onOpen={() => {}} />)
-    expect(screen.getAllByText('Nothing here')).toHaveLength(4)
+    expect(
+      screen.getByText('No agent sessions yet. One appears here when Herdr reports its status.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region')).not.toBeInTheDocument()
+  })
+
+  it('shows Nothing here only in the empty columns of a board with sessions', () => {
+    render(
+      <Board board={{ ...empty, working: [card()] }} now={now} stale={false} onOpen={() => {}} />
+    )
+    expect(screen.getAllByText('Nothing here')).toHaveLength(3)
   })
 
   it('marks cards aria-disabled when stale', () => {

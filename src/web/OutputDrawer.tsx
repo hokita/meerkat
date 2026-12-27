@@ -76,7 +76,7 @@ function messageFor(card: Card | null, current: OutputState | null): string | nu
   if (card === null || current?.status === 'closed') return 'Session closed'
   if (current === null) return 'Loading…'
   if (current.status === 'unreachable') return 'Herdr is not reachable'
-  if (current.status === 'error') return 'Could not load output'
+  if (current.status === 'error') return 'Could not load output. Refresh to try again.'
   return null
 }
 
