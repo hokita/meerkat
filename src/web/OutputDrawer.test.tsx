@@ -3,33 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Card, Prompt, ReplyRequest } from '../shared/types'
 import { OutputDrawer } from './OutputDrawer'
+import { card, json, ok } from './outputDrawerTestData'
 import type { ReplyResult } from './replyApi'
-
-function card(overrides: Partial<Card> = {}): Card {
-  return {
-    address: 'p1',
-    where: 'api / 2',
-    name: 'refactor auth',
-    repo: 'acme/api',
-    title: null,
-    status: 'working',
-    since: 0,
-    sinceIsLowerBound: false,
-    progress: null,
-    agent: 'claude-code',
-    statusEpoch: 0,
-    lastReply: null,
-    ...overrides,
-  }
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status })
-}
-
-function ok(text: string, truncated = false, prompt: Prompt = { kind: 'none' }): Response {
-  return json({ text, truncated, prompt })
-}
 
 const permission: Prompt = {
   kind: 'permission',
