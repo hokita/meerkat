@@ -92,6 +92,37 @@ test('cancelling the confirm sends nothing', async ({ page, meerkat }) => {
   expect(inputs(meerkat)).toEqual([])
 })
 
+const FILLED = 'rgb(28, 28, 26)'
+const OUTLINED = 'rgb(246, 246, 244)'
+
+test('the confirm Send is the one filled button', async ({ page, meerkat }) => {
+  meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
+  await page.goto(meerkat.baseURL)
+  await page.getByRole('button', { name: /blocked-one/ }).click()
+  const panel = page.getByRole('dialog').getByRole('region', { name: 'Reply' })
+  await panel.getByRole('button', { name: 'Yes', exact: true }).click()
+  const confirm = panel.getByRole('group', { name: 'Confirm reply' })
+  await expect(confirm.getByRole('button', { name: 'Send' })).toHaveCSS('background-color', FILLED)
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toHaveCSS(
+    'background-color',
+    OUTLINED
+  )
+})
+
+test('the text Send is filled while it can send and outlined once disabled', async ({
+  page,
+  meerkat,
+}) => {
+  meerkat.fake.setRead(agents.idle.address, screen('idle-empty.txt'))
+  const panel = await openReply(page, meerkat, /idle-one/)
+  const send = panel.getByRole('button', { name: 'Send', exact: true })
+  await expect(send).toBeEnabled()
+  await expect(send).toHaveCSS('background-color', FILLED)
+  await meerkat.fake.stop()
+  await expect(send).toBeDisabled({ timeout: 10_000 })
+  await expect(send).toHaveCSS('background-color', OUTLINED)
+})
+
 test('picks a choice and the card leaves the reply state when the agent works again', async ({
   page,
   meerkat,
