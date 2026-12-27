@@ -183,14 +183,6 @@ body {
   overflow-wrap: anywhere;
 }
 
-.card-reply {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 0 8px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-}
-
 .card-place {
   font-family: var(--mono);
   font-size: 12px;

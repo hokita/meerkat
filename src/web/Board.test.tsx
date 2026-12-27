@@ -164,10 +164,12 @@ describe('Board', () => {
     ['error', 'waiting'],
     ['done', 'done'],
     ['idle', 'idle'],
-  ] as const)('shows the Reply label on a %s card', (status, column) => {
+    ['working', 'working'],
+    ['unknown', 'working'],
+  ] as const)('has no separate Reply label on a %s card', (status, column) => {
     const board = { ...empty, [column]: [card({ status })] }
     render(<Board board={board} now={now} stale={false} onOpen={() => {}} />)
-    expect(screen.getByText('Reply')).toHaveClass('card-reply')
+    expect(screen.queryByText('Reply')).toBeNull()
   })
 
   it('shows only the address when the terminal has no place in the window', () => {
@@ -186,12 +188,6 @@ describe('Board', () => {
     const board = { ...empty, waiting: [card({ status: 'error' })] }
     render(<Board board={board} now={now} stale={false} onOpen={() => {}} />)
     expect(screen.getByText('error')).toHaveClass('pill', 'pill-error')
-  })
-
-  it.each(['working', 'unknown'] as const)('hides the Reply label on a %s card', (status) => {
-    const board = { ...empty, working: [card({ status })] }
-    render(<Board board={board} now={now} stale={false} onOpen={() => {}} />)
-    expect(screen.queryByText('Reply')).toBeNull()
   })
 
   it('shows the last reply with its age', () => {
