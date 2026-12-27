@@ -243,6 +243,13 @@ describe('ReplyPanel idle', () => {
     expect(actions()).toEqual([{ type: 'prompt', text: 'continue\nplease' }])
   })
 
+  it('labels the text box with visible text', () => {
+    setup({ prompt: idle, status: 'idle' })
+    const box = screen.getByRole('textbox', { name: 'Message' })
+    expect(box).not.toHaveAttribute('aria-label')
+    expect(screen.getByText('Message', { selector: 'label' })).toBeVisible()
+  })
+
   it('⌘↩ sends', async () => {
     const { user, actions } = setup({ prompt: idle, status: 'done' })
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'continue')

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { REPLY_KEYS, type PromptOption, type ReplyKey } from '../shared/types'
 import { checkReplyText } from './replyApi'
 
@@ -132,6 +132,7 @@ export function TextReply({
   onSend,
 }: TextReplyProps) {
   const [problem, setProblem] = useState<string | null>(null)
+  const boxId = useId()
 
   function submit() {
     const found = checkReplyText(value, newlines)
@@ -141,9 +142,12 @@ export function TextReply({
 
   return (
     <div className="reply-text">
+      <label className="reply-label" htmlFor={boxId}>
+        {label}
+      </label>
       <textarea
+        id={boxId}
         className="reply-textarea"
-        aria-label={label}
         rows={3}
         value={value}
         disabled={disabled}
