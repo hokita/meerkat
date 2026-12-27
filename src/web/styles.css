@@ -292,9 +292,33 @@ body {
   overflow-wrap: anywhere;
 }
 
-.drawer-repo {
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.meta-place {
+  font-family: var(--mono);
+}
+
+.meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.meta-progress {
+  color: var(--text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.meta-last-reply {
+  overflow-wrap: anywhere;
 }
 
 .drawer-button {

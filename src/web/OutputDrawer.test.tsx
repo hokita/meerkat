@@ -51,6 +51,23 @@ describe('OutputDrawer', () => {
     await screen.findByText('x')
   })
 
+  it('shows where the session runs and its progress in the header', async () => {
+    render(
+      <OutputDrawer
+        address="p1"
+        card={card({
+          progress: { text: 'Parser tests pass.', since: Date.now(), sinceIsLowerBound: false },
+        })}
+        onClose={vi.fn()}
+        fetchOutput={vi.fn().mockResolvedValue(ok('x'))}
+      />
+    )
+    const header = screen.getByRole('banner')
+    expect(within(header).getByText('p1 · api / 2')).toBeInTheDocument()
+    expect(within(header).getByText('Parser tests pass.')).toBeInTheDocument()
+    await screen.findByText('x')
+  })
+
   it('uses (unnamed) for a card without a name', async () => {
     render(
       <OutputDrawer

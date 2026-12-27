@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, Prompt, ReplyRequest } from '../shared/types'
+import { useNow } from './elapsed'
 import { ReplyPanel } from './ReplyPanel'
+import { SessionMeta } from './SessionMeta'
 import { parsePrompt, type ReplyResult } from './replyApi'
 import { useFocusTrap } from './useFocusTrap'
 
@@ -96,6 +98,7 @@ export function OutputDrawer({
   const closeRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
   const pressedOnBackdrop = useRef(false)
+  const now = useNow()
   useFocusTrap(dialogRef)
 
   if (card !== null && card !== lastCard) setLastCard(card)
@@ -183,7 +186,7 @@ export function OutputDrawer({
         <header className="drawer-header">
           <div className="drawer-heading">
             <span className="drawer-name">{name}</span>
-            {lastCard !== null && <span className="drawer-repo">{lastCard.repo}</span>}
+            {lastCard !== null && <SessionMeta card={lastCard} now={now} />}
           </div>
           <button
             type="button"
