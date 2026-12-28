@@ -22,6 +22,7 @@ interface Options {
 
 function renderInbox({ board: shown = board, selected = null, narrow = false }: Options = {}) {
   const onSelect = vi.fn()
+  const onAutoSelect = vi.fn()
   const onBack = vi.fn()
   const fetchOutput = vi.fn().mockResolvedValue(ok('output text'))
   const props = {
@@ -30,13 +31,14 @@ function renderInbox({ board: shown = board, selected = null, narrow = false }: 
     stale: false,
     herdrConnected: true,
     onSelect,
+    onAutoSelect,
     onBack,
     isNarrow: () => narrow,
     fetchOutput,
   }
   const view = render(<Inbox {...props} selected={selected} />)
   const reselect = (next: string | null) => view.rerender(<Inbox {...props} selected={next} />)
-  return { onSelect, onBack, fetchOutput, reselect, ...view }
+  return { onSelect, onAutoSelect, onBack, fetchOutput, reselect, ...view }
 }
 
 function inbox(container: HTMLElement): Element {
@@ -44,6 +46,27 @@ function inbox(container: HTMLElement): Element {
   if (element === null) throw new Error('inbox not rendered')
   return element
 }
+
+describe('Inbox auto-select', () => {
+  it('opens the oldest waiting session on a wide screen when nothing is selected', () => {
+    const { onAutoSelect, onSelect } = renderInbox()
+    expect(onAutoSelect).toHaveBeenCalledWith('t1')
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('leaves the list in view on a phone', () => {
+    const { onAutoSelect } = renderInbox({ narrow: true })
+    expect(onAutoSelect).not.toHaveBeenCalled()
+  })
+
+  it('keeps an existing selection and waits for the board', () => {
+    expect(renderInbox({ selected: 't2' }).onAutoSelect).not.toHaveBeenCalled()
+  })
+
+  it('does nothing while loading or when nothing waits', () => {
+    expect(renderInbox({ board: null }).onAutoSelect).not.toHaveBeenCalled()
+  })
+})
 
 describe('Inbox', () => {
   it('selects a session when its row is clicked', async () => {
@@ -92,7 +115,9 @@ describe('Inbox', () => {
         herdrConnected
         selected={null}
         onSelect={vi.fn()}
+        onAutoSelect={vi.fn()}
         onBack={vi.fn()}
+        isNarrow={() => false}
       />
     )
     expect(inbox(container)).not.toHaveAttribute('data-empty')
@@ -109,6 +134,7 @@ describe('Inbox', () => {
         herdrConnected
         selected="t1"
         onSelect={vi.fn()}
+        onAutoSelect={vi.fn()}
         onBack={vi.fn()}
         isNarrow={() => true}
         fetchOutput={fetchOutput}
@@ -149,6 +175,7 @@ describe('Inbox', () => {
         herdrConnected
         selected="t1"
         onSelect={vi.fn()}
+        onAutoSelect={vi.fn()}
         onBack={vi.fn()}
         isNarrow={() => false}
         fetchOutput={fetchOutput}

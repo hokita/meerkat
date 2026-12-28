@@ -91,6 +91,24 @@ describe('createProgressPoller', () => {
     expect(calls).toEqual(['a', 'b', 'a', 'a'])
   })
 
+  it('re-reads blocked panes every 10 s, since their prompt can change without a status change', async () => {
+    const { poller, calls, pending } = setup()
+    active = poller
+    poller.sync([
+      { address: 'a', status: 'blocked' },
+      { address: 'b', status: 'done' },
+    ])
+    await settle()
+    pending[0]!.resolve('x')
+    await settle()
+    pending[1]!.resolve('y')
+    await settle()
+    expect(calls).toEqual(['a', 'b'])
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(calls).toEqual(['a', 'b', 'a'])
+  })
+
   it('reads a pane when its status changes', async () => {
     const { poller, calls, pending } = setup()
     active = poller

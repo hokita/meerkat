@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { startFakeHc, type FakeHc } from '../../test-support/fake-hc.js'
 import { createHcClient, type HcClient } from './hc/client.js'
 import { HcProtocolError } from './hc/protocol.js'
-import { extractProgress, readProgress } from './progress.js'
+import { extractProgress, questionOf, readProgress } from './progress.js'
+import { recognize } from './prompt.js'
+import { readFileSync } from 'node:fs'
 
 const NBSP = '\u00a0'
 const CLAUDE_SCREEN = [
@@ -130,6 +132,40 @@ describe('extractProgress', () => {
   })
 })
 
+function screen(name: string): string {
+  return readFileSync(new URL(`../../test-support/screens/${name}`, import.meta.url), 'utf8')
+}
+
+describe('questionOf', () => {
+  it('names the tool and the question of a permission prompt', () => {
+    const prompt = recognize(screen('permission-bash.txt'), 'blocked', 'claude-code')
+    expect(questionOf(prompt)).toBe('Bash command: Do you want to proceed?')
+  })
+
+  it('puts the header before the question of a choice', () => {
+    const prompt = recognize(screen('choice-single.txt'), 'blocked', 'claude-code')
+    expect(questionOf(prompt)).toBe('Color: Which color should the note use?')
+  })
+
+  it('uses the question alone when a choice has no header', () => {
+    expect(
+      questionOf({
+        kind: 'choice',
+        header: null,
+        question: 'Which branch?',
+        options: [],
+        freeTextOption: null,
+      })
+    ).toBe('Which branch?')
+  })
+
+  it('has no question for idle, unrecognized and empty prompts', () => {
+    expect(questionOf({ kind: 'idle' })).toBeNull()
+    expect(questionOf({ kind: 'unrecognized' })).toBeNull()
+    expect(questionOf({ kind: 'none' })).toBeNull()
+  })
+})
+
 describe('readProgress', () => {
   const fakes: FakeHc[] = []
 
@@ -145,7 +181,7 @@ describe('readProgress', () => {
 
   it('sends terminal.read with 120 lines', async () => {
     const { fake, client } = await startFake({ t7: '⏺ Halfway there.' })
-    expect(await readProgress(client, 't7')).toBe('Halfway there.')
+    expect((await readProgress(client, 't7', 'claude-code'))?.progress).toBe('Halfway there.')
     expect(fake.received).toEqual([
       { method: 'terminal.read', params: { terminal: 't7', lines: 120 } },
     ])
@@ -154,7 +190,9 @@ describe('readProgress', () => {
   it('reads the latest sentence of a screen-only read', async () => {
     const { fake, client } = await startFake()
     fake.setRead('t7', '⏺ Waiting on your answer.', 'blocked')
-    expect(await readProgress(client, 't7')).toBe('Waiting on your answer.')
+    expect((await readProgress(client, 't7', 'claude-code'))?.progress).toBe(
+      'Waiting on your answer.'
+    )
   })
 
   it('returns null when a screen-only read has no ⏺ block', async () => {
@@ -169,12 +207,30 @@ describe('readProgress', () => {
       ].join('\n'),
       'blocked'
     )
-    expect(await readProgress(client, 't7')).toBeNull()
+    expect((await readProgress(client, 't7', 'claude-code'))?.progress).toBeNull()
+  })
+
+  it('reads the question of a blocked permission screen', async () => {
+    const { fake, client } = await startFake()
+    fake.setRead('t7', screen('permission-bash.txt'), 'blocked')
+    expect(await readProgress(client, 't7', 'claude-code')).toMatchObject({
+      question: 'Bash command: Do you want to proceed?',
+    })
+  })
+
+  it('has no question for a screen without a dialog or from another agent', async () => {
+    const { fake, client } = await startFake({ t7: '⏺ Halfway there.' })
+    expect(await readProgress(client, 't7', 'claude-code')).toEqual({
+      progress: 'Halfway there.',
+      question: null,
+    })
+    fake.setRead('t8', screen('permission-bash.txt'), 'blocked')
+    expect((await readProgress(client, 't8', 'codex'))?.question).toBeNull()
   })
 
   it('keeps the line fallback for complete reads', async () => {
     const { client } = await startFake({ t7: 'npm test\nall 12 passed' })
-    expect(await readProgress(client, 't7')).toBe('all 12 passed')
+    expect((await readProgress(client, 't7', 'claude-code'))?.progress).toBe('all 12 passed')
   })
 
   it('throws on errors', async () => {
@@ -186,11 +242,13 @@ describe('readProgress', () => {
         throw new Error('unused')
       },
     }
-    await expect(readProgress(client, 't7')).rejects.toMatchObject({ kind: 'internal' })
+    await expect(readProgress(client, 't7', 'claude-code')).rejects.toMatchObject({
+      kind: 'internal',
+    })
   })
 
   it('returns null for a terminal that is gone', async () => {
     const { client } = await startFake()
-    expect(await readProgress(client, 't9')).toBeNull()
+    expect(await readProgress(client, 't9', 'claude-code')).toBeNull()
   })
 })

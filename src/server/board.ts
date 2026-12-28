@@ -63,6 +63,7 @@ export function boardFromAgents(
       agent: agent.app,
       statusEpoch: unchanged ? previous.statusEpoch : nextEpoch++,
       lastReply: previous?.lastReply ?? null,
+      question: unchanged ? previous.question : null,
     }
     cards.set(agent.address, unchanged ? card : withoutSupersededReply(card))
   }
@@ -87,6 +88,7 @@ export function applyStatusEvent(state: BoardState, ev: StatusChange, now: numbe
       since: ev.statusMs ?? now,
       sinceIsLowerBound: false,
       statusEpoch: state.nextEpoch,
+      question: null,
     })
   )
   return { cards, nextEpoch: state.nextEpoch + 1 }
@@ -113,6 +115,18 @@ export function applyProgress(
     ...card,
     progress: { text, since: now, sinceIsLowerBound: card.progress === null },
   })
+  return { ...state, cards }
+}
+
+export function applyQuestion(
+  state: BoardState,
+  address: string,
+  question: string | null
+): BoardState {
+  const card = state.cards.get(address)
+  if (card === undefined || card.status !== 'blocked' || card.question === question) return state
+  const cards = new Map(state.cards)
+  cards.set(address, { ...card, question })
   return { ...state, cards }
 }
 

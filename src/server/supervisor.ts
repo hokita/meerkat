@@ -1,6 +1,7 @@
 import type { AgentStatus, BoardView, Card, HerdrConnection } from '../shared/types.js'
 import {
   applyProgress,
+  applyQuestion,
   applyReply,
   applyStatusEvent,
   applyTitle,
@@ -99,9 +100,10 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
   let sleepDone: (() => void) | null = null
 
   const poller = createProgressPoller({
-    read: (address) => readProgress(client, address),
-    onProgress: (address, text) => {
-      board = applyProgress(board, address, text, now())
+    read: (address) => readProgress(client, address, board.cards.get(address)?.agent ?? null),
+    onProgress: (address, summary) => {
+      if (summary.progress !== null) board = applyProgress(board, address, summary.progress, now())
+      board = applyQuestion(board, address, summary.question)
       publish()
     },
     intervalMs: opts.progressIntervalMs,

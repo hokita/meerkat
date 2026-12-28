@@ -36,7 +36,9 @@
 .row {
   display: grid;
   grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto;
-  grid-template-areas: 'name title status';
+  grid-template-areas:
+    'name title status'
+    '. question .';
   column-gap: 16px;
   row-gap: 2px;
   align-items: baseline;
@@ -86,6 +88,11 @@
   overflow-wrap: anywhere;
 }
 
+.row-question {
+  grid-area: question;
+  overflow-wrap: anywhere;
+}
+
 .row-status {
   grid-area: status;
   display: flex;
@@ -123,7 +130,8 @@
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       'name status'
-      'title title';
+      'title title'
+      'question question';
   }
 
   .row-title:empty {

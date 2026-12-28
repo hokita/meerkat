@@ -3,6 +3,7 @@ import type { BoardView, Card, ReplyRequest } from '../shared/types'
 import type { ReplyResult } from './replyApi'
 import { SessionList } from './SessionList'
 import { SessionPane } from './SessionPane'
+import { autoSelect } from './selection'
 
 const NARROW_QUERY = '(max-width: 899px)'
 const PICK_A_SESSION = 'Select a session to read its output and reply.'
@@ -14,6 +15,7 @@ interface InboxProps {
   herdrConnected: boolean
   selected: string | null
   onSelect: (address: string) => void
+  onAutoSelect: (address: string) => void
   onBack: () => void
   isNarrow?: () => boolean
   fetchOutput?: (address: string) => Promise<Response>
@@ -40,6 +42,7 @@ export function Inbox({
   herdrConnected,
   selected,
   onSelect,
+  onAutoSelect,
   onBack,
   isNarrow = matchesNarrow,
   fetchOutput,
@@ -56,6 +59,11 @@ export function Inbox({
     row?.focus()
     return row !== undefined && row !== null
   }
+
+  useEffect(() => {
+    const next = autoSelect(board, selected)
+    if (next !== null && next !== selected && !isNarrow()) onAutoSelect(next)
+  }, [board, selected, isNarrow, onAutoSelect])
 
   useEffect(() => {
     const address = pendingRowFocus.current

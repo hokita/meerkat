@@ -27,6 +27,7 @@ export interface Card {
   agent: string | null
   statusEpoch: number
   lastReply: LastReply | null
+  question: string | null
 }
 
 export interface BoardView {

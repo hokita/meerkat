@@ -108,3 +108,14 @@ export function SessionList({ board, now, stale, selected, onOpen }: SessionList
     </div>
   )
 }
+
+export function needsSummary(board: BoardView): string | null {
+  if (isEmpty(board)) return null
+  const waiting = board.waiting.length
+  const need =
+    waiting === 0
+      ? 'Nothing needs you'
+      : `${String(waiting)} ${waiting === 1 ? 'needs' : 'need'} you`
+  const working = board.working.length
+  return working === 0 ? need : `${need} · ${String(working)} working`
+}

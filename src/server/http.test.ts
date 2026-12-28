@@ -37,6 +37,7 @@ function boardWith(address: string): BoardView {
         agent: 'claude-code',
         statusEpoch: 0,
         lastReply: null,
+        question: null,
       },
     ],
     done: [],

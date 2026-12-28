@@ -21,6 +21,7 @@ export function SessionRow({ card, now, stale, selected, onOpen }: SessionRowPro
     >
       <span className="row-name">{card.name ?? '(unnamed)'}</span>
       <span className="row-title">{card.title}</span>
+      {card.question !== null && <span className="row-question">{card.question}</span>}
       <span className="row-status">
         {card.status === 'error' && <span className="pill pill-error">error</span>}
         <span className="row-age">{formatElapsed(now - card.since, card.sinceIsLowerBound)}</span>
