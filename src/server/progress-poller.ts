@@ -18,6 +18,7 @@ export interface ProgressPollerOptions<T> {
 }
 
 const DEFAULT_INTERVAL_MS = 10_000
+const POLLED_STATUSES: ReadonlySet<AgentStatus> = new Set(['working', 'blocked'])
 
 export function createProgressPoller<T>(opts: ProgressPollerOptions<T>): ProgressPoller {
   const intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS
@@ -71,7 +72,7 @@ export function createProgressPoller<T>(opts: ProgressPollerOptions<T>): Progres
 
   const timer: NodeJS.Timeout = setInterval(() => {
     for (const [address, status] of known) {
-      if (status === 'working' && address !== reading) queue.add(address)
+      if (POLLED_STATUSES.has(status) && address !== reading) queue.add(address)
     }
     for (const address of followUps) {
       if (known.get(address) !== 'working') queue.add(address)

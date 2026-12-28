@@ -615,6 +615,23 @@ describe('supervisor', () => {
     expect(cardOf(supervisor, 't1')?.question).toBeNull()
   })
 
+  it('a blocked card picks up a new question while it stays blocked', async () => {
+    const fake = await startFake([idle('t1', 'blocked')])
+    fake.setRead('t1', screen('permission-bash.txt'), 'blocked')
+    const supervisor = supervise(clientFor(fake), PROGRESS)
+    supervisor.start()
+    await vi.waitFor(() =>
+      expect(cardOf(supervisor, 't1')?.question).toBe('Bash command: Do you want to proceed?')
+    )
+    fake.setRead('t1', screen('permission-edit.txt'), 'blocked')
+    await vi.waitFor(() =>
+      expect(cardOf(supervisor, 't1')?.question).toBe(
+        'Create file: Do you want to create notes.txt?'
+      )
+    )
+    expect(cardOf(supervisor, 't1')?.status).toBe('blocked')
+  })
+
   it('a failed read keeps the previous sentence and its age', async () => {
     const fake = await startFake()
     fake.setRead('t1', '⏺ Halfway there.')
