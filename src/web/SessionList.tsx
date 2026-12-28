@@ -5,6 +5,7 @@ interface SessionListProps {
   board: BoardView | null
   now: number
   stale: boolean
+  selected: string | null
   onOpen: (address: string) => void
 }
 
@@ -13,6 +14,7 @@ interface GroupProps {
   cards: Card[]
   now: number
   stale: boolean
+  selected: string | null
   onOpen: (address: string) => void
 }
 
@@ -32,7 +34,7 @@ export function shownBoard(
   return herdr === null || herdr === 'connecting' ? null : board
 }
 
-function Group({ title, cards, now, stale, onOpen }: GroupProps) {
+function Group({ title, cards, now, stale, selected, onOpen }: GroupProps) {
   const headingId = `group-${title.replace(/\s+/g, '-').toLowerCase()}`
   return (
     <section className="group" aria-labelledby={headingId}>
@@ -46,7 +48,13 @@ function Group({ title, cards, now, stale, onOpen }: GroupProps) {
         <ul className="group-rows">
           {cards.map((card) => (
             <li key={card.address}>
-              <SessionRow card={card} now={now} stale={stale} onOpen={onOpen} />
+              <SessionRow
+                card={card}
+                now={now}
+                stale={stale}
+                selected={card.address === selected}
+                onOpen={onOpen}
+              />
             </li>
           ))}
         </ul>
@@ -75,7 +83,7 @@ function isEmpty(board: BoardView): boolean {
   return GROUPS.every(({ key }) => board[key].length === 0)
 }
 
-export function SessionList({ board, now, stale, onOpen }: SessionListProps) {
+export function SessionList({ board, now, stale, selected, onOpen }: SessionListProps) {
   if (board === null) return <ListSkeleton />
   if (isEmpty(board)) {
     return (
@@ -87,7 +95,15 @@ export function SessionList({ board, now, stale, onOpen }: SessionListProps) {
   return (
     <div className="session-list">
       {GROUPS.map(({ title, key }) => (
-        <Group key={key} title={title} cards={board[key]} now={now} stale={stale} onOpen={onOpen} />
+        <Group
+          key={key}
+          title={title}
+          cards={board[key]}
+          now={now}
+          stale={stale}
+          selected={selected}
+          onOpen={onOpen}
+        />
       ))}
     </div>
   )

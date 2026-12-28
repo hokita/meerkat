@@ -36,19 +36,14 @@ export function ConfirmPanel({ message, disabled, onCancel, onSend }: ConfirmPan
       <div className="reply-row">
         <button
           type="button"
-          className="drawer-button"
+          className="button"
           ref={cancelRef}
           disabled={disabled}
           onClick={onCancel}
         >
           Cancel
         </button>
-        <button
-          type="button"
-          className="drawer-button reply-send"
-          disabled={disabled}
-          onClick={onSend}
-        >
+        <button type="button" className="button reply-send" disabled={disabled} onClick={onSend}>
           Send reply
         </button>
       </div>
@@ -69,7 +64,7 @@ export function OptionButtons({ options, disabled, onPick }: OptionButtonsProps)
         <button
           key={option.n}
           type="button"
-          className="drawer-button reply-option"
+          className="button reply-option"
           disabled={disabled}
           onClick={() => onPick(option)}
         >
@@ -96,7 +91,7 @@ export function Keypad({ keys = REPLY_KEYS, disabled, onPress }: KeypadProps) {
         <button
           key={key}
           type="button"
-          className="drawer-button reply-key"
+          className="button reply-key"
           disabled={disabled}
           onClick={() => onPress(key)}
         >
@@ -163,12 +158,7 @@ export function TextReply({
         }}
       />
       <div className="reply-row">
-        <button
-          type="button"
-          className="drawer-button reply-send"
-          disabled={disabled}
-          onClick={submit}
-        >
+        <button type="button" className="button reply-send" disabled={disabled} onClick={submit}>
           {commands && looksLikeCommand(value) ? 'Send as command' : 'Send reply'}
         </button>
         <span className="reply-hint">⌘↩ sends</span>

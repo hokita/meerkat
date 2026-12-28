@@ -33,7 +33,7 @@ function keys(terminal: string, pressed: string[]): ReceivedRequest {
 async function openReply(page: Page, meerkat: Meerkat, name: RegExp): Promise<Locator> {
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name }).click()
-  return page.getByRole('dialog').getByRole('region', { name: 'Reply' })
+  return page.getByRole('region', { name: /^Session / }).getByRole('region', { name: 'Reply' })
 }
 
 test.use({ initialCore: { terminals: Object.values(agents) } })
@@ -47,10 +47,12 @@ test('answers a permission only after the in-page confirm and shows the last rep
   meerkat.fake.onInput(() => meerkat.fake.setRead(pane, screen('idle-empty.txt')))
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /blocked-one/ }).click()
-  const panel = page.getByRole('dialog').getByRole('region', { name: 'Reply' })
-  await expect(page.getByRole('dialog').getByRole('region', { name: 'Output' })).toContainText(
-    'touch made-by-bash.txt'
-  )
+  const panel = page
+    .getByRole('region', { name: /^Session / })
+    .getByRole('region', { name: 'Reply' })
+  await expect(
+    page.getByRole('region', { name: /^Session / }).getByRole('region', { name: 'Output' })
+  ).toContainText('touch made-by-bash.txt')
   await panel.getByRole('button', { name: 'Yes', exact: true }).click()
   await expect(panel.getByRole('button', { name: 'Cancel' })).toBeFocused()
   expect(inputs(meerkat)).toEqual([])
@@ -60,7 +62,7 @@ test('answers a permission only after the in-page confirm and shows the last rep
     .click()
   await expect(panel.getByText('Sent')).toBeVisible()
   expect(inputs(meerkat)).toEqual([keys(pane, ['1'])])
-  await expect(page.getByRole('dialog').locator('.meta')).toContainText(
+  await expect(page.getByRole('region', { name: /^Session / }).locator('.meta')).toContainText(
     /Answered "Yes" from Meerkat · /
   )
 })
@@ -91,7 +93,9 @@ for (const width of [1280, 390]) {
     meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
     await page.setViewportSize({ width, height: 844 })
     await openReply(page, meerkat, /blocked-one/)
-    const output = page.getByRole('dialog').getByRole('region', { name: 'Output' })
+    const output = page
+      .getByRole('region', { name: /^Session / })
+      .getByRole('region', { name: 'Output' })
     await expect(output).toContainText('touch made-by-bash.txt')
     const scrolls: unknown = await output.evaluate(
       (element) => element.scrollWidth > element.clientWidth
@@ -105,7 +109,7 @@ for (const width of [1280, 390]) {
 }
 
 const REQUEST_IN_VIEW = `(() => {
-  const region = document.querySelector('[role=dialog] [role=region][aria-label=Output]')
+  const region = document.querySelector('.pane [role=region][aria-label=Output]')
   const pre = region?.querySelector('pre')
   const text = pre?.firstChild
   if (!region || !text || text.nodeType !== 3) return 'no output'
@@ -116,7 +120,7 @@ const REQUEST_IN_VIEW = `(() => {
   range.setEnd(text, at + 'touch made-by-bash.txt'.length)
   const line = range.getBoundingClientRect()
   const box = region.getBoundingClientRect()
-  const yes = [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent === 'Yes')
+  const yes = [...document.querySelectorAll('.pane button')].find((b) => b.textContent === 'Yes')
   if (!yes) return 'no Yes button'
   const inBox = line.top >= box.top && line.bottom <= box.bottom
   const aboveButtons = line.bottom <= yes.getBoundingClientRect().top
@@ -146,7 +150,9 @@ test('cancelling the confirm sends nothing', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /blocked-one/ }).click()
-  const panel = page.getByRole('dialog').getByRole('region', { name: 'Reply' })
+  const panel = page
+    .getByRole('region', { name: /^Session / })
+    .getByRole('region', { name: 'Reply' })
   await panel.getByRole('button', { name: 'Yes', exact: true }).click()
   await panel.getByRole('button', { name: 'Cancel' }).click()
   await expect(panel.getByRole('group', { name: 'Confirm reply' })).toBeHidden()
@@ -160,7 +166,9 @@ test('the confirm Send is the one filled button', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /blocked-one/ }).click()
-  const panel = page.getByRole('dialog').getByRole('region', { name: 'Reply' })
+  const panel = page
+    .getByRole('region', { name: /^Session / })
+    .getByRole('region', { name: 'Reply' })
   await panel.getByRole('button', { name: 'Yes', exact: true }).click()
   const confirm = panel.getByRole('group', { name: 'Confirm reply' })
   await expect(confirm.getByRole('button', { name: 'Send reply' })).toHaveCSS(
@@ -262,7 +270,9 @@ test('a changed prompt is shown and nothing is sent', async ({ page, meerkat }) 
   const pane = agents.blocked.address
   meerkat.fake.setRead(pane, screen('permission-bash.txt'))
   const panel = await openReply(page, meerkat, /blocked-one/)
-  const output = page.getByRole('dialog').getByRole('region', { name: 'Output' })
+  const output = page
+    .getByRole('region', { name: /^Session / })
+    .getByRole('region', { name: 'Output' })
   await expect(output).toContainText('touch made-by-bash.txt')
   meerkat.fake.setRead(pane, screen('permission-edit.txt'))
   await panel.getByRole('button', { name: 'No', exact: true }).click()
@@ -437,7 +447,9 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
     fake.setRead(flow.id, screen(flow.read))
     const before = inputs(meerkat).length
     await page.getByRole('button', { name: flow.pane }).click()
-    const panel = page.getByRole('dialog').getByRole('region', { name: 'Reply' })
+    const panel = page
+      .getByRole('region', { name: /^Session / })
+      .getByRole('region', { name: 'Reply' })
     await flow.run(panel)
     await expect(panel.getByText('Sent')).toBeVisible()
     expect(
@@ -445,7 +457,7 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
         .slice(before)
         .map((entry) => entry.method)
     ).toEqual(expected[index])
-    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+    await page.goto(meerkat.baseURL)
   }
   const methods = new Set(inputs(meerkat).map((entry) => entry.method))
   expect(methods).toEqual(INPUT_METHODS)

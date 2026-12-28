@@ -3,7 +3,7 @@ import { expect, test, type Meerkat } from './fixtures.js'
 import { fakeTerminal } from '../test-support/fake-hc.js'
 
 function column(page: Page, title: string) {
-  return page.getByRole('region', { name: title })
+  return page.getByRole('region', { name: title, exact: true })
 }
 
 function agent(address: string, name: string | null, state: string) {
@@ -70,14 +70,14 @@ test('column headings are in sentence case', async ({ page, meerkat }) => {
   }
 })
 
-test('the board and the open drawer use at most four font sizes', async ({ page, meerkat }) => {
+test('the list and the open pane use at most four font sizes', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.idle.address, 'output')
   await page.goto(meerkat.baseURL)
   await expect(page.locator('button.row').first()).toBeVisible()
   const board = await visibleTextSizes(page)
   expect(board.length, board.join(', ')).toBeLessThanOrEqual(4)
   await page.getByRole('button', { name: /idle-one/ }).click()
-  await expect(page.getByRole('dialog').locator('pre')).toHaveText('output')
+  await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText('output')
   const drawer = await visibleTextSizes(page)
   expect(drawer.length, drawer.join(', ')).toBeLessThanOrEqual(4)
 })
@@ -95,7 +95,7 @@ async function visibleRadii(page: Page): Promise<string[]> {
   return radii
 }
 
-test('the board and the open drawer use one radius plus full-round pills', async ({
+test('the list and the open pane use one radius plus full-round pills', async ({
   page,
   meerkat,
 }) => {
@@ -104,7 +104,7 @@ test('the board and the open drawer use one radius plus full-round pills', async
   await expect(page.locator('button.row').first()).toBeVisible()
   const board = await visibleRadii(page)
   await page.getByRole('button', { name: /idle-one/ }).click()
-  await expect(page.getByRole('dialog').locator('pre')).toHaveText('output')
+  await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText('output')
   const drawer = await visibleRadii(page)
   const radii = [...new Set([...board, ...drawer])].sort()
   expect(radii).toEqual(['6px', '999px'])
@@ -179,7 +179,7 @@ test.describe('with a long name and title', () => {
   })
 })
 
-test('drawer stays on a card that moves from Waiting for you to Done', async ({
+test('pane stays on a session that moves from Waiting for you to Done', async ({
   page,
   meerkat,
 }) => {
@@ -188,45 +188,130 @@ test('drawer stays on a card that moves from Waiting for you to Done', async ({
   await column(page, 'Waiting for you')
     .getByRole('button', { name: /blocked-one/ })
     .click()
-  const dialog = page.getByRole('dialog', { name: 'Output for blocked-one' })
-  await expect(dialog.locator('pre')).toHaveText('question')
+  const pane = page.getByRole('region', { name: 'Session blocked-one' })
+  await expect(pane.locator('pre')).toHaveText('question')
   changeStatus(meerkat, agents.blocked.address, 'done')
   await expect(column(page, 'Done').getByRole('button', { name: /blocked-one/ })).toBeAttached({
     timeout: 2000,
   })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('Session closed')).toHaveCount(0)
+  await expect(pane).toBeVisible()
+  await expect(pane.getByText('Session closed')).toHaveCount(0)
 })
 
 test('opens output', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.working.address, 'hello \x1b[32mworld\x1b[0m <b>x</b>')
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /working-one/ }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.locator('pre')).toHaveText('hello world <b>x</b>')
-  await expect(dialog.locator('b')).toHaveCount(0)
+  const pane = page.getByRole('region', { name: /^Session / })
+  await expect(pane.locator('pre')).toHaveText('hello world <b>x</b>')
+  await expect(pane.locator('b')).toHaveCount(0)
 })
 
-test('drawer keeps keyboard focus inside and closes on a backdrop click', async ({
+test('opens a session beside the list and keeps it in the URL', async ({ page, meerkat }) => {
+  meerkat.fake.setRead(agents.working.address, 'output')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(meerkat.baseURL)
+  const row = page.getByRole('button', { name: /working-one/ })
+  await row.click()
+  const pane = page.getByRole('region', { name: 'Session working-one' })
+  await expect(pane.locator('pre')).toHaveText('output')
+  await expect(page).toHaveURL(/\?s=t3$/)
+  await expect(row).toHaveAttribute('aria-current', 'true')
+  await expect(row).toBeFocused()
+  const [list, open] = await Promise.all([
+    column(page, 'Working').boundingBox(),
+    pane.boundingBox(),
+  ])
+  expect(list !== null && open !== null && list.x + list.width <= open.x).toBe(true)
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Session working-one' }).locator('pre')).toHaveText(
+    'output'
+  )
+})
+
+test('Tab walks from the list into the pane and Shift+Tab back, with no trap', async ({
   page,
   meerkat,
 }) => {
   meerkat.fake.setRead(agents.working.address, 'output')
   await page.goto(meerkat.baseURL)
-  const opener = page.getByRole('button', { name: /working-one/ })
-  await opener.click()
-  const dialog = page.getByRole('dialog', { name: 'Output for working-one' })
-  await expect(dialog.locator('pre')).toHaveText('output')
-  for (let press = 0; press < 6; press += 1) {
+  await page.getByRole('button', { name: /working-one/ }).click()
+  const refresh = page.getByRole('button', { name: 'Refresh' })
+  await expect(page.getByRole('region', { name: 'Output' }).locator('pre')).toHaveText('output')
+  for (let press = 0; press < 10; press += 1) {
     await page.keyboard.press('Tab')
-    const inside: unknown = await page.evaluate(
-      "document.activeElement?.closest('[role=dialog]') !== null"
+    const onRefresh: unknown = await page.evaluate(
+      "document.activeElement?.textContent === 'Refresh'"
     )
-    expect(inside, `focus after Tab ${String(press + 1)}`).toBe(true)
+    if (onRefresh === true) break
   }
-  await page.mouse.click(20, 400)
-  await expect(dialog).toBeHidden()
-  await expect(opener).toBeFocused()
+  await expect(refresh).toBeFocused()
+  for (let press = 0; press < 10; press += 1) {
+    await page.keyboard.press('Shift+Tab')
+  }
+  const inList: unknown = await page.evaluate(
+    "document.activeElement?.closest('.inbox-list') !== null"
+  )
+  expect(inList).toBe(true)
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('the list opens a detail page with a way back to the row', async ({ page, meerkat }) => {
+    meerkat.fake.setRead(agents.working.address, 'output')
+    await page.goto(meerkat.baseURL)
+    const row = page.getByRole('button', { name: /working-one/ })
+    await row.click()
+    const pane = page.getByRole('region', { name: 'Session working-one' })
+    await expect(pane.locator('pre')).toHaveText('output')
+    await expect(row).toBeHidden()
+    await expect(pane.getByRole('heading', { name: 'working-one' })).toBeFocused()
+    await pane.getByRole('link', { name: 'All sessions' }).click()
+    await expect(pane).toBeHidden()
+    await expect(row).toBeFocused()
+    await expect(page).not.toHaveURL(/s=/)
+  })
+
+  test('Escape and the browser back button return to the list', async ({ page, meerkat }) => {
+    meerkat.fake.setRead(agents.working.address, 'output')
+    await page.goto(meerkat.baseURL)
+    const row = page.getByRole('button', { name: /working-one/ })
+    await row.click()
+    const pane = page.getByRole('region', { name: 'Session working-one' })
+    await expect(pane.locator('pre')).toHaveText('output')
+    await page.keyboard.press('Escape')
+    await expect(row).toBeFocused()
+    await row.click()
+    await expect(pane).toBeVisible()
+    await page.goBack()
+    await expect(row).toBeVisible()
+    await expect(pane).toBeHidden()
+  })
+
+  test('a link to a session opens its detail page', async ({ page, meerkat }) => {
+    meerkat.fake.setRead(agents.working.address, 'output')
+    await page.goto(`${meerkat.baseURL}/?s=t3`)
+    await expect(
+      page.getByRole('region', { name: 'Session working-one' }).locator('pre')
+    ).toHaveText('output')
+    await expect(page.getByRole('button', { name: /working-one/ })).toBeHidden()
+  })
+})
+
+test('a link to an address Herdr does not have says so and offers the list', async ({
+  page,
+  meerkat,
+}) => {
+  await page.goto(`${meerkat.baseURL}/?s=t99`)
+  await expect(
+    page.getByText('Herdr has no session at this address. Pick one from the list.')
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: /working-one/ })).toBeVisible()
+  const reads = meerkat.fake.received.filter((entry) =>
+    JSON.stringify(entry.params).includes('t99')
+  )
+  expect(reads).toEqual([])
 })
 
 test('session closes while output is open', async ({ page, meerkat }) => {
@@ -234,12 +319,14 @@ test('session closes while output is open', async ({ page, meerkat }) => {
   meerkat.fake.setRead(address, 'output')
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /working-one/ }).click()
-  await expect(page.getByRole('dialog').locator('pre')).toHaveText('output')
+  await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText('output')
   const remaining = Object.values(agents).filter((terminal) => terminal.address !== address)
   meerkat.fake.setTerminals(remaining)
   meerkat.fake.pushEvent('finished', address)
   meerkat.fake.setRead(address, null)
-  await expect(page.getByRole('dialog').getByText('Session closed')).toBeVisible({
+  await expect(
+    page.getByRole('region', { name: /^Session / }).getByText('Session closed')
+  ).toBeVisible({
     timeout: 10_000,
   })
 })
@@ -291,7 +378,9 @@ test.describe('with 60 sessions', () => {
     meerkat.fake.setRead(last.address, 'many output')
     await page.goto(meerkat.baseURL)
     await page.getByRole('button', { name: /many-59/ }).click()
-    await expect(page.getByRole('dialog').locator('pre')).toHaveText('many output')
+    await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText(
+      'many output'
+    )
   })
 })
 
@@ -304,10 +393,10 @@ test.describe('with progress reads', () => {
   })
 
   function sessionMeta(page: Page) {
-    return page.getByRole('dialog', { name: 'Output for working-one' }).locator('.meta')
+    return page.getByRole('region', { name: 'Session working-one' }).locator('.meta')
   }
 
-  test('shows progress in the drawer header and updates it on status change', async ({
+  test('shows progress in the pane header and updates it on status change', async ({
     page,
     meerkat,
   }) => {
@@ -352,7 +441,7 @@ test('only read methods reach hc', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.working.address, 'text')
   await page.goto(meerkat.baseURL)
   await page.getByRole('button', { name: /working-one/ }).click()
-  await expect(page.getByRole('dialog').locator('pre')).toHaveText('text')
+  await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText('text')
   changeStatus(meerkat, agents.working.address, 'done')
   await expect(column(page, 'Done').getByRole('button', { name: /working-one/ })).toBeVisible()
   await meerkat.fake.restart()
