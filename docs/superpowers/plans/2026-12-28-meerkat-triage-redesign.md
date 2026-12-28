@@ -37,6 +37,7 @@
 | D13 | One-line rows in the list beside the pane (mockup squeezes name, title and age into about 260px) | Below a 560px list width, rows put the title under the name; the list is `minmax(320px, 32%)` wide, so beside the pane rows are 2 lines | One line at that width means truncating names and titles or breaking them mid-word (unslop rule 5) |
 | D14 | Not covered | With no sessions the empty message takes the full width and the pane is hidden; with sessions and nothing selected the pane says `Select a session to read its output and reply.` | A blank pane beside a one-line message is dead space |
 | D15 | Step 2: "OutputDrawer content moves into a non-modal pane" | The drawer's `drawer-*` classes are renamed `pane-*`, the shared button class becomes `.button`, and `styles.css` (521 lines after the move) is split into `styles.css`, `list.css`, `pane.css`, `reply.css` | Names match what the elements are; keeps each file under about 400 lines |
+| D16 | Numbered answer rows (mockup: rows without radio circles, blue highlight on the picked one) | Native radio inputs in a `fieldset` whose `legend` is the question; the free-text option (`Type something.`) is one of the radios and swaps the answer Send for the text box's `Send reply`; option 1 is picked by default | Native radios give arrow keys, a visible picked state and a group name for screen readers without custom code; the default matches the mockup and the confirm step still guards approving answers |
 
 ## Review Focus
 

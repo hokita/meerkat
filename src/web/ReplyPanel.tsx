@@ -8,7 +8,14 @@ import type {
   ReplyRequest,
 } from '../shared/types'
 import { sendReply, type ReplyResult } from './replyApi'
-import { ConfirmPanel, KEY_LABELS, Keypad, OptionButtons, TextReply } from './ReplyControls'
+import {
+  AnswerList,
+  ConfirmPanel,
+  KEY_LABELS,
+  Keypad,
+  SendAnswer,
+  TextReply,
+} from './ReplyControls'
 
 interface ReplyPanelProps {
   address: string
@@ -32,6 +39,31 @@ interface Pending {
 interface Draft {
   kind: string
   text: string
+}
+
+interface Pick {
+  fingerprint: string
+  n: number
+}
+
+interface Answerable {
+  title: string | null
+  question: string
+  options: PromptOption[]
+}
+
+function answerableFor(prompt: Waiting): Answerable | null {
+  if (prompt.kind === 'permission') {
+    return {
+      title: `Permission: ${prompt.tool}`,
+      question: prompt.question,
+      options: prompt.options,
+    }
+  }
+  if (prompt.kind === 'choice') {
+    return { title: prompt.header, question: prompt.question, options: prompt.options }
+  }
+  return null
 }
 
 interface TextBox {
@@ -97,7 +129,7 @@ export function ReplyPanel({
   const [notice, setNotice] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [draft, setDraft] = useState<Draft>({ kind: '', text: '' })
-  const [freeTextFor, setFreeTextFor] = useState<string | null>(null)
+  const [pick, setPick] = useState<Pick | null>(null)
 
   if (prompt.kind === 'none' || status === 'working') return null
   const waiting = prompt
@@ -178,44 +210,28 @@ export function ReplyPanel({
     pending !== null && pending.fingerprint === waiting.fingerprint ? pending : null
   const locked = disabled || busy || confirming !== null
 
-  const text = textBoxFor(waiting, status, freeTextFor === waiting.fingerprint)
+  const answerable = answerableFor(waiting)
+  const pickedN =
+    pick !== null && pick.fingerprint === waiting.fingerprint ? pick.n : answerable?.options[0]?.n
+  const picked = answerable?.options.find((option) => option.n === pickedN) ?? null
+  const freeTextOpen = waiting.kind === 'choice' && pickedN === waiting.freeTextOption
+  const text = textBoxFor(waiting, status, freeTextOpen)
 
   return (
     <section className="reply-panel" aria-label="Reply">
-      {waiting.kind === 'permission' && (
+      {answerable !== null && (
         <>
-          <p className="reply-title">Permission: {waiting.tool}</p>
-          <p className="reply-question">{waiting.question}</p>
-          <OptionButtons options={waiting.options} disabled={locked} onPick={pickOption} />
-        </>
-      )}
-      {waiting.kind === 'choice' && (
-        <>
-          {waiting.header !== null && <p className="reply-title">{waiting.header}</p>}
-          <p className="reply-question">{waiting.question}</p>
-          <OptionButtons
-            options={waiting.options.filter((option) => option.n !== waiting.freeTextOption)}
+          {answerable.title !== null && <p className="reply-title">{answerable.title}</p>}
+          <AnswerList
+            question={answerable.question}
+            options={answerable.options}
+            picked={picked?.n ?? 0}
             disabled={locked}
-            onPick={pickOption}
+            onPick={(n) => setPick({ fingerprint: waiting.fingerprint, n })}
           />
-          {waiting.options
-            .filter((option) => option.n === waiting.freeTextOption)
-            .map((option) => (
-              <button
-                key={option.n}
-                type="button"
-                className="button reply-option"
-                aria-expanded={freeTextFor === waiting.fingerprint}
-                disabled={locked}
-                onClick={() =>
-                  setFreeTextFor((open) =>
-                    open === waiting.fingerprint ? null : waiting.fingerprint
-                  )
-                }
-              >
-                {option.label}
-              </button>
-            ))}
+          {picked !== null && !freeTextOpen && (
+            <SendAnswer option={picked} disabled={locked} onSend={() => pickOption(picked)} />
+          )}
         </>
       )}
       {waiting.kind === 'unrecognized' && (
