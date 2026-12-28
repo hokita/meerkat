@@ -26,6 +26,7 @@ function card(status: Card['status'], statusEpoch: number): Card {
     agent: 'claude-code',
     statusEpoch,
     lastReply: null,
+    question: null,
   }
 }
 

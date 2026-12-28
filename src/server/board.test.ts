@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentStatus } from '../shared/types.js'
 import {
   applyProgress,
+  applyQuestion,
   applyReply,
   applyStatusEvent,
   applyTitle,
@@ -103,6 +104,7 @@ describe('boardFromAgents', () => {
       agent: 'claude-code',
       statusEpoch: 0,
       lastReply: null,
+      question: null,
     })
   })
 
@@ -344,6 +346,44 @@ describe('applyProgress', () => {
     expect(evented.cards.get('p1')?.progress).toEqual(expected)
     const dropped = boardFromAgents(evented, snapshot([agent('p2', 'idle')]), 5000, HOME)
     expect([...dropped.cards.keys()]).toEqual(['p2'])
+  })
+})
+
+describe('applyQuestion', () => {
+  const blocked = boardFromAgents(null, snapshot([agent('p1', 'blocked')]), 1000, HOME)
+
+  it('new cards start with no question', () => {
+    expect(blocked.cards.get('p1')?.question).toBeNull()
+  })
+
+  it('sets the question of a blocked card', () => {
+    const next = applyQuestion(blocked, 'p1', 'Bash command: Do you want to proceed?')
+    expect(next.cards.get('p1')?.question).toBe('Bash command: Do you want to proceed?')
+  })
+
+  it('returns the same state for an unchanged question or an unknown terminal', () => {
+    const next = applyQuestion(blocked, 'p1', 'Proceed?')
+    expect(applyQuestion(next, 'p1', 'Proceed?')).toBe(next)
+    expect(applyQuestion(blocked, 'nope', 'Proceed?')).toBe(blocked)
+  })
+
+  it('ignores a question for a card that is not blocked', () => {
+    const working = boardFromAgents(null, snapshot([agent('p1', 'working')]), 1000, HOME)
+    expect(applyQuestion(working, 'p1', 'Proceed?')).toBe(working)
+  })
+
+  it('clears the question when the status changes', () => {
+    const asked = applyQuestion(blocked, 'p1', 'Proceed?')
+    const moved = applyStatusEvent(asked, { address: 'p1', status: 'working' }, 5000)
+    expect(moved.cards.get('p1')?.question).toBeNull()
+    const relisted = boardFromAgents(asked, snapshot([agent('p1', 'idle')]), 5000, HOME)
+    expect(relisted.cards.get('p1')?.question).toBeNull()
+  })
+
+  it('keeps the question across a list with the same status', () => {
+    const asked = applyQuestion(blocked, 'p1', 'Proceed?')
+    const relisted = boardFromAgents(asked, snapshot([agent('p1', 'blocked')]), 5000, HOME)
+    expect(relisted.cards.get('p1')?.question).toBe('Proceed?')
   })
 })
 

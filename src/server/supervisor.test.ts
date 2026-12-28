@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeTerminal, startFakeHc, type FakeHc } from '../../test-support/fake-hc.js'
 import { READ_METHODS } from './hc/allowlist.js'
@@ -19,6 +20,10 @@ afterEach(async () => {
     allReceived.push(...fake.received.map((request) => request.method))
   }
 })
+
+function screen(name: string): string {
+  return readFileSync(new URL(`../../test-support/screens/${name}`, import.meta.url), 'utf8')
+}
 
 function idle(address: string, state = 'idle') {
   return fakeTerminal({ address, status: { app: 'claude-code', state } })
@@ -592,6 +597,22 @@ describe('supervisor', () => {
     await vi.waitFor(() =>
       expect(cardOf(supervisor, 't1')?.progress?.text).toBe('Need your OK to proceed.')
     )
+  })
+
+  it('a blocked card gets the question of its prompt and loses it when it works again', async () => {
+    const fake = await startFake()
+    const supervisor = supervise(clientFor(fake), PROGRESS)
+    supervisor.start()
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')).toBeDefined())
+    fake.setRead('t1', screen('permission-bash.txt'), 'blocked')
+    fake.pushStatus('t1', 'blocked')
+    await vi.waitFor(() =>
+      expect(cardOf(supervisor, 't1')?.question).toBe('Bash command: Do you want to proceed?')
+    )
+    fake.setRead('t1', '⏺ Running it now.', 'working')
+    fake.pushStatus('t1', 'working')
+    await vi.waitFor(() => expect(cardOf(supervisor, 't1')?.status).toBe('working'))
+    expect(cardOf(supervisor, 't1')?.question).toBeNull()
   })
 
   it('a failed read keeps the previous sentence and its age', async () => {

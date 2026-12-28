@@ -1,5 +1,7 @@
+import type { RecognizedPrompt } from '../shared/types.js'
 import type { HcClient } from './hc/client.js'
 import { sanitizeOutput } from './output.js'
+import { recognize } from './prompt.js'
 import { readScreen } from './read-screen.js'
 
 const MAX_PROGRESS_CHARS = 280
@@ -93,10 +95,29 @@ export function extractProgress(text: string, opts: ExtractOptions = {}): string
   return fallback === undefined ? null : cap(collapse(fallback))
 }
 
-export async function readProgress(client: HcClient, address: string): Promise<string | null> {
+export interface ScreenSummary {
+  progress: string | null
+  question: string | null
+}
+
+export function questionOf(prompt: RecognizedPrompt): string | null {
+  if (prompt.kind === 'permission') return `${prompt.tool}: ${prompt.question}`
+  if (prompt.kind === 'choice') {
+    return prompt.header === null ? prompt.question : `${prompt.header}: ${prompt.question}`
+  }
+  return null
+}
+
+export async function readProgress(
+  client: HcClient,
+  address: string,
+  agent: string | null
+): Promise<ScreenSummary | null> {
   const read = await readScreen(client, address)
   if (read.kind === 'gone') return null
-  return extractProgress(sanitizeOutput(read.text).text, {
-    markerOnly: read.screenOnly,
-  })
+  const text = sanitizeOutput(read.text).text
+  return {
+    progress: extractProgress(text, { markerOnly: read.screenOnly }),
+    question: questionOf(recognize(text, 'blocked', agent)),
+  }
 }

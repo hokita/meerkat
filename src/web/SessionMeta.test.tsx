@@ -19,6 +19,7 @@ function card(overrides: Partial<Card> = {}): Card {
     agent: 'claude-code',
     statusEpoch: 0,
     lastReply: null,
+    question: null,
     ...overrides,
   }
 }

@@ -11,15 +11,15 @@ export interface ProgressPoller {
   stop(): Promise<void>
 }
 
-export interface ProgressPollerOptions {
-  read: (address: string) => Promise<string | null>
-  onProgress: (address: string, text: string) => void
+export interface ProgressPollerOptions<T> {
+  read: (address: string) => Promise<T | null>
+  onProgress: (address: string, read: T) => void
   intervalMs?: number
 }
 
 const DEFAULT_INTERVAL_MS = 10_000
 
-export function createProgressPoller(opts: ProgressPollerOptions): ProgressPoller {
+export function createProgressPoller<T>(opts: ProgressPollerOptions<T>): ProgressPoller {
   const intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS
   let known = new Map<string, AgentStatus>()
   const queue = new Set<string>()
@@ -29,7 +29,7 @@ export function createProgressPoller(opts: ProgressPollerOptions): ProgressPolle
   let lastDrain: Promise<void> = Promise.resolve()
   let stopped = false
 
-  async function readOrNull(address: string): Promise<string | null> {
+  async function readOrNull(address: string): Promise<T | null> {
     try {
       return await opts.read(address)
     } catch {
@@ -37,9 +37,9 @@ export function createProgressPoller(opts: ProgressPollerOptions): ProgressPolle
     }
   }
 
-  function deliver(address: string, text: string): void {
+  function deliver(address: string, read: T): void {
     try {
-      opts.onProgress(address, text)
+      opts.onProgress(address, read)
     } catch {
       return
     }
@@ -59,10 +59,10 @@ export function createProgressPoller(opts: ProgressPollerOptions): ProgressPolle
         queue.delete(address)
         if (!known.has(address)) continue
         reading = address
-        const text = await readOrNull(address)
+        const read = await readOrNull(address)
         reading = null
         if (stopped) return
-        if (text !== null && known.has(address)) deliver(address, text)
+        if (read !== null && known.has(address)) deliver(address, read)
       }
     } finally {
       draining = false
