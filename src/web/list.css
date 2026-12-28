@@ -1,0 +1,132 @@
+.session-list {
+  container-type: inline-size;
+}
+
+.group-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.badge {
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  background: var(--idle-bg);
+  color: var(--idle-fg);
+  font-size: 12px;
+}
+
+.group-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-empty {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: var(--muted);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto;
+  grid-template-areas: 'name title status';
+  column-gap: 16px;
+  row-gap: 2px;
+  align-items: baseline;
+  width: 100%;
+  padding: 10px 16px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--bg);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.row[aria-current='true'] {
+  background: var(--idle-bg);
+}
+
+.row[aria-current='true'] .row-title,
+.row[aria-current='true'] .row-age {
+  color: var(--text);
+}
+
+.row[aria-disabled='true'] {
+  border-top-style: dashed;
+  border-top-color: var(--muted);
+}
+
+.row-name {
+  grid-area: name;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.row-title {
+  grid-area: title;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.row-status {
+  grid-area: status;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  justify-self: end;
+}
+
+.row-age {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-skeleton {
+  height: 40px;
+  margin: 0 16px 12px;
+  background: var(--bg);
+  border-radius: var(--radius);
+}
+
+.pill {
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pill-error {
+  background: var(--attention-bg);
+  color: var(--attention-fg);
+}
+
+@container (max-width: 559px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name status'
+      'title title';
+  }
+
+  .row-title:empty {
+    display: none;
+  }
+}
