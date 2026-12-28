@@ -204,7 +204,7 @@ export function ReplyPanel({
               <button
                 key={option.n}
                 type="button"
-                className="drawer-button reply-option"
+                className="button reply-option"
                 aria-expanded={freeTextFor === waiting.fingerprint}
                 disabled={locked}
                 onClick={() =>

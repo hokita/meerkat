@@ -35,6 +35,7 @@ function renderList(board: BoardView | null, options: { at?: number; stale?: boo
       board={board}
       now={options.at ?? now}
       stale={options.stale ?? false}
+      selected={null}
       onOpen={onOpen}
     />
   )
@@ -118,7 +119,15 @@ describe('SessionList', () => {
     const board = { ...empty, working: [card()] }
     const { rerender } = renderList(board)
     expect(screen.getByText('1m')).toBeInTheDocument()
-    rerender(<SessionList board={board} now={now + 60_000} stale={false} onOpen={() => {}} />)
+    rerender(
+      <SessionList
+        board={board}
+        now={now + 60_000}
+        stale={false}
+        selected={null}
+        onOpen={() => {}}
+      />
+    )
     expect(screen.getByText('2m')).toBeInTheDocument()
   })
 

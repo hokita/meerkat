@@ -4,7 +4,6 @@ import { useNow } from './elapsed'
 import { ReplyPanel } from './ReplyPanel'
 import { SessionMeta } from './SessionMeta'
 import { parsePrompt, type ReplyResult } from './replyApi'
-import { useFocusTrap } from './useFocusTrap'
 
 type OutputStatus = 'ok' | 'closed' | 'unreachable' | 'error'
 
@@ -19,12 +18,14 @@ interface OutputState {
 }
 
 const NO_PROMPT: Prompt = { kind: 'none' }
+const UNKNOWN_SESSION = 'Herdr has no session at this address. Pick one from the list.'
 const OUTPUT_FIRST: ReadonlySet<Prompt['kind']> = new Set(['permission', 'unrecognized'])
 
-interface OutputDrawerProps {
+interface SessionPaneProps {
   address: string
   card: Card | null
-  onClose: () => void
+  onBack: () => void
+  takeFocus?: boolean
   fetchOutput?: (address: string) => Promise<Response>
   herdrConnected?: boolean
   send?: (address: string, request: ReplyRequest) => Promise<ReplyResult>
@@ -83,40 +84,32 @@ function messageFor(card: Card | null, current: OutputState | null): string | nu
   return null
 }
 
-export function OutputDrawer({
+export function SessionPane({
   address,
   card,
-  onClose,
+  onBack,
+  takeFocus = false,
   fetchOutput = defaultFetchOutput,
   herdrConnected = false,
   send,
-}: OutputDrawerProps) {
+}: SessionPaneProps) {
   const [state, setState] = useState<OutputState | null>(null)
   const [reloads, setReloads] = useState(0)
   const [lastCard, setLastCard] = useState<Card | null>(card)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
-  const dialogRef = useRef<HTMLElement>(null)
-  const pressedOnBackdrop = useRef(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const now = useNow()
-  useFocusTrap(dialogRef)
 
   if (card !== null && card !== lastCard) setLastCard(card)
   const epoch = (card ?? lastCard)?.statusEpoch ?? 0
+  const unknown = card === null && lastCard === null
 
   useEffect(() => {
-    closeRef.current?.focus()
-  }, [])
+    if (takeFocus) headingRef.current?.focus()
+  }, [takeFocus])
 
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  useEffect(() => {
+    if (unknown) return
     let cancelled = false
     void loadOutput(fetchOutput, address, reloads, epoch).then((result) => {
       if (!cancelled) setState((previous) => merge(previous, result))
@@ -124,7 +117,7 @@ export function OutputDrawer({
     return () => {
       cancelled = true
     }
-  }, [address, fetchOutput, reloads, epoch])
+  }, [address, fetchOutput, reloads, epoch, unknown])
 
   const current = state !== null && state.address === address ? state : null
   const text = current?.text ?? null
@@ -136,7 +129,7 @@ export function OutputDrawer({
   }, [text, outputFirst])
 
   const name = lastCard?.name ?? '(unnamed)'
-  const message = messageFor(card, current)
+  const message = unknown ? UNKNOWN_SESSION : messageFor(card, current)
   const refreshDisabled = card === null || current?.status === 'closed'
   const loading = current === null || current.generation !== reloads
   const stale = current === null || current.epoch !== epoch
@@ -159,53 +152,43 @@ export function OutputDrawer({
   )
   const output = (
     <>
-      {current?.truncated === true && <p className="drawer-note">Earlier output is not shown</p>}
-      <div className="drawer-scroll" ref={scrollRef} role="region" aria-label="Output" tabIndex={0}>
-        {text !== null && <pre className="drawer-output">{text}</pre>}
+      {current?.truncated === true && <p className="pane-note">Earlier output is not shown</p>}
+      <div className="pane-scroll" ref={scrollRef} role="region" aria-label="Output" tabIndex={0}>
+        {text !== null && <pre className="pane-output">{text}</pre>}
       </div>
     </>
   )
 
   return (
-    <div
-      className="drawer-backdrop"
-      onMouseDown={(event) => {
-        pressedOnBackdrop.current = event.target === event.currentTarget
-      }}
-      onClick={(event) => {
-        if (pressedOnBackdrop.current && event.target === event.currentTarget) onClose()
-      }}
-    >
-      <aside
-        className="drawer"
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Output for ${name}`}
-      >
-        <header className="drawer-header">
-          <div className="drawer-heading">
-            <span className="drawer-name">{name}</span>
+    <section className="pane" aria-label={`Session ${name}`}>
+      <header className="pane-header">
+        <a
+          className="pane-back"
+          href="./"
+          onClick={(event) => {
+            event.preventDefault()
+            onBack()
+          }}
+        >
+          All sessions
+        </a>
+        <div className="pane-title">
+          <div className="pane-heading">
+            <h2 className="pane-name" ref={headingRef} tabIndex={-1}>
+              {name}
+            </h2>
             {lastCard !== null && <SessionMeta card={lastCard} now={now} />}
           </div>
-          <button
-            type="button"
-            className="drawer-button"
-            disabled={refreshDisabled}
-            onClick={refresh}
-          >
+          <button type="button" className="button" disabled={refreshDisabled} onClick={refresh}>
             Refresh
           </button>
-          <button type="button" className="drawer-button" ref={closeRef} onClick={onClose}>
-            Close
-          </button>
-        </header>
-        {message !== null && <p className="drawer-message">{message}</p>}
-        {outputFirst && output}
-        {panel}
-        {!outputFirst && output}
-      </aside>
-    </div>
+        </div>
+      </header>
+      {message !== null && <p className="pane-message">{message}</p>}
+      {outputFirst && output}
+      {panel}
+      {!outputFirst && output}
+    </section>
   )
 }
 

@@ -34,12 +34,15 @@
 | D10 | Count as a right-aligned number | Existing `.badge` next to the heading | Reuses the component (rule 20); the e2e tests read it |
 | D11 | "Escape and Refresh kept" | Phone detail: Escape and `All sessions` go back to the list. Desktop: Escape moves focus to the selected row | A non-modal pane has nothing to close |
 | D12 | Empty groups not shown in the mockup | Empty groups keep their heading and `Nothing here` | #21 decision |
+| D13 | One-line rows in the list beside the pane (mockup squeezes name, title and age into about 260px) | Below a 560px list width, rows put the title under the name; the list is `minmax(320px, 32%)` wide, so beside the pane rows are 2 lines | One line at that width means truncating names and titles or breaking them mid-word (unslop rule 5) |
+| D14 | Not covered | With no sessions the empty message takes the full width and the pane is hidden; with sessions and nothing selected the pane says `Select a session to read its output and reply.` | A blank pane beside a one-line message is dead space |
+| D15 | Step 2: "OutputDrawer content moves into a non-modal pane" | The drawer's `drawer-*` classes are renamed `pane-*`, the shared button class becomes `.button`, and `styles.css` (521 lines after the move) is split into `styles.css`, `list.css`, `pane.css`, `reply.css` | Names match what the elements are; keeps each file under about 400 lines |
 
 ## Review Focus
 
 1. A session leaves while selected (closed or moved group): the pane must say `Session closed` or follow it, never show another session's prompt. Step 2 test: `SessionPane` keeps the address when the card moves from waiting to done.
 2. Herdr goes down while a reply is half typed: rows stay readable (dashed), Send disables, the draft stays. Step 2 e2e.
-3. `?s=` names an address that does not exist or contains odd characters: phone shows the list, desktop falls back to auto-selection; nothing is fetched for a missing card. Step 2 unit test on `readSelection`.
+3. `?s=` names an address Herdr doesn't have, or contains reserved characters: the pane says `Herdr has no session at this address. Pick one from the list.` and fetches nothing; the address round-trips through the URL encoded. Step 2 unit tests on `readSelection`/`withSelection` and `SessionPane`, e2e with `?s=t99`. Step 4 replaces the message with auto-selection on desktop.
 4. Auto-selection must not jump while the user reads another session: it only fills an empty selection. Step 4 unit test.
 5. Long names, titles and questions on a 390px phone wrap, never cause page-level horizontal scroll. Step 1 e2e at 390px.
 

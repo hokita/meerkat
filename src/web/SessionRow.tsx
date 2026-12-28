@@ -5,14 +5,17 @@ interface SessionRowProps {
   card: Card
   now: number
   stale: boolean
+  selected: boolean
   onOpen: (address: string) => void
 }
 
-export function SessionRow({ card, now, stale, onOpen }: SessionRowProps) {
+export function SessionRow({ card, now, stale, selected, onOpen }: SessionRowProps) {
   return (
     <button
       type="button"
       className="row"
+      data-address={card.address}
+      aria-current={selected ? 'true' : undefined}
       aria-disabled={stale ? 'true' : undefined}
       onClick={() => onOpen(card.address)}
     >
