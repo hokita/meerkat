@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { BoardView } from '../shared/types'
 
 const PARAM = 's'
 
@@ -15,9 +16,19 @@ export function withSelection(search: string, address: string | null): string {
   return query === '' ? '' : `?${query}`
 }
 
+export function autoSelect(board: BoardView | null, current: string | null): string | null {
+  if (current !== null || board === null) return current
+  const oldest = board.waiting.reduce<BoardView['waiting'][number] | null>(
+    (best, card) => (best === null || card.since < best.since ? card : best),
+    null
+  )
+  return oldest?.address ?? null
+}
+
 interface Selection {
   selected: string | null
   select: (address: string) => void
+  preselect: (address: string) => void
   clear: () => void
 }
 
@@ -45,10 +56,15 @@ export function useSelection(): Selection {
     setSelected(address)
   }, [])
 
+  const preselect = useCallback((address: string) => {
+    window.history.replaceState(null, '', urlWith(address))
+    setSelected(address)
+  }, [])
+
   const clear = useCallback(() => {
     window.history.replaceState(null, '', urlWith(null))
     setSelected(null)
   }, [])
 
-  return { selected, select, clear }
+  return { selected, select, preselect, clear }
 }

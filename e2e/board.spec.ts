@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
 import { fakeTerminal } from '../test-support/fake-hc.js'
@@ -20,6 +21,10 @@ const agents = {
 }
 
 const initialTerminals = Object.values(agents)
+
+function screen(name: string): string {
+  return readFileSync(new URL(`../test-support/screens/${name}`, import.meta.url), 'utf8')
+}
 
 function changeStatus(meerkat: Meerkat, address: string, state: string): void {
   const moved = Object.values(agents).map((terminal) =>
@@ -137,16 +142,15 @@ test('moves a card when status changes', async ({ page, meerkat }) => {
 
 test('stacks the groups in one list that fits the width', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
-  await expect(page.getByRole('region')).toHaveCount(4)
+  const groups = page.locator('section.group')
+  await expect(groups).toHaveCount(4)
   for (const [width, height] of [
     [1280, 800],
     [1024, 768],
     [390, 844],
   ] as const) {
     await page.setViewportSize({ width, height })
-    const boxes = await Promise.all(
-      (await page.getByRole('region').all()).map((region) => region.boundingBox())
-    )
+    const boxes = await Promise.all((await groups.all()).map((group) => group.boundingBox()))
     const lefts = new Set(boxes.map((box) => Math.round(box?.x ?? -1)))
     expect(lefts.size, `one column at ${width}px`).toBe(1)
     const tops = boxes.map((box) => box?.y ?? -1)
@@ -449,6 +453,49 @@ test('only read methods reach hc', async ({ page, meerkat }) => {
   expect(meerkat.fake.received.length).toBeGreaterThan(0)
 })
 
+test('opens the session that has waited longest on a wide screen, without a history entry', async ({
+  page,
+  meerkat,
+}) => {
+  meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(meerkat.baseURL)
+  await expect(page.getByRole('region', { name: 'Session blocked-one' })).toBeVisible()
+  await expect(page).toHaveURL(/\?s=t2$/)
+  await page.getByRole('button', { name: /working-one/ }).click()
+  await expect(page.getByRole('region', { name: 'Session working-one' })).toBeVisible()
+  await expect(page).toHaveURL(/\?s=t3$/)
+  await page.goBack()
+  await expect(page).toHaveURL('about:blank')
+})
+
+test('leaves the list in view on a phone', async ({ page, meerkat }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(meerkat.baseURL)
+  await expect(page.getByRole('button', { name: /blocked-one/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^Session / })).toBeHidden()
+  await expect(page).toHaveURL(meerkat.baseURL + '/')
+})
+
+test('a waiting row shows the question of its prompt', async ({ page, meerkat }) => {
+  meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
+  await page.goto(meerkat.baseURL)
+  await expect(page.getByRole('button', { name: /blocked-one/ })).toContainText(
+    'Bash command: Do you want to proceed?'
+  )
+  changeStatus(meerkat, agents.blocked.address, 'working')
+  await expect(
+    column(page, 'Working').getByRole('button', { name: /blocked-one/ })
+  ).not.toContainText('Do you want to proceed?')
+})
+
+test('the header says how many sessions need you', async ({ page, meerkat }) => {
+  await page.goto(meerkat.baseURL)
+  await expect(page.locator('header.app-header')).toContainText('1 needs you · 1 working')
+  changeStatus(meerkat, agents.blocked.address, 'done')
+  await expect(page.locator('header.app-header')).toContainText('Nothing needs you · 1 working')
+})
+
 test('rejects a foreign Host', async ({ request, meerkat }) => {
   const response = await request.get(meerkat.baseURL, {
     headers: { Host: 'evil.example:43219' },
@@ -469,6 +516,7 @@ test.describe('while Herdr has not answered yet', () => {
     await expect(page.getByRole('status')).toHaveText('Loading sessions…')
     await expect(page.getByRole('heading', { level: 2 })).toHaveCount(4)
     await expect(page.getByText(/No agent sessions yet/)).toHaveCount(0)
+    await expect(page.getByText(/needs? you/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: /blocked-one/ })).toBeVisible({
       timeout: 10_000,
     })

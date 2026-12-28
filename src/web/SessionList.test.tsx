@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BoardView, Card } from '../shared/types'
 import { Banners } from './Banners'
 import { useNow } from './elapsed'
-import { SessionList, shownBoard } from './SessionList'
+import { SessionList, needsSummary, shownBoard } from './SessionList'
 
 const now = 1_000_000_000
 
@@ -94,6 +94,20 @@ describe('SessionList', () => {
     ])
   })
 
+  it('shows the question of a waiting row under its name', () => {
+    renderList({
+      ...empty,
+      waiting: [card({ status: 'blocked', question: 'Bash command: Do you want to proceed?' })],
+    })
+    const row = screen.getByRole('button', { name: /refactor auth/ })
+    expect([...row.children].map((child) => child.textContent)).toEqual([
+      'refactor auth',
+      'claude: fixing tests',
+      'Bash command: Do you want to proceed?',
+      '1m',
+    ])
+  })
+
   it.each([
     ['blocked', 'waiting'],
     ['done', 'done'],
@@ -172,6 +186,29 @@ describe('SessionList', () => {
     expect(screen.getByRole('button', { name: /refactor auth/ })).toHaveAttribute(
       'aria-disabled',
       'true'
+    )
+  })
+})
+
+describe('needsSummary', () => {
+  it('has no summary when there are no sessions, since the list already says so', () => {
+    expect(needsSummary(empty)).toBeNull()
+  })
+
+  it('counts the sessions waiting for you and the working ones', () => {
+    expect(
+      needsSummary({ ...empty, waiting: [card(), card()], working: [card(), card(), card()] })
+    ).toBe('2 need you · 3 working')
+  })
+
+  it('uses the singular for one waiting session and leaves out zero working', () => {
+    expect(needsSummary({ ...empty, waiting: [card()] })).toBe('1 needs you')
+  })
+
+  it('says nothing needs you when nothing waits', () => {
+    expect(needsSummary({ ...empty, idle: [card()] })).toBe('Nothing needs you')
+    expect(needsSummary({ ...empty, working: [card()], done: [card()] })).toBe(
+      'Nothing needs you · 1 working'
     )
   })
 })
