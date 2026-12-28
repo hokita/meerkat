@@ -53,7 +53,7 @@ test('answers a permission only after the in-page confirm and shows the last rep
   await expect(
     page.getByRole('region', { name: /^Session / }).getByRole('region', { name: 'Output' })
   ).toContainText('touch made-by-bash.txt')
-  await panel.getByRole('button', { name: 'Yes', exact: true }).click()
+  await panel.getByRole('button', { name: 'Send "Yes"' }).click()
   await expect(panel.getByRole('button', { name: 'Cancel' })).toBeFocused()
   expect(inputs(meerkat)).toEqual([])
   await panel
@@ -120,27 +120,27 @@ const REQUEST_IN_VIEW = `(() => {
   range.setEnd(text, at + 'touch made-by-bash.txt'.length)
   const line = range.getBoundingClientRect()
   const box = region.getBoundingClientRect()
-  const yes = [...document.querySelectorAll('.pane button')].find((b) => b.textContent === 'Yes')
-  if (!yes) return 'no Yes button'
+  const answers = document.querySelector('.pane .answer-rows')
+  if (!answers) return 'no answers'
   const inBox = line.top >= box.top && line.bottom <= box.bottom
-  const aboveButtons = line.bottom <= yes.getBoundingClientRect().top
-  return inBox && aboveButtons ? 'visible' : 'line ' + line.top + '-' + line.bottom + ' box ' + box.top + '-' + box.bottom
+  const aboveAnswers = line.bottom <= answers.getBoundingClientRect().top
+  return inBox && aboveAnswers ? 'visible' : 'line ' + line.top + '-' + line.bottom + ' box ' + box.top + '-' + box.bottom
 })()`
 
 for (const [width, height] of [
   [1280, 800],
   [390, 844],
 ] as const) {
-  test(`the permission request is in view above the buttons at ${String(width)}px`, async ({
+  test(`the permission request is in view above the answers at ${String(width)}px`, async ({
     page,
     meerkat,
   }) => {
     meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
     await page.setViewportSize({ width, height })
     const panel = await openReply(page, meerkat, /blocked-one/)
-    await expect(panel.getByRole('button', { name: 'Yes', exact: true })).toBeEnabled()
+    await expect(panel.getByRole('button', { name: 'Send "Yes"' })).toBeEnabled()
     expect(await page.evaluate(REQUEST_IN_VIEW)).toBe('visible')
-    await panel.getByRole('button', { name: 'Yes', exact: true }).click()
+    await panel.getByRole('button', { name: 'Send "Yes"' }).click()
     await expect(panel.getByRole('group', { name: 'Confirm reply' })).toBeVisible()
     expect(await page.evaluate(REQUEST_IN_VIEW)).toBe('visible')
   })
@@ -153,7 +153,7 @@ test('cancelling the confirm sends nothing', async ({ page, meerkat }) => {
   const panel = page
     .getByRole('region', { name: /^Session / })
     .getByRole('region', { name: 'Reply' })
-  await panel.getByRole('button', { name: 'Yes', exact: true }).click()
+  await panel.getByRole('button', { name: 'Send "Yes"' }).click()
   await panel.getByRole('button', { name: 'Cancel' }).click()
   await expect(panel.getByRole('group', { name: 'Confirm reply' })).toBeHidden()
   expect(inputs(meerkat)).toEqual([])
@@ -169,7 +169,7 @@ test('the confirm Send is the one filled button', async ({ page, meerkat }) => {
   const panel = page
     .getByRole('region', { name: /^Session / })
     .getByRole('region', { name: 'Reply' })
-  await panel.getByRole('button', { name: 'Yes', exact: true }).click()
+  await panel.getByRole('button', { name: 'Send "Yes"' }).click()
   const confirm = panel.getByRole('group', { name: 'Confirm reply' })
   await expect(confirm.getByRole('button', { name: 'Send reply' })).toHaveCSS(
     'background-color',
@@ -207,7 +207,8 @@ test('picks a choice and the card leaves the reply state when the agent works ag
   })
   const panel = await openReply(page, meerkat, /asking-one/)
   await expect(panel.getByText('Which color should the note use?')).toBeVisible()
-  await panel.getByRole('button', { name: /Red/ }).click()
+  await expect(panel.getByRole('radio', { name: 'Red' })).toBeChecked()
+  await panel.getByRole('button', { name: 'Send "Red"' }).click()
   await expect.poll(() => inputs(meerkat)).toEqual([keys(pane, ['1'])])
   await expect(page.getByRole('region', { name: 'Working' }).getByRole('button')).toContainText(
     'asking-one'
@@ -219,7 +220,7 @@ test('types into "Type something"', async ({ page, meerkat }) => {
   const pane = agents.asking.address
   meerkat.fake.setRead(pane, screen('choice-single.txt'))
   const panel = await openReply(page, meerkat, /asking-one/)
-  await panel.getByRole('button', { name: 'Type something.' }).click()
+  await panel.getByRole('radio', { name: 'Type something.' }).check()
   await panel.getByRole('textbox', { name: 'Your answer' }).fill('Green please')
   await panel.getByRole('button', { name: 'Send reply' }).click()
   await expect(panel.getByText('Sent')).toBeVisible()
@@ -260,7 +261,7 @@ test('a double click sends once', async ({ page, meerkat }) => {
   const pane = agents.asking.address
   meerkat.fake.setRead(pane, screen('choice-single.txt'))
   const panel = await openReply(page, meerkat, /asking-one/)
-  await panel.getByRole('button', { name: /Red/ }).dblclick()
+  await panel.getByRole('button', { name: 'Send "Red"' }).dblclick()
   await expect(panel.getByText('Sent')).toBeVisible()
   await page.request.get(`${meerkat.baseURL}/api/sessions/${encodeURIComponent(pane)}/output`)
   expect(inputs(meerkat)).toEqual([keys(pane, ['1'])])
@@ -275,7 +276,8 @@ test('a changed prompt is shown and nothing is sent', async ({ page, meerkat }) 
     .getByRole('region', { name: 'Output' })
   await expect(output).toContainText('touch made-by-bash.txt')
   meerkat.fake.setRead(pane, screen('permission-edit.txt'))
-  await panel.getByRole('button', { name: 'No', exact: true }).click()
+  await panel.getByRole('radio', { name: 'No' }).check()
+  await panel.getByRole('button', { name: 'Send "No"' }).click()
   await expect(panel.getByText('The prompt changed')).toBeVisible()
   await expect(output).toContainText('notes.txt')
   expect(inputs(meerkat)).toEqual([])
@@ -392,7 +394,8 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
       id: agents.asking.address,
       read: 'choice-single.txt',
       run: async (panel) => {
-        await panel.getByRole('button', { name: /Blue/ }).click()
+        await panel.getByRole('radio', { name: 'Blue' }).check()
+        await panel.getByRole('button', { name: 'Send "Blue"' }).click()
       },
     },
     {
@@ -400,7 +403,7 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
       id: agents.asking.address,
       read: 'choice-single.txt',
       run: async (panel) => {
-        await panel.getByRole('button', { name: 'Type something.' }).click()
+        await panel.getByRole('radio', { name: 'Type something.' }).check()
         await panel.getByRole('textbox', { name: 'Your answer' }).fill('Teal')
         await panel.getByRole('button', { name: 'Send reply' }).click()
       },

@@ -51,29 +51,63 @@ export function ConfirmPanel({ message, disabled, onCancel, onSend }: ConfirmPan
   )
 }
 
-interface OptionButtonsProps {
+interface AnswerListProps {
+  question: string
   options: PromptOption[]
+  picked: number
   disabled: boolean
-  onPick: (option: PromptOption) => void
+  onPick: (n: number) => void
 }
 
-export function OptionButtons({ options, disabled, onPick }: OptionButtonsProps) {
+export function AnswerList({ question, options, picked, disabled, onPick }: AnswerListProps) {
+  const id = useId()
   return (
-    <div className="reply-options">
-      {options.map((option) => (
-        <button
-          key={option.n}
-          type="button"
-          className="button reply-option"
-          disabled={disabled}
-          onClick={() => onPick(option)}
-        >
-          <span className="reply-option-label">{option.label}</span>
-          {option.description !== null && (
-            <span className="reply-option-description">{option.description}</span>
-          )}
-        </button>
-      ))}
+    <fieldset className="answers" disabled={disabled}>
+      <legend className="reply-question">{question}</legend>
+      <div className="answer-rows">
+        {options.map((option) => (
+          <label key={option.n} className="answer">
+            <input
+              type="radio"
+              name={id}
+              checked={option.n === picked}
+              aria-labelledby={`${id}-${option.n}-label`}
+              aria-describedby={
+                option.description === null ? undefined : `${id}-${option.n}-description`
+              }
+              onChange={() => onPick(option.n)}
+            />
+            <span className="answer-number" aria-hidden="true">
+              {option.n}
+            </span>
+            <span className="answer-text">
+              <span id={`${id}-${option.n}-label`}>{option.label}</span>
+              {option.description !== null && (
+                <span id={`${id}-${option.n}-description`} className="answer-description">
+                  {option.description}
+                </span>
+              )}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+interface SendAnswerProps {
+  option: PromptOption
+  disabled: boolean
+  onSend: () => void
+}
+
+export function SendAnswer({ option, disabled, onSend }: SendAnswerProps) {
+  return (
+    <div className="reply-row">
+      <button type="button" className="button reply-send" disabled={disabled} onClick={onSend}>
+        {`Send "${option.label}"`}
+      </button>
+      {option.approving && <span className="reply-hint">Asks you to confirm before it sends</span>}
     </div>
   )
 }
