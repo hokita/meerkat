@@ -80,9 +80,22 @@ describe('Inbox', () => {
     expect(inbox(container)).toHaveAttribute('data-view', 'list')
   })
 
-  it('has no pane text on an empty board', () => {
-    renderInbox({ board: empty })
+  it('gives the whole width to the empty message when there are no sessions', () => {
+    const { container, rerender } = renderInbox({ board: empty })
     expect(screen.queryByText(/Select a session/)).not.toBeInTheDocument()
+    expect(inbox(container)).toHaveAttribute('data-empty', 'true')
+    rerender(
+      <Inbox
+        board={board}
+        now={0}
+        stale={false}
+        herdrConnected
+        selected={null}
+        onSelect={vi.fn()}
+        onBack={vi.fn()}
+      />
+    )
+    expect(inbox(container)).not.toHaveAttribute('data-empty')
   })
 
   it('switches to the detail view when a session is selected', () => {

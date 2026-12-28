@@ -89,8 +89,13 @@ export function Inbox({
   }
 
   const showPane = board !== null && selected !== null
+  const empty = board !== null && !hasSessions(board)
   return (
-    <div className="inbox" data-view={showPane ? 'detail' : 'list'}>
+    <div
+      className="inbox"
+      data-view={showPane ? 'detail' : 'list'}
+      data-empty={empty ? 'true' : undefined}
+    >
       <div className="inbox-list" ref={listRef}>
         <SessionList board={board} now={now} stale={stale} selected={selected} onOpen={select} />
       </div>
@@ -107,7 +112,7 @@ export function Inbox({
             send={send}
           />
         ) : (
-          board !== null && hasSessions(board) && <p className="pane-empty">{PICK_A_SESSION}</p>
+          board !== null && !empty && <p className="pane-empty">{PICK_A_SESSION}</p>
         )}
       </div>
     </div>

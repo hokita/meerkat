@@ -11,6 +11,18 @@
   border-right: 1px solid var(--border);
 }
 
+.inbox[data-empty='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.inbox[data-empty='true'] .inbox-list {
+  border-right: 0;
+}
+
+.inbox[data-empty='true'] .inbox-pane {
+  display: none;
+}
+
 .inbox-pane {
   display: flex;
   flex-direction: column;
