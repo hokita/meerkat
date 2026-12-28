@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { BoardView } from '../shared/types'
@@ -96,6 +96,36 @@ describe('Inbox', () => {
       />
     )
     expect(inbox(container)).not.toHaveAttribute('data-empty')
+  })
+
+  it('keeps the selected pane, its closed state and the way back when the board empties', async () => {
+    const { container, rerender, fetchOutput } = renderInbox({ selected: 't1', narrow: true })
+    await screen.findByText('output text')
+    rerender(
+      <Inbox
+        board={empty}
+        now={0}
+        stale={false}
+        herdrConnected
+        selected="t1"
+        onSelect={vi.fn()}
+        onBack={vi.fn()}
+        isNarrow={() => true}
+        fetchOutput={fetchOutput}
+      />
+    )
+    expect(inbox(container)).not.toHaveAttribute('data-empty')
+    expect(inbox(container)).toHaveAttribute('data-view', 'detail')
+    const pane = screen.getByRole('region', { name: 'Session first' })
+    expect(within(pane).getByText('Session closed')).toBeInTheDocument()
+    expect(within(pane).getByText('output text')).toBeInTheDocument()
+    expect(within(pane).getByRole('link', { name: 'All sessions' })).toBeInTheDocument()
+  })
+
+  it('keeps the pane and its way back for a link to a session when there are no sessions', () => {
+    const { container } = renderInbox({ board: empty, selected: 't9', narrow: true })
+    expect(inbox(container)).not.toHaveAttribute('data-empty')
+    expect(screen.getByRole('link', { name: 'All sessions' })).toBeInTheDocument()
   })
 
   it('switches to the detail view when a session is selected', () => {

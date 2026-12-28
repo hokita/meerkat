@@ -89,7 +89,7 @@ export function Inbox({
   }
 
   const showPane = board !== null && selected !== null
-  const empty = board !== null && !hasSessions(board)
+  const empty = board !== null && !hasSessions(board) && !showPane
   return (
     <div
       className="inbox"
