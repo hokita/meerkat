@@ -124,7 +124,7 @@ export interface Harness {
   token: string
 }
 
-const emptyProjects: ProjectsView = { waiting: [], lanes: [], sources: [] }
+const emptyProjects: ProjectsView = { waiting: [], lanes: [], quiet: [], sources: [] }
 
 export async function harness(
   opts: { state?: SupervisorState; heartbeatMs?: number; projects?: ProjectsView } = {}

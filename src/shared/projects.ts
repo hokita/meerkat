@@ -27,9 +27,18 @@ export interface WorkerChip {
   status: AgentStatus
 }
 
+export type CodexState = 'waiting' | 'approved' | 'commented'
+export type CiState = 'passing' | 'failing' | 'pending'
+export type DeployState = 'none' | 'running' | 'success' | 'failed'
+
 export interface PullChip {
   url: string
   number: number
+  state: 'open' | 'merged' | null
+  draft: boolean
+  codex: CodexState | null
+  ci: CiState | null
+  deploy: DeployState | null
 }
 
 export interface ProjectCard {
@@ -49,15 +58,18 @@ export interface Lane {
   cards: ProjectCard[]
 }
 
-export type SourceName = 'tasks' | 'waiting'
+export type FileSourceName = 'tasks' | 'waiting'
 
 export type SourceState =
-  | { source: SourceName; state: 'ok'; checkedAt: number }
-  | { source: SourceName; state: 'missing'; path: string }
-  | { source: SourceName; state: 'invalid'; error: string }
+  | { source: FileSourceName | 'github'; state: 'ok'; checkedAt: number }
+  | { source: FileSourceName; state: 'missing'; path: string }
+  | { source: FileSourceName; state: 'invalid'; error: string }
+  | { source: 'github'; state: 'loading' }
+  | { source: 'github'; state: 'unreachable'; error: string; checkedAt: number | null }
 
 export interface ProjectsView {
   waiting: WaitingItem[]
   lanes: Lane[]
+  quiet: string[]
   sources: SourceState[]
 }
