@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BoardView, Card } from '../../shared/types.js'
+import type { GithubReading } from './github-source.js'
 import { createProjectsService } from './service.js'
 
 const emptyBoard: BoardView = { waiting: [], done: [], working: [], idle: [] }
@@ -26,12 +27,13 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-function service(board: BoardView = emptyBoard) {
+function service(board: BoardView = emptyBoard, github: GithubReading = { state: 'loading' }) {
   return createProjectsService({
     orchDir: dir,
     reposRoot: dir,
     board: () => board,
-    now: () => 1000,
+    github: { current: () => github },
+    now: () => Date.parse('2026-12-22T00:00:00Z'),
   })
 }
 
@@ -44,9 +46,11 @@ describe('createProjectsService', () => {
     expect(projects.view()).toEqual({
       waiting: [],
       lanes: [],
+      quiet: [],
       sources: [
         { source: 'tasks', state: 'missing', path: join(dir, 'TASKS.md') },
         { source: 'waiting', state: 'missing', path: join(dir, 'WAITING.json') },
+        { source: 'github', state: 'loading' },
       ],
     })
   })
@@ -82,9 +86,9 @@ describe('createProjectsService', () => {
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.sources).toEqual([
-      { source: 'tasks', state: 'ok', checkedAt: 1000 },
-      { source: 'waiting', state: 'ok', checkedAt: 1000 },
+    expect(view.sources.slice(0, 2)).toEqual([
+      { source: 'tasks', state: 'ok', checkedAt: Date.parse('2026-12-22T00:00:00Z') },
+      { source: 'waiting', state: 'ok', checkedAt: Date.parse('2026-12-22T00:00:00Z') },
     ])
     expect(view.waiting.map((item) => item.n)).toEqual([3])
     expect(view.lanes[0]?.cards[0]).toMatchObject({
@@ -159,5 +163,37 @@ describe('createProjectsService', () => {
     await projects.refresh()
 
     expect(projects.view().lanes.map((lane) => lane.repo)).toEqual(['lynx'])
+  })
+
+  it('uses the last good GitHub snapshot and reports why GitHub is unreachable', async () => {
+    const projects = service(emptyBoard, {
+      state: 'unreachable',
+      error: 'HTTP 502',
+      checkedAt: 77,
+      value: { repos: [{ name: 'heron', pushedAt: '2026-12-21T00:00:00Z' }], pulls: [] },
+    })
+
+    await projects.refresh()
+    const view = projects.view()
+
+    expect(view.quiet).toEqual(['heron'])
+    expect(view.sources[2]).toEqual({
+      source: 'github',
+      state: 'unreachable',
+      error: 'HTTP 502',
+      checkedAt: 77,
+    })
+  })
+
+  it('reports when GitHub was last read', async () => {
+    const projects = service(emptyBoard, {
+      state: 'ok',
+      checkedAt: 88,
+      value: { repos: [], pulls: [] },
+    })
+
+    await projects.refresh()
+
+    expect(projects.view().sources[2]).toEqual({ source: 'github', state: 'ok', checkedAt: 88 })
   })
 })

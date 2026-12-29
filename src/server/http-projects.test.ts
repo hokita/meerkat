@@ -9,6 +9,7 @@ const projects: ProjectsView = {
     { n: 3, text: 'Pick one', repo: 'lynx', task: null, pr: null, plan: null, since: null },
   ],
   lanes: [],
+  quiet: [],
   sources: [{ source: 'tasks', state: 'ok', checkedAt: 5 }],
 }
 

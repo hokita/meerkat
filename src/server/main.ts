@@ -6,6 +6,7 @@ import { createToken } from './guard.js'
 import { createHcClient } from './hc/client.js'
 import { createReplySender } from './hc/reply-sender.js'
 import { createHttpServer, listen } from './http.js'
+import { createGithubSource, runGhGraphql } from './projects/github-source.js'
 import { createProjectsService } from './projects/service.js'
 import { createSupervisor } from './supervisor.js'
 
@@ -18,6 +19,7 @@ export interface MeerkatConfig {
 
 const DEFAULT_PORT = 4321
 const PROJECTS_REFRESH_MS = 5000
+const GITHUB_REFRESH_MS = 60_000
 const PLAIN_PORT = /^[1-9][0-9]{0,4}$/
 
 function parsePort(value: string | undefined): number {
@@ -42,10 +44,12 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const config = readConfig(env, home)
   const client = createHcClient({ socketPath: config.socketPath })
   const supervisor = createSupervisor({ client, home })
+  const github = createGithubSource({ fetch: () => runGhGraphql(), now: Date.now })
   const projects = createProjectsService({
     orchDir: config.orchDir,
     reposRoot: path.dirname(config.orchDir),
     board: () => supervisor.current().board,
+    github,
     now: Date.now,
   })
   const server = createHttpServer({
@@ -61,10 +65,13 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   supervisor.start()
   await projects.refresh()
   const projectsTimer = setInterval(() => void projects.refresh(), PROJECTS_REFRESH_MS)
+  void github.refresh()
+  const githubTimer = setInterval(() => void github.refresh(), GITHUB_REFRESH_MS)
   try {
     await listen(server, config.port)
   } catch (error) {
     clearInterval(projectsTimer)
+    clearInterval(githubTimer)
     await supervisor.stop()
     throw error
   }
@@ -72,6 +79,7 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
 
   const shutdown = async (): Promise<void> => {
     clearInterval(projectsTimer)
+    clearInterval(githubTimer)
     await supervisor.stop()
     server.close(() => process.exit(0))
     server.closeAllConnections()

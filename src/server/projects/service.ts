@@ -1,8 +1,9 @@
 import { join } from 'node:path'
-import type { ProjectsView, SourceName, SourceState } from '../../shared/projects.js'
+import type { FileSourceName, ProjectsView, SourceState } from '../../shared/projects.js'
 import type { BoardView, Card } from '../../shared/types.js'
 import { buildProjects } from './build.js'
 import { createFileSource, type FileReading } from './file-source.js'
+import type { GithubReading, GithubSource } from './github-source.js'
 import { parseTasks } from './tasks.js'
 import { parseWaiting } from './waiting.js'
 import { createRepoResolver } from './worktree.js'
@@ -16,13 +17,25 @@ interface ProjectsServiceOptions {
   orchDir: string
   reposRoot: string
   board: () => BoardView
+  github: Pick<GithubSource, 'current'>
   now: () => number
 }
 
-function sourceState<T>(source: SourceName, reading: FileReading<T>): SourceState {
+function sourceState<T>(source: FileSourceName, reading: FileReading<T>): SourceState {
   if (reading.state === 'ok') return { source, state: 'ok', checkedAt: reading.checkedAt }
   if (reading.state === 'missing') return { source, state: 'missing', path: reading.path }
   return { source, state: 'invalid', error: reading.error }
+}
+
+function githubState(reading: GithubReading): SourceState {
+  if (reading.state === 'loading') return { source: 'github', state: 'loading' }
+  if (reading.state === 'ok') return { source: 'github', state: 'ok', checkedAt: reading.checkedAt }
+  return {
+    source: 'github',
+    state: 'unreachable',
+    error: reading.error,
+    checkedAt: reading.checkedAt,
+  }
 }
 
 function valueOf<T>(reading: FileReading<T>, fallback: T): T {
@@ -34,6 +47,7 @@ export function createProjectsService({
   orchDir,
   reposRoot,
   board,
+  github,
   now,
 }: ProjectsServiceOptions): ProjectsService {
   const tasks = createFileSource({
@@ -59,14 +73,21 @@ export function createProjectsService({
       await Promise.all([tasks.refresh(), waiting.refresh(), repos.refresh(folders)])
     },
     view() {
+      const snapshot = github.current()
       const built = buildProjects({
         tasks: valueOf(tasks.current(), []),
         waiting: valueOf(waiting.current(), []),
         sessions: sessions().map((session) => ({ ...session, repo: repos.repoOf(session.repo) })),
+        github: snapshot.state === 'loading' ? null : snapshot.value,
+        now: now(),
       })
       return {
         ...built,
-        sources: [sourceState('tasks', tasks.current()), sourceState('waiting', waiting.current())],
+        sources: [
+          sourceState('tasks', tasks.current()),
+          sourceState('waiting', waiting.current()),
+          githubState(snapshot),
+        ],
       }
     },
   }
