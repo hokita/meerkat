@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { startFakeHc, type FakeHc } from '../../test-support/fake-hc.js'
 import { createHcClient, type HcClient } from './hc/client.js'
 import { HcProtocolError } from './hc/protocol.js'
+import { sanitizeOutput } from './output.js'
 import { extractProgress, questionOf, readProgress } from './progress.js'
 import { recognize } from './prompt.js'
 import { readFileSync } from 'node:fs'
@@ -129,6 +130,32 @@ describe('extractProgress', () => {
   it('skips the line fallback when only marker blocks count', () => {
     expect(extractProgress('plain line', { markerOnly: true })).toBeNull()
     expect(extractProgress('⏺ Done.\nEnter to select', { markerOnly: true })).toBe('Done.')
+  })
+
+  it.each(['permission-bash.txt', 'trust.txt'])('returns null for the %s dialog', (name) => {
+    expect(extractProgress(sanitizeOutput(screen(name)).text)).toBeNull()
+  })
+
+  it('keeps an assistant sentence that starts with a key name', () => {
+    expect(extractProgress('Enter to confirm the release, then tag it.')).toBe(
+      'Enter to confirm the release, then tag it.'
+    )
+  })
+
+  it('keeps the fallback under a working status bar', () => {
+    expect(
+      extractProgress(
+        'npm test\nall 12 passed\n⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt'
+      )
+    ).toBe('all 12 passed')
+  })
+
+  it('treats Tab/Arrow keys footers as dialogs', () => {
+    expect(
+      extractProgress(
+        'Which color?\n  1. Red\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel'
+      )
+    ).toBeNull()
   })
 })
 
