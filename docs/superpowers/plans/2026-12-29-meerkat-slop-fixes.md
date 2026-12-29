@@ -213,6 +213,8 @@ Changed during work (2026-12-29): `ReplyFlow` also exposes `pickOption`, `pressK
 
 **Depends on:** PR 9a.
 
+Changed during work (2026-12-29, approved option A): the harness is `test-support/http-harness.ts`, not `src/server/http-harness.ts`, because `tsconfig.server.json` builds every non-test file in `src/server` into `dist` (rootDir `src`), and the harness imports `test-support/fake-hc.ts`. The output endpoint's tests go in `http-reply.test.ts` and the `listen` tests in `http-guard.test.ts`. The README line is `README.md:71`. Only `SessionPane.test.tsx` has a describe block over 150 lines ("reply panel", 271), which moved to `SessionPaneReply.test.tsx`. `reply.test.ts` (largest block 92) and `board.test.ts` (128) stay as they are.
+
 - [ ] Split `http.test.ts` into `http-guard.test.ts` (Host, CORS, methods, token), `http-stream.test.ts`, `http-reply.test.ts` and `http-static.test.ts`, with the shared harness in `src/server/http-harness.ts` (non-test module, imported by all four). Update `README.md:65`, which names `src/server/http.test.ts`.
 - [ ] Split `SessionPane.test.tsx`, `reply.test.ts` and `board.test.ts` by `describe` block where each block exceeds about 150 lines. Leave the e2e specs as they are; their length is a list of scenarios.
 - [ ] The test count must stay at 754 plus the tests the earlier PRs added. Commit.
