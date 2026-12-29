@@ -68,7 +68,7 @@ Localhost only, Mac only:
   `X-Meerkat-Token` header, and a matching `Origin`. The page cannot be framed.
 - Other methods get `405`.
 
-Tests in `src/server/http.test.ts` cover the Host check, the absence of CORS headers and the method
+Tests in `src/server/http-guard.test.ts` cover the Host check, the absence of CORS headers and the method
 check. The allow-list tests live beside the hc client in `src/server/hc/`.
 
 Not included: phone access, sign-in, notifications, auto-start, deploys.
