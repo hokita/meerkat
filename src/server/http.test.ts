@@ -4,7 +4,7 @@ import net, { type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startFakeHc, type FakeHc } from '../../test-support/fake-hc.js'
 import type { BoardView, Card } from '../shared/types.js'
 import { createToken } from './guard.js'
@@ -243,14 +243,6 @@ function openStream(h: Harness, path = '/api/events'): Promise<Stream> {
   })
 }
 
-async function waitFor(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 100; i += 1) {
-    if (check()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error('condition not met')
-}
-
 describe('isAllowedHost', () => {
   it('accepts only localhost and 127.0.0.1 with the port', () => {
     expect(isAllowedHost('localhost:4321', 4321)).toBe(true)
@@ -359,7 +351,7 @@ describe('GET /api/events', () => {
 
     expect(h.stub.listeners.size).toBe(1)
     stream.close()
-    await waitFor(() => h.stub.listeners.size === 0)
+    await vi.waitFor(() => expect(h.stub.listeners.size).toBe(0))
   })
 
   it('reports a disconnected Herdr on the connection event', async () => {
