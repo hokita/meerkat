@@ -34,10 +34,12 @@ export function failedDeploy(pulls: readonly GithubPull[]): PullsVerdict | null 
 
 export function openOrShipped(
   pulls: readonly GithubPull[],
-  finished: boolean
+  finished: boolean,
+  linked: number
 ): PullsVerdict | null {
   if (pulls.some((pull) => pull.state === 'open')) return { status: 'in_review', reason: null }
   if (!finished || pulls.length === 0) return null
+  if (pulls.length < linked) return { status: 'in_review', reason: 'not every pull checked' }
   if (pulls.some((pull) => pull.deploy === 'running'))
     return { status: 'merged', reason: 'deploying' }
   if (pulls.some((pull) => pull.deploy === 'success')) return { status: 'deployed', reason: null }

@@ -67,7 +67,8 @@ function taskStatus(
   if (worker !== undefined && STUCK_WORKER.has(worker.status)) {
     return { status: 'blocked', reason: `worker ${worker.status}` }
   }
-  const fromPulls = failedDeploy(pulls) ?? openOrShipped(pulls, FINISHED_TASK.has(row.status))
+  const fromPulls =
+    failedDeploy(pulls) ?? openOrShipped(pulls, FINISHED_TASK.has(row.status), row.pulls.length)
   if (row.status === 'blocked') return { status: 'blocked', reason: 'blocked' }
   if (fromPulls !== null) return fromPulls
   if (row.status === 'planned') return { status: 'planned', reason: null }
@@ -127,7 +128,7 @@ function sessionCard(session: Card, waiting: readonly WaitingItem[]): ProjectCar
 function pullCard(pull: GithubPull, waiting: readonly WaitingItem[]): Placed {
   const linked = waiting.filter((item) => item.pr === pull.url)
   const verdict = failedDeploy([pull]) ??
-    openOrShipped([pull], true) ?? { status: 'in_review', reason: null }
+    openOrShipped([pull], true, 1) ?? { status: 'in_review', reason: null }
   return {
     repo: pull.repo,
     card: {

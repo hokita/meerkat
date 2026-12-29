@@ -406,6 +406,21 @@ describe('buildProjects with GitHub', () => {
     expect(view.lanes[0]?.cards[0]).toMatchObject({ status, reason })
   })
 
+  it('does not call a done task merged or deployed while GitHub has not returned all its pulls', () => {
+    const view = buildProjects({
+      github: snapshot([merged(4, 'success')]),
+      now: NOW,
+      tasks: [task({ status: 'done', pulls: [url(4), url(5)] })],
+      waiting: [],
+      sessions: [],
+    })
+
+    expect(view.lanes[0]?.cards[0]).toMatchObject({
+      status: 'in_review',
+      reason: 'not every pull checked',
+    })
+  })
+
   it('drops a done task once its last pull merged more than seven days ago', () => {
     const view = buildProjects({
       github: snapshot([merged(4, 'success', 8)]),
