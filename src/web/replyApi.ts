@@ -1,3 +1,5 @@
+import { isRecord } from '../shared/guards'
+import { MAX_REPLY_CHARS, replyTextProblem, type ReplyTextProblem } from '../shared/reply-text'
 import type { Prompt, ReplyRequest } from '../shared/types'
 import { parsePrompt } from './parse'
 
@@ -17,9 +19,12 @@ export interface ReplyEnv {
 
 export const RELOAD_FLAG = 'meerkat-reloaded-for-token'
 
-const MAX_TEXT_CHARS = 4000
-const CONTROL = /\p{Cc}/u
-const CONTROL_EXCEPT_NEWLINE = /(?!\n)\p{Cc}/u
+const TEXT_PROBLEM_COPY: Record<ReplyTextProblem, string> = {
+  empty: 'Type something first',
+  too_long: `Keep it to ${MAX_REPLY_CHARS} characters or fewer`,
+  line_break: "Line breaks can't be sent here",
+  control: 'Remove control characters',
+}
 const REFUSED = 'Meerkat refused the request; reload the page and try again'
 
 function browserEnv(): ReplyEnv {
@@ -33,20 +38,12 @@ function browserEnv(): ReplyEnv {
 }
 
 export function checkReplyText(text: string, newlines: boolean): string | null {
-  const trimmed = text.trim()
-  const length = [...trimmed].length
-  if (length === 0) return 'Type something first'
-  if (length > MAX_TEXT_CHARS) return 'Keep it to 4000 characters or fewer'
-  if (!newlines && trimmed.includes('\n')) return "Line breaks can't be sent here"
-  if ((newlines ? CONTROL_EXCEPT_NEWLINE : CONTROL).test(trimmed)) {
-    return 'Remove control characters'
-  }
-  return null
+  const problem = replyTextProblem(text, newlines)
+  return problem === null ? null : TEXT_PROBLEM_COPY[problem]
 }
 
 function field(body: unknown, name: string): unknown {
-  if (typeof body !== 'object' || body === null) return undefined
-  return (body as Record<string, unknown>)[name]
+  return isRecord(body) ? body[name] : undefined
 }
 
 async function readBody(response: Response): Promise<unknown> {

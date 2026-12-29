@@ -79,13 +79,13 @@ function ListSkeleton() {
   )
 }
 
-function isEmpty(board: BoardView): boolean {
+export function isEmptyBoard(board: BoardView): boolean {
   return GROUPS.every(({ key }) => board[key].length === 0)
 }
 
 export function SessionList({ board, now, stale, selected, onOpen }: SessionListProps) {
   if (board === null) return <ListSkeleton />
-  if (isEmpty(board)) {
+  if (isEmptyBoard(board)) {
     return (
       <div className="board-empty">
         <p className="empty">{NO_SESSIONS}</p>
@@ -110,7 +110,7 @@ export function SessionList({ board, now, stale, selected, onOpen }: SessionList
 }
 
 export function needsSummary(board: BoardView): string | null {
-  if (isEmpty(board)) return null
+  if (isEmptyBoard(board)) return null
   const waiting = board.waiting.length
   const need =
     waiting === 0

@@ -1,31 +1,20 @@
+import { isRecord } from '../shared/guards.js'
+import { replyTextProblem } from '../shared/reply-text.js'
 import { REPLY_KEYS, type ReplyAction, type ReplyKey, type ReplyRequest } from '../shared/types.js'
 
 const REPLY_ID = /^[A-Za-z0-9-]{8,64}$/
 const FINGERPRINT = /^[0-9a-f]{64}$/
-const CONTROL = /\p{Cc}/u
-const CONTROL_EXCEPT_NEWLINE = /(?!\n)\p{Cc}/u
-const MAX_TEXT_CHARS = 4000
 const MAX_KEYS = 9
 const MAX_OPTION = 9
 
-type Fields = Record<string, unknown>
-
-function asRecord(value: unknown): Fields | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  return value as Fields
-}
-
-function hasExactly(fields: Fields, names: readonly string[]): boolean {
+function hasExactly(fields: Record<string, unknown>, names: readonly string[]): boolean {
   const keys = Object.keys(fields)
   return keys.length === names.length && names.every((name) => keys.includes(name))
 }
 
 function validText(value: unknown, newlines: boolean): string | null {
-  if (typeof value !== 'string') return null
-  const text = value.trim()
-  const length = [...text].length
-  if (length < 1 || length > MAX_TEXT_CHARS) return null
-  return (newlines ? CONTROL_EXCEPT_NEWLINE : CONTROL).test(text) ? null : text
+  if (typeof value !== 'string' || replyTextProblem(value, newlines) !== null) return null
+  return value.trim()
 }
 
 function isReplyKey(value: unknown): value is ReplyKey {
@@ -48,9 +37,8 @@ function validOption(value: unknown): number | null {
   return valid ? value : null
 }
 
-function parseAction(value: unknown): ReplyAction | null {
-  const fields = asRecord(value)
-  if (fields === null) return null
+function parseAction(fields: unknown): ReplyAction | null {
+  if (!isRecord(fields)) return null
   const type = fields['type']
   switch (type) {
     case 'option': {
@@ -74,11 +62,10 @@ function parseAction(value: unknown): ReplyAction | null {
 }
 
 export function parseReplyRequest(body: unknown): ReplyRequest | null {
-  const fields = asRecord(body)
-  if (fields === null || !hasExactly(fields, ['replyId', 'fingerprint', 'action'])) return null
-  const { replyId, fingerprint } = fields
+  if (!isRecord(body) || !hasExactly(body, ['replyId', 'fingerprint', 'action'])) return null
+  const { replyId, fingerprint } = body
   if (typeof replyId !== 'string' || !REPLY_ID.test(replyId)) return null
   if (typeof fingerprint !== 'string' || !FINGERPRINT.test(fingerprint)) return null
-  const action = parseAction(fields['action'])
+  const action = parseAction(body['action'])
   return action === null ? null : { replyId, fingerprint, action }
 }

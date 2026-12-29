@@ -1,3 +1,4 @@
+import { isRecord } from '../shared/guards'
 import type {
   AgentStatus,
   BoardView,
@@ -23,10 +24,6 @@ const STATUSES: readonly string[] = [
   'unknown',
 ] satisfies AgentStatus[]
 const CONNECTIONS = ['connecting', 'connected', 'disconnected'] as const
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function isNullableString(value: unknown): boolean {
   return value === null || typeof value === 'string'
