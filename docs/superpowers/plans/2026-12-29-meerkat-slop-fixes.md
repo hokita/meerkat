@@ -165,6 +165,8 @@ it('treats Tab/Arrow keys footers as dialogs', () => {
 
 **Depends on:** PR 3, which removes the production `as unknown as`.
 
+Changed during work (2026-12-29, approved option A): `ReplySender.keys` takes `readonly string[]` instead of `readonly ReplyKey[]`, because the sender already checks each key at runtime (`reply-sender.ts:39-40`). The sender test passes `['ctrl+c']` with no cast, so the sender's own guard stays tested. Sending the key through the request parser would have tested only `parseReplyRequest`, which `reply-request.test.ts` already covers.
+
 - [ ] Add to `eslint.config.js` for all TS files: `'@typescript-eslint/no-non-null-assertion': 'error'`, and `'no-restricted-syntax': ['error', { selector: "TSAsExpression[expression.type='TSAsExpression'][expression.typeAnnotation.type='TSUnknownKeyword']", message: 'Parse unknown values instead of double-casting' }]`. Run `npm run lint`. Expected: FAIL at the 37 `pending[i]!` sites in `progress-poller.test.ts`, at `useMeerkatStream.test.tsx:51` and at `reply-sender.test.ts:48`.
 - [ ] Fix the sites:
   - add `function nth<T>(items: T[], index: number): T` to `progress-poller.test.ts`; it throws on a missing item;

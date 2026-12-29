@@ -5,7 +5,7 @@ import { HcProtocolError, parseReplyResponse } from './protocol.js'
 
 export interface ReplySender {
   send(address: string, text: string, force: boolean): Promise<void>
-  keys(address: string, keys: readonly ReplyKey[]): Promise<void>
+  keys(address: string, keys: readonly string[]): Promise<void>
 }
 
 export interface ReplySenderOptions {
