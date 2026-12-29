@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
 import { fakeTerminal } from '../test-support/fake-hc.js'
 
-function column(page: Page, title: string) {
+function group(page: Page, title: string) {
   return page.getByRole('region', { name: title, exact: true })
 }
 
@@ -36,7 +36,7 @@ function changeStatus(meerkat: Meerkat, address: string, state: string): void {
 
 test.use({ initialCore: { terminals: initialTerminals } })
 
-test('shows sessions in columns', async ({ page, meerkat }) => {
+test('shows sessions in groups', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
   await expect(page.locator('section.group h2 > span:first-child')).toHaveText([
     'Waiting for you',
@@ -45,11 +45,11 @@ test('shows sessions in columns', async ({ page, meerkat }) => {
     'Idle',
   ])
   await expect(
-    column(page, 'Waiting for you').getByRole('button', { name: /blocked-one/ })
+    group(page, 'Waiting for you').getByRole('button', { name: /blocked-one/ })
   ).toBeVisible()
-  await expect(column(page, 'Done').getByRole('button', { name: /done-one/ })).toBeVisible()
-  await expect(column(page, 'Working').getByRole('button', { name: /working-one/ })).toBeVisible()
-  const idle = column(page, 'Idle')
+  await expect(group(page, 'Done').getByRole('button', { name: /done-one/ })).toBeVisible()
+  await expect(group(page, 'Working').getByRole('button', { name: /working-one/ })).toBeVisible()
+  const idle = group(page, 'Idle')
   await expect(idle.getByRole('button', { name: /idle-one/ })).toBeVisible()
   await expect(idle.getByText('(unnamed)')).toBeVisible()
   await expect(page.getByRole('button', { name: /plain-shell/ })).toHaveCount(0)
@@ -68,7 +68,7 @@ async function visibleTextSizes(page: Page): Promise<string[]> {
   return sizes
 }
 
-test('column headings are in sentence case', async ({ page, meerkat }) => {
+test('group headings are in sentence case', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
   for (const heading of await page.locator('section.group h2').all()) {
     await expect(heading).toHaveCSS('text-transform', 'none')
@@ -117,26 +117,26 @@ test('the list and the open pane use one radius plus full-round pills', async ({
 
 test('shows an error session in Waiting for you', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
-  await expect(column(page, 'Idle').getByRole('button', { name: /idle-one/ })).toBeVisible()
+  await expect(group(page, 'Idle').getByRole('button', { name: /idle-one/ })).toBeVisible()
   changeStatus(meerkat, agents.idle.address, 'error')
-  const card = column(page, 'Waiting for you').getByRole('button', { name: /idle-one/ })
+  const card = group(page, 'Waiting for you').getByRole('button', { name: /idle-one/ })
   await expect(card).toBeVisible({ timeout: 2000 })
   await expect(card.locator('.pill-error')).toHaveText('error')
 })
 
 test('moves a card when status changes', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
-  await expect(column(page, 'Working').getByRole('button', { name: /working-one/ })).toBeVisible()
+  await expect(group(page, 'Working').getByRole('button', { name: /working-one/ })).toBeVisible()
   changeStatus(meerkat, agents.working.address, 'blocked')
   await expect(
-    column(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
+    group(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
   ).toBeVisible({ timeout: 2000 })
   changeStatus(meerkat, agents.working.address, 'done')
-  await expect(column(page, 'Done').getByRole('button', { name: /working-one/ })).toBeVisible({
+  await expect(group(page, 'Done').getByRole('button', { name: /working-one/ })).toBeVisible({
     timeout: 2000,
   })
   await expect(
-    column(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
+    group(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
   ).toHaveCount(0)
 })
 
@@ -150,7 +150,7 @@ test('stacks the groups in one list that fits the width', async ({ page, meerkat
     [390, 844],
   ] as const) {
     await page.setViewportSize({ width, height })
-    const boxes = await Promise.all((await groups.all()).map((group) => group.boundingBox()))
+    const boxes = await Promise.all((await groups.all()).map((section) => section.boundingBox()))
     const lefts = new Set(boxes.map((box) => Math.round(box?.x ?? -1)))
     expect(lefts.size, `one column at ${width}px`).toBe(1)
     const tops = boxes.map((box) => box?.y ?? -1)
@@ -189,13 +189,13 @@ test('pane stays on a session that moves from Waiting for you to Done', async ({
 }) => {
   meerkat.fake.setRead(agents.blocked.address, 'question')
   await page.goto(meerkat.baseURL)
-  await column(page, 'Waiting for you')
+  await group(page, 'Waiting for you')
     .getByRole('button', { name: /blocked-one/ })
     .click()
   const pane = page.getByRole('region', { name: 'Session blocked-one' })
   await expect(pane.locator('pre')).toHaveText('question')
   changeStatus(meerkat, agents.blocked.address, 'done')
-  await expect(column(page, 'Done').getByRole('button', { name: /blocked-one/ })).toBeAttached({
+  await expect(group(page, 'Done').getByRole('button', { name: /blocked-one/ })).toBeAttached({
     timeout: 2000,
   })
   await expect(pane).toBeVisible()
@@ -222,10 +222,7 @@ test('opens a session beside the list and keeps it in the URL', async ({ page, m
   await expect(page).toHaveURL(/\?s=t3$/)
   await expect(row).toHaveAttribute('aria-current', 'true')
   await expect(row).toBeFocused()
-  const [list, open] = await Promise.all([
-    column(page, 'Working').boundingBox(),
-    pane.boundingBox(),
-  ])
+  const [list, open] = await Promise.all([group(page, 'Working').boundingBox(), pane.boundingBox()])
   expect(list !== null && open !== null && list.x + list.width <= open.x).toBe(true)
   await page.reload()
   await expect(page.getByRole('region', { name: 'Session working-one' }).locator('pre')).toHaveText(
@@ -405,7 +402,7 @@ test.describe('with progress reads', () => {
     meerkat,
   }) => {
     await page.goto(meerkat.baseURL)
-    await column(page, 'Working')
+    await group(page, 'Working')
       .getByRole('button', { name: /working-one/ })
       .click()
     await expect(sessionMeta(page)).toContainText('Tests are green; writing the docs next.')
@@ -413,7 +410,7 @@ test.describe('with progress reads', () => {
 
     meerkat.fake.setRead(agents.working.address, '⏺ Docs written; all checks pass.')
     changeStatus(meerkat, agents.working.address, 'done')
-    await expect(column(page, 'Done').getByRole('button', { name: /working-one/ })).toBeAttached()
+    await expect(group(page, 'Done').getByRole('button', { name: /working-one/ })).toBeAttached()
     await expect(sessionMeta(page)).toContainText('Docs written; all checks pass.')
     await expect(sessionMeta(page)).toContainText(/updated \d+s ago/)
   })
@@ -423,7 +420,7 @@ test.describe('with progress reads', () => {
     meerkat,
   }) => {
     await page.goto(meerkat.baseURL)
-    await column(page, 'Working')
+    await group(page, 'Working')
       .getByRole('button', { name: /working-one/ })
       .click()
     await expect(sessionMeta(page)).toContainText('Tests are green; writing the docs next.')
@@ -435,7 +432,7 @@ test.describe('with progress reads', () => {
     )
     changeStatus(meerkat, agents.working.address, 'blocked')
     await expect(
-      column(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
+      group(page, 'Waiting for you').getByRole('button', { name: /working-one/ })
     ).toBeAttached()
     await expect(sessionMeta(page)).toContainText('Need your OK to proceed.')
   })
@@ -447,7 +444,7 @@ test('only read methods reach hc', async ({ page, meerkat }) => {
   await page.getByRole('button', { name: /working-one/ }).click()
   await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText('text')
   changeStatus(meerkat, agents.working.address, 'done')
-  await expect(column(page, 'Done').getByRole('button', { name: /working-one/ })).toBeVisible()
+  await expect(group(page, 'Done').getByRole('button', { name: /working-one/ })).toBeVisible()
   await meerkat.fake.restart()
   await expect(page.getByRole('button', { name: /idle-one/ })).toBeVisible()
   expect(meerkat.fake.received.length).toBeGreaterThan(0)
@@ -485,7 +482,7 @@ test('a waiting row shows the question of its prompt', async ({ page, meerkat })
   )
   changeStatus(meerkat, agents.blocked.address, 'working')
   await expect(
-    column(page, 'Working').getByRole('button', { name: /blocked-one/ })
+    group(page, 'Working').getByRole('button', { name: /blocked-one/ })
   ).not.toContainText('Do you want to proceed?')
 })
 

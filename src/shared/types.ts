@@ -1,6 +1,6 @@
 export type AgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'error' | 'unknown'
 
-export type Column = 'waiting' | 'done' | 'working' | 'idle'
+export type Group = 'waiting' | 'done' | 'working' | 'idle'
 
 interface Progress {
   text: string
