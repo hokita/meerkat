@@ -1,4 +1,5 @@
-import type { Prompt, PromptOption, ReplyRequest } from '../shared/types'
+import type { Prompt, ReplyRequest } from '../shared/types'
+import { parsePrompt } from './parse'
 
 export type ReplyResult =
   | { kind: 'sent' }
@@ -46,50 +47,6 @@ export function checkReplyText(text: string, newlines: boolean): string | null {
 function field(body: unknown, name: string): unknown {
   if (typeof body !== 'object' || body === null) return undefined
   return (body as Record<string, unknown>)[name]
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isOption(value: unknown): value is PromptOption {
-  return (
-    isRecord(value) &&
-    Number.isInteger(value['n']) &&
-    typeof value['label'] === 'string' &&
-    (value['description'] === null || typeof value['description'] === 'string') &&
-    typeof value['approving'] === 'boolean'
-  )
-}
-
-function isOptions(value: unknown): boolean {
-  return Array.isArray(value) && value.every(isOption)
-}
-
-function isWellFormed(value: Record<string, unknown>): boolean {
-  const strings = (...names: string[]) => names.every((name) => typeof value[name] === 'string')
-  switch (value['kind']) {
-    case 'none':
-      return true
-    case 'idle':
-    case 'unrecognized':
-      return strings('fingerprint')
-    case 'permission':
-      return strings('fingerprint', 'tool', 'request', 'question') && isOptions(value['options'])
-    case 'choice':
-      return (
-        strings('fingerprint', 'question') &&
-        (value['header'] === null || typeof value['header'] === 'string') &&
-        (value['freeTextOption'] === null || Number.isInteger(value['freeTextOption'])) &&
-        isOptions(value['options'])
-      )
-    default:
-      return false
-  }
-}
-
-export function parsePrompt(value: unknown): Prompt | null {
-  return isRecord(value) && isWellFormed(value) ? (value as unknown as Prompt) : null
 }
 
 async function readBody(response: Response): Promise<unknown> {

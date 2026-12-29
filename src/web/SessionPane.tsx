@@ -3,7 +3,8 @@ import type { Card, Prompt, ReplyRequest } from '../shared/types'
 import { useNow } from './elapsed'
 import { ReplyPanel } from './ReplyPanel'
 import { SessionMeta } from './SessionMeta'
-import { parsePrompt, type ReplyResult } from './replyApi'
+import { parseOutput } from './parse'
+import type { ReplyResult } from './replyApi'
 
 type OutputStatus = 'ok' | 'closed' | 'unreachable' | 'error'
 
@@ -61,16 +62,9 @@ async function loadOutput(
     const response = await fetchOutput(address)
     const status = statusFor(response)
     if (status !== 'ok') return failed(status)
-    const body = (await response.json()) as { text: string; truncated: boolean; prompt?: unknown }
-    return {
-      address,
-      status,
-      text: body.text,
-      truncated: body.truncated,
-      prompt: parsePrompt(body.prompt) ?? NO_PROMPT,
-      generation,
-      epoch,
-    }
+    const body = parseOutput(await response.json())
+    if (body === null) return failed('error')
+    return { address, status, ...body, generation, epoch }
   } catch {
     return failed('error')
   }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { BoardView, HerdrConnection } from '../shared/types'
+import { parseBoardView, parseConnection } from './parse'
 
 export type StreamState = 'connecting' | 'open' | 'lost'
 
@@ -49,12 +50,12 @@ export function useMeerkatStream(url = '/api/events'): MeerkatStream {
         }
       })
       current.addEventListener('board', (event) => {
-        const data = parse(event)
-        if (data !== undefined && data !== null) setBoard(data as BoardView)
+        const next = parseBoardView(parse(event))
+        if (next !== null) setBoard(next)
       })
       current.addEventListener('connection', (event) => {
-        const data = parse(event) as { herdr?: HerdrConnection } | undefined | null
-        if (data?.herdr !== undefined) setHerdr(data.herdr)
+        const next = parseConnection(parse(event))
+        if (next !== null) setHerdr(next)
       })
     }
 
