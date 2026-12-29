@@ -30,8 +30,8 @@ export function App() {
 
   function openTab(event: MouseEvent, next: View): void {
     event.preventDefault()
-    show(next)
     if (next === 'projects') clear()
+    show(next)
   }
 
   function openSession(address: string): void {

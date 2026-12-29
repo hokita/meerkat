@@ -42,4 +42,11 @@ describe('useSelection', () => {
     expect(window.location.search).toBe('?s=t3')
     expect(window.history.length).toBe(before)
   })
+  it('clear keeps the sessions view in the URL of a legacy link', () => {
+    window.history.replaceState(null, '', '/?s=t3')
+    const { result } = renderHook(() => useSelection())
+    act(() => result.current.clear())
+    expect(result.current.selected).toBeNull()
+    expect(window.location.search).toBe('?view=sessions')
+  })
 })
