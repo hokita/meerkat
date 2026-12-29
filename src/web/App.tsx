@@ -57,22 +57,20 @@ export function App() {
         </nav>
         {view === 'sessions' && summary !== null && <p className="app-summary">{summary}</p>}
       </header>
+      <Banners herdr={herdr} stream={view === 'sessions' ? stream : 'open'} />
       {view === 'projects' ? (
         <ProjectsBoard projects={projects} onOpenSession={openSession} clock={clock} />
       ) : (
-        <>
-          <Banners herdr={herdr} stream={stream} />
-          <Inbox
-            board={shown}
-            now={now}
-            stale={stale}
-            herdrConnected={herdr === 'connected' && stream !== 'lost'}
-            selected={selected}
-            onSelect={select}
-            onAutoSelect={preselect}
-            onBack={clear}
-          />
-        </>
+        <Inbox
+          board={shown}
+          now={now}
+          stale={stale}
+          herdrConnected={herdr === 'connected' && stream !== 'lost'}
+          selected={selected}
+          onSelect={select}
+          onAutoSelect={preselect}
+          onBack={clear}
+        />
       )}
     </div>
   )

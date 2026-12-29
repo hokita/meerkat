@@ -134,3 +134,14 @@ test('opens a worker session from its chip and comes back with the tab', async (
   await expect(page).toHaveURL(`${meerkat.baseURL}/`)
   await expect(page.getByRole('region', { name: 'lynx', exact: true })).toBeVisible()
 })
+
+test('warns on the projects board when Herdr is down', async ({ page, meerkat }) => {
+  await page.goto(meerkat.baseURL)
+  await expect(page.getByRole('region', { name: 'lynx', exact: true })).toBeVisible()
+
+  await meerkat.fake.stop()
+
+  await expect(page.getByText('Herdr is not reachable — showing last known state')).toBeVisible({
+    timeout: 10_000,
+  })
+})
