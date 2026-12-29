@@ -1,9 +1,11 @@
 # Meerkat
 
-A small local web app that answers one question at a glance: what needs my attention? It shows the agent
-sessions of desktop [Herdr](https://herdr.dev) (Herdr.app and its core, `hc`) in one live list grouped as
-Waiting for you, Done, Working and Idle, and opens a session's last lines of output in a pane. It can also
-reply to a session.
+A small local web app that answers two questions at a glance: how is each project going, and what needs
+my attention? It opens on a **Projects** board: one lane per repository with tasks and pull requests in
+Planned, In progress, In review, Merged, Deployed and Blocked, plus the numbered items waiting for me. The
+**Sessions** tab shows the agent sessions of desktop [Herdr](https://herdr.dev) (Herdr.app and its core,
+`hc`) grouped as Waiting for you, Done, Working and Idle, opens a session's last lines of output, and can
+reply to it.
 
 ## Run
 
@@ -18,6 +20,31 @@ Then open http://localhost:4321. Herdr's core must be running for the board to f
 reach it, the page shows `Herdr is not reachable — showing last known state`. Meerkat never starts the
 core itself.
 
+| Variable               | Default                                          | Meaning                                   |
+| ---------------------- | ------------------------------------------------ | ----------------------------------------- |
+| `MEERKAT_PORT`         | `4321`                                           | Port, an integer from 1-65535             |
+| `MEERKAT_HC_SOCKET`    | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket                     |
+| `MEERKAT_ORCH_DIR`     | `~/ghq/github.com/hokita/orch`                   | Folder holding `TASKS.md`, `WAITING.json` |
+| `MEERKAT_GH_COMMAND`   | `gh`                                             | GitHub CLI to run (tests use a fake)      |
+| `MEERKAT_TAILNET_HOST` | unset                                            | Tailscale IPv4 for read-only phone access |
+
+## Projects
+
+| Source                                | Read       | Gives                                                       |
+| ------------------------------------- | ---------- | ----------------------------------------------------------- |
+| `TASKS.md` in the orchestrator folder | every 5 s  | tasks: date, worker, repo, status, PR and plan links        |
+| `WAITING.json` in the same folder     | every 5 s  | numbered items waiting for me                               |
+| `gh api graphql`                      | every 60 s | open and recently merged PRs, CI, Codex review, deploy runs |
+| Herdr                                 | live       | the worker on each task and whether it is blocked           |
+
+`WAITING.json` looks like
+`{"items":[{"n":30,"text":"…","repo":"meerkat","task":"t7","pr":"https://…","plan":"https://…","since":"2026-12-30"}]}`;
+only `n` and `text` are required. A missing or broken file, or GitHub being unreachable, shows as a
+banner and the board keeps the last good data. The page polls `/api/projects` every 10 s. Merged and
+deployed cards fold after three per lane. A worker chip opens that session.
+
+## Sessions
+
 Every terminal that reports an agent status gets a row, including helpers started with `hc run --bg`
 that have no pane in the window. Plain shells do not. A session in `error` shows under Waiting for you
 with an `error` pill. A row shows the session's name (or `(unnamed)`), its title, the question it is
@@ -25,14 +52,9 @@ waiting on (if any), and how long ago its status changed.
 
 Selecting a row opens its pane: the address (`t7`), its place in the window (`app / 1`), the repo, the
 latest update, the last reply sent from Meerkat, the output and the reply controls. The selection is kept
-in the URL as `?s=<address>`. At 900 px and wider the list and the pane sit side by side, and the oldest
+in the URL as `?view=sessions&s=<address>`; older `?s=<address>` links still open it. At 900 px and wider the list and the pane sit side by side, and the oldest
 waiting session opens on its own. Narrower, the pane replaces the list; `All sessions` or Escape goes
 back. While Herdr is unreachable, rows keep opening so the last output stays readable.
-
-| Variable            | Default                                          | Meaning                       |
-| ------------------- | ------------------------------------------------ | ----------------------------- |
-| `MEERKAT_PORT`      | `4321`                                           | Port, an integer from 1-65535 |
-| `MEERKAT_HC_SOCKET` | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket         |
 
 ## Reply from the board
 
@@ -58,9 +80,9 @@ that change things: `terminal.send` and `terminal.keys`. Every other method (`te
 test tries every method in the `hc schema` of herdr-core 0.1.23. Only a free-text answer to a choice
 list is sent with `force`, because that dialog stays blocked while it waits for the text.
 
-Localhost only, Mac only:
+Local by default, Mac only:
 
-- The server binds `127.0.0.1` and nothing else.
+- The server binds `127.0.0.1`, plus the Tailscale address when `MEERKAT_TAILNET_HOST` is set.
 - A request whose `Host` header is not exactly `localhost:<port>` or `127.0.0.1:<port>` gets
   `421 Misdirected Request`, which stops DNS rebinding.
 - No CORS headers are ever sent, so other websites cannot read responses.
@@ -69,9 +91,32 @@ Localhost only, Mac only:
 - Other methods get `405`.
 
 Tests in `src/server/http-guard.test.ts` cover the Host check, the absence of CORS headers and the method
-check. The allow-list tests live beside the hc client in `src/server/hc/`.
+check; `src/server/http-remote.test.ts` covers the read-only tailnet listener. The allow-list tests live beside the hc client in `src/server/hc/`.
 
-Not included: phone access, sign-in, notifications, auto-start, deploys.
+Not included: sign-in, notifications, deploys.
+
+## Phone and auto-start
+
+```sh
+npm run install:agent
+```
+
+installs a LaunchAgent (`~/Library/LaunchAgents/dev.meerkat.plist`) that builds Meerkat, starts it at
+login with the Volta-pinned Node, restarts it if it exits, and logs to `~/Library/Logs/meerkat.log`. If
+`tailscale ip -4` gives an address it also sets `MEERKAT_TAILNET_HOST`, and Meerkat listens there too:
+open `http://<that address>:4321` on a phone in the same tailnet.
+
+That second listener is read-only:
+
+- It binds only the Tailscale address; Meerkat refuses to start if `MEERKAT_TAILNET_HOST` is outside
+  `100.64.0.0/10`.
+- It answers only to `Host: <that address>:<port>` (`421` otherwise).
+- It serves the page and `/api/projects`. The session stream, output and replies get `403`, and the page
+  carries no reply token, so the phone shows the Projects board without the Sessions tab.
+- Any device in the tailnet can open it. Restrict that with a Tailscale ACL if other people or shared
+  devices are in the tailnet.
+
+Remove it with `launchctl bootout gui/$(id -u)/dev.meerkat` and delete the plist.
 
 ## Develop
 

@@ -10,6 +10,7 @@ const projects: ProjectsView = {
   ],
   lanes: [],
   quiet: [],
+  herdr: 'connected',
   sources: [{ source: 'tasks', state: 'ok', checkedAt: 5 }],
 }
 

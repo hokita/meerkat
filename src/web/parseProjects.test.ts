@@ -44,6 +44,7 @@ const view: ProjectsView = {
     { repo: null, cards: [] },
   ],
   quiet: ['heron'],
+  herdr: 'connected',
   sources: [
     { source: 'tasks', state: 'ok', checkedAt: 5 },
     { source: 'waiting', state: 'missing', path: '/o/WAITING.json' },
@@ -58,6 +59,7 @@ describe('parseProjects', () => {
 
   it.each([
     ['a missing list', { ...view, quiet: undefined }],
+    ['an unknown Herdr state', { ...view, herdr: 'maybe' }],
     [
       'an unknown card status',
       {

@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectsView } from '../shared/projects'
 import { PROJECTS_POLL_MS, useProjects } from './useProjects'
 
-const view: ProjectsView = { waiting: [], lanes: [], quiet: ['heron'], sources: [] }
+const view: ProjectsView = {
+  waiting: [],
+  lanes: [],
+  quiet: ['heron'],
+  herdr: 'connected',
+  sources: [],
+}
 
 function respond(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

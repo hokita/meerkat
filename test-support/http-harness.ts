@@ -124,10 +124,21 @@ export interface Harness {
   token: string
 }
 
-const emptyProjects: ProjectsView = { waiting: [], lanes: [], quiet: [], sources: [] }
+const emptyProjects: ProjectsView = {
+  waiting: [],
+  lanes: [],
+  quiet: [],
+  herdr: 'connected',
+  sources: [],
+}
 
 export async function harness(
-  opts: { state?: SupervisorState; heartbeatMs?: number; projects?: ProjectsView } = {}
+  opts: {
+    state?: SupervisorState
+    heartbeatMs?: number
+    projects?: ProjectsView
+    remoteHost?: string
+  } = {}
 ): Promise<Harness> {
   const fake = await startFakeHc({
     terminals: [],
@@ -138,7 +149,7 @@ export async function harness(
   await mkdir(join(staticDir, 'assets'), { recursive: true })
   await writeFile(
     join(staticDir, 'index.html'),
-    '<!doctype html><meta name="meerkat-token" content=""><title>m</title>'
+    '<!doctype html><meta name="meerkat-token" content=""><meta name="meerkat-access" content="full"><title>m</title>'
   )
   await writeFile(join(staticDir, 'assets', 'a.js'), 'export {}')
   await writeFile(join(staticParent, 'package.json'), '{"secret":true}')
@@ -157,6 +168,7 @@ export async function harness(
     token,
     staticDir,
     heartbeatMs: opts.heartbeatMs,
+    remoteHost: opts.remoteHost,
   })
   await new Promise<void>((resolve) => real.listen(port, '127.0.0.1', () => resolve()))
   cleanups.push(async () => {

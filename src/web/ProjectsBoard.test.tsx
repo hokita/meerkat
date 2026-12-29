@@ -25,6 +25,7 @@ function view(overrides: Partial<ProjectsView> = {}): ProjectsView {
     waiting: [],
     lanes: [{ repo: 'lynx', cards: [card()] }],
     quiet: [],
+    herdr: 'connected',
     sources: [
       { source: 'tasks', state: 'ok', checkedAt: 1 },
       { source: 'waiting', state: 'ok', checkedAt: 2 },
@@ -34,8 +35,12 @@ function view(overrides: Partial<ProjectsView> = {}): ProjectsView {
   }
 }
 
-function show(projects: ProjectsState) {
+function show(projects: ProjectsState, readOnly = false) {
   const onOpenSession = vi.fn()
+  if (readOnly) {
+    render(<ProjectsBoard projects={projects} clock={(ms) => `at ${ms}`} />)
+    return { onOpenSession }
+  }
   render(
     <ProjectsBoard projects={projects} onOpenSession={onOpenSession} clock={(ms) => `at ${ms}`} />
   )
@@ -150,6 +155,42 @@ describe('ProjectsBoard', () => {
     await userEvent.click(screen.getByRole('button', { name: 't4 working' }))
 
     expect(onOpenSession).toHaveBeenCalledWith('t4')
+  })
+
+  it('names the worker without a link when sessions cannot be opened', () => {
+    show(
+      {
+        state: 'ok',
+        view: view({
+          lanes: [
+            {
+              repo: 'lynx',
+              cards: [card({ worker: { address: 't4', name: 'x', status: 'working' } })],
+            },
+          ],
+        }),
+      },
+      true
+    )
+
+    expect(screen.queryByRole('button', { name: 't4 working' })).toBeNull()
+    expect(screen.getByText('t4 working')).toBeInTheDocument()
+  })
+
+  it('marks a blocked worker as needing attention', () => {
+    show({
+      state: 'ok',
+      view: view({
+        lanes: [
+          {
+            repo: 'lynx',
+            cards: [card({ worker: { address: 't4', name: 'x', status: 'blocked' } })],
+          },
+        ],
+      }),
+    })
+
+    expect(screen.getByRole('button', { name: 't4 blocked' })).toHaveClass('pill-error')
   })
 
   it('shows three merged or deployed cards per column until asked for the rest', async () => {

@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react'
+import type { Access } from './access'
 import { Banners } from './Banners'
 import { useNow } from './elapsed'
 import { Inbox } from './Inbox'
@@ -18,7 +19,7 @@ function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-export function App() {
+function FullApp() {
   const { board, herdr, stream } = useMeerkatStream()
   const projects = useProjects()
   const now = useNow()
@@ -74,4 +75,22 @@ export function App() {
       )}
     </div>
   )
+}
+
+function ReadOnlyApp() {
+  const projects = useProjects()
+  const herdr = projects.state === 'loading' ? null : (projects.view?.herdr ?? null)
+  return (
+    <div className="app">
+      <header className="app-header">
+        <h1>Meerkat</h1>
+      </header>
+      <Banners herdr={herdr} stream="open" />
+      <ProjectsBoard projects={projects} clock={clock} />
+    </div>
+  )
+}
+
+export function App({ access }: { access: Access }) {
+  return access === 'read-only' ? <ReadOnlyApp /> : <FullApp />
 }

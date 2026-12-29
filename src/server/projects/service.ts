@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { FileSourceName, ProjectsView, SourceState } from '../../shared/projects.js'
-import type { BoardView, Card } from '../../shared/types.js'
+import type { Card } from '../../shared/types.js'
+import type { SupervisorState } from '../supervisor.js'
 import { buildProjects } from './build.js'
 import { createFileSource, type FileReading } from './file-source.js'
 import type { GithubReading, GithubSource } from './github-source.js'
@@ -16,7 +17,7 @@ export interface ProjectsService {
 interface ProjectsServiceOptions {
   orchDir: string
   reposRoot: string
-  board: () => BoardView
+  herdr: () => SupervisorState
   github: Pick<GithubSource, 'current'>
   now: () => number
 }
@@ -46,7 +47,7 @@ function valueOf<T>(reading: FileReading<T>, fallback: T): T {
 export function createProjectsService({
   orchDir,
   reposRoot,
-  board,
+  herdr,
   github,
   now,
 }: ProjectsServiceOptions): ProjectsService {
@@ -63,7 +64,7 @@ export function createProjectsService({
 
   const repos = createRepoResolver({ root: reposRoot })
   const sessions = (): Card[] => {
-    const { waiting: asking, working, done, idle } = board()
+    const { waiting: asking, working, done, idle } = herdr().board
     return [...asking, ...working, ...done, ...idle]
   }
 
@@ -83,6 +84,7 @@ export function createProjectsService({
       })
       return {
         ...built,
+        herdr: herdr().herdr,
         sources: [
           sourceState('tasks', tasks.current()),
           sourceState('waiting', waiting.current()),
