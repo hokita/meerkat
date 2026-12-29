@@ -2,10 +2,11 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { REPLY_METHODS } from '../src/server/hc/allowlist.js'
 import { LineSplitter } from '../src/server/hc/lines.js'
+import { isRecord } from '../src/shared/guards.js'
 
 const MAX_SOCKET_PATH_BYTES = 100
-const REPLY_METHODS: ReadonlySet<string> = new Set(['terminal.send', 'terminal.keys'])
 
 export interface ReceivedRequest {
   method: string
@@ -86,10 +87,6 @@ export function fakeTerminal(partial: Partial<FakeTerminal> = {}): FakeTerminal 
     parent: null,
     ...partial,
   }
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function line(body: object): string {
@@ -203,7 +200,7 @@ export async function startFakeHc(options: FakeHcOptions): Promise<FakeHc> {
   }
 
   function respond(socket: net.Socket, id: unknown, method: string, params: unknown): void {
-    const args = isObject(params) ? params : {}
+    const args = isRecord(params) ? params : {}
     if (method === 'terminal.list') {
       const result = { terminals, hidden_finished: 0, machines: [] }
       later(socket, listDelayMs, line({ id, result }))
@@ -261,7 +258,7 @@ export async function startFakeHc(options: FakeHcOptions): Promise<FakeHc> {
           socket.end(line(errorBody(null, { kind: 'invalid_params', message: 'invalid JSON' })))
           continue
         }
-        if (!isObject(request) || typeof request['method'] !== 'string') continue
+        if (!isRecord(request) || typeof request['method'] !== 'string') continue
         fake.received.push({ method: request['method'], params: request['params'] })
         respond(socket, request['id'], request['method'], request['params'])
       }

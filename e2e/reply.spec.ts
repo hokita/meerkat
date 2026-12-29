@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
+import { REPLY_METHODS } from '../src/server/hc/allowlist.js'
 import { fakeTerminal, type ReceivedRequest } from '../test-support/fake-hc.js'
 
 function agent(address: string, name: string, state: string) {
@@ -16,14 +17,12 @@ const agents = {
   lost: agent('t4', 'lost-one', 'blocked'),
 }
 
-const INPUT_METHODS = new Set(['terminal.send', 'terminal.keys'])
-
 function screen(name: string): string {
   return readFileSync(new URL(`../test-support/screens/${name}`, import.meta.url), 'utf8')
 }
 
 function inputs(meerkat: Meerkat): ReceivedRequest[] {
-  return meerkat.fake.received.filter((entry) => INPUT_METHODS.has(entry.method))
+  return meerkat.fake.received.filter((entry) => REPLY_METHODS.has(entry.method))
 }
 
 function keys(terminal: string, pressed: string[]): ReceivedRequest {
@@ -472,5 +471,5 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
     await page.goto(meerkat.baseURL)
   }
   const methods = new Set(inputs(meerkat).map((entry) => entry.method))
-  expect(methods).toEqual(INPUT_METHODS)
+  expect(methods).toEqual(REPLY_METHODS)
 })

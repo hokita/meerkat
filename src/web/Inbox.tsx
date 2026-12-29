@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BoardView, Card, ReplyRequest } from '../shared/types'
 import type { ReplyResult } from './replyApi'
-import { SessionList } from './SessionList'
+import { isEmptyBoard, SessionList } from './SessionList'
 import { SessionPane } from './SessionPane'
 import { autoSelect } from './selection'
 
@@ -29,10 +29,6 @@ function matchesNarrow(): boolean {
 function findCard(board: BoardView, address: string): Card | null {
   const all = [...board.waiting, ...board.done, ...board.working, ...board.idle]
   return all.find((card) => card.address === address) ?? null
-}
-
-function hasSessions(board: BoardView): boolean {
-  return board.waiting.length + board.done.length + board.working.length + board.idle.length > 0
 }
 
 export function Inbox({
@@ -97,7 +93,7 @@ export function Inbox({
   }
 
   const showPane = board !== null && selected !== null
-  const empty = board !== null && !hasSessions(board) && !showPane
+  const empty = board !== null && isEmptyBoard(board) && !showPane
   return (
     <div
       className="inbox"

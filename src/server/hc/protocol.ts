@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/guards.js'
 import type { AgentStatus } from '../../shared/types.js'
 
 export interface HcAgent {
@@ -47,10 +48,6 @@ const TOPOLOGY_EVENTS: ReadonlySet<string> = new Set([
 ])
 const GONE_KINDS: ReadonlySet<string> = new Set(['not_found', 'finished'])
 
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function asString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
@@ -70,15 +67,15 @@ function parseEnvelope(line: string): JsonObject {
   } catch {
     throw malformed('not valid JSON')
   }
-  if (!isObject(envelope)) throw malformed('not an object')
+  if (!isRecord(envelope)) throw malformed('not an object')
   return envelope
 }
 
 function errorOf(envelope: JsonObject): HcProtocolError | null {
   const error = envelope['error']
-  if (!isObject(error)) return null
+  if (!isRecord(error)) return null
   const data = error['data']
-  const kind = (isObject(data) ? asString(data['kind']) : null) ?? 'malformed'
+  const kind = (isRecord(data) ? asString(data['kind']) : null) ?? 'malformed'
   return new HcProtocolError(kind, asString(error['message']) ?? kind)
 }
 
@@ -87,12 +84,12 @@ function resultOf(line: string): JsonObject {
   const error = errorOf(envelope)
   if (error) throw error
   const result = envelope['result']
-  if (!isObject(result)) throw malformed('missing result')
+  if (!isRecord(result)) throw malformed('missing result')
   return result
 }
 
 function statusWord(status: unknown): AgentStatus | null {
-  if (!isObject(status)) return null
+  if (!isRecord(status)) return null
   const word = asString(status['state'])
   if (word === null) return null
   return STATUSES.find((known) => known === word) ?? 'unknown'
@@ -114,10 +111,10 @@ function parseAgent(record: JsonObject): HcAgent | null {
     name: asString(record['name']),
     status,
     statusMs: asNumber(record['status_ms']),
-    app: isObject(statusRecord) ? asString(statusRecord['app']) : null,
+    app: isRecord(statusRecord) ? asString(statusRecord['app']) : null,
     title: asString(record['title']) || null,
-    cwd: (isObject(foreground) ? asString(foreground['cwd']) : null) ?? cwd,
-    where: isObject(labels) ? asString(labels['where']) : null,
+    cwd: (isRecord(foreground) ? asString(foreground['cwd']) : null) ?? cwd,
+    where: isRecord(labels) ? asString(labels['where']) : null,
   }
 }
 
@@ -125,7 +122,7 @@ function agentsOf(result: JsonObject): HcAgent[] {
   const terminals = result['terminals']
   if (!Array.isArray(terminals)) throw malformed('missing array field terminals')
   return terminals.flatMap((record) => {
-    const agent = isObject(record) ? parseAgent(record) : null
+    const agent = isRecord(record) ? parseAgent(record) : null
     return agent === null ? [] : [agent]
   })
 }
@@ -139,11 +136,11 @@ export function parseSubscribeResult(line: string): HcAgent[] {
 }
 
 function parseEvent(params: unknown): StreamItem {
-  if (!isObject(params)) return { kind: 'malformed' }
+  if (!isRecord(params)) return { kind: 'malformed' }
   const type = asString(params['type'])
   const address = asString(params['terminal'])
   const data = params['data']
-  if (type === null || address === null || !isObject(data)) return { kind: 'malformed' }
+  if (type === null || address === null || !isRecord(data)) return { kind: 'malformed' }
   if (type === 'status') {
     const status = statusWord(data['status'])
     if (status === null) return { kind: 'topology' }
