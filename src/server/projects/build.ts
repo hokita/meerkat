@@ -109,11 +109,15 @@ function taskCards(row: TaskRow, index: number, ctx: Context): Placed[] {
   return repos.map((repo) => ({ repo, card: { id: `task:${index}:${repo ?? ''}`, ...card } }))
 }
 
+export function sessionCardId(address: string): string {
+  return `session:${address}`
+}
+
 function sessionCard(session: Card, waiting: readonly WaitingItem[]): ProjectCard {
   const stuck = STUCK_WORKER.has(session.status)
   const linked = waiting.filter((item) => item.task !== null && namesSession([item.task], session))
   return {
-    id: `session:${session.address}`,
+    id: sessionCardId(session.address),
     title: session.title ?? session.name ?? session.address,
     status: stuck ? 'blocked' : 'in_progress',
     reason: null,

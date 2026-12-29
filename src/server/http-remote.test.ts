@@ -1,12 +1,42 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { ProjectCard, ProjectsView } from '../shared/projects.js'
 import { get, harness, runCleanups } from '../../test-support/http-harness.js'
 
 afterEach(runCleanups)
 
 const TAILNET = '100.101.102.103'
 
-async function remote() {
-  const h = await harness({ remoteHost: TAILNET })
+const sessionCard: ProjectCard = {
+  id: 'session:t7',
+  title: 'Reading ~/secret-notes.txt for the token',
+  status: 'in_progress',
+  reason: null,
+  waiting: [],
+  plans: [],
+  pulls: [],
+  worker: { address: 't7', name: 'lynx-search', status: 'working' },
+  date: null,
+}
+
+const unnamedCard: ProjectCard = {
+  ...sessionCard,
+  id: 'session:t8',
+  title: 'Another live title',
+  worker: { address: 't8', name: null, status: 'blocked' },
+}
+
+const taskCard: ProjectCard = { ...sessionCard, id: 'task:0:lynx', title: 'Add search' }
+
+const withSessions: ProjectsView = {
+  waiting: [],
+  lanes: [{ repo: 'lynx', cards: [sessionCard, unnamedCard, taskCard] }],
+  quiet: [],
+  herdr: 'connected',
+  sources: [],
+}
+
+async function remote(projects?: ProjectsView) {
+  const h = await harness({ remoteHost: TAILNET, projects })
   return { h, host: `${TAILNET}:${h.port}` }
 }
 
@@ -33,6 +63,19 @@ describe('the read-only tailnet listener', () => {
     expect((await get(h, '/api/projects', { host })).status).toBe(200)
   })
 
+  it('never sends a live session title, naming the worker instead', async () => {
+    const { h, host } = await remote(withSessions)
+
+    const reply = await get(h, '/api/projects', { host })
+
+    expect(reply.body).not.toContain('secret-notes')
+    expect(reply.body).not.toContain('Another live title')
+    const view: unknown = JSON.parse(reply.body)
+    expect(view).toMatchObject({
+      lanes: [{ cards: [{ title: 'lynx-search' }, { title: 't8' }, { title: 'Add search' }] }],
+    })
+  })
+
   it.each(['/api/events', '/api/sessions/t11/output'])('refuses %s', async (path) => {
     const { h, host } = await remote()
 
@@ -57,6 +100,12 @@ describe('the read-only tailnet listener', () => {
 })
 
 describe('the local listener', () => {
+  it('keeps live session titles', async () => {
+    const h = await harness({ projects: withSessions })
+
+    expect((await get(h, '/api/projects')).body).toContain('secret-notes')
+  })
+
   it('marks the page as full access and refuses the tailnet Host', async () => {
     const h = await harness()
 

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { checkReplyRequest } from './guard.js'
 import { addressFromSegment, decodeSegment } from './address.js'
 import type { HcClient } from './hc/client.js'
+import { remoteView } from './projects/remote-view.js'
 import type { ProjectsService } from './projects/service.js'
 import type { ReplySender } from './hc/reply-sender.js'
 import { readPrompt } from './read-prompt.js'
@@ -260,7 +261,7 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
     } else if (req.method !== 'GET') {
       sendText(res, 405, 'Method Not Allowed', { Allow: 'GET' })
     } else if (api) {
-      sendJson(res, 200, opts.projects.view())
+      sendJson(res, 200, remoteView(opts.projects.view()))
     } else {
       await serveStatic(res, pathname, opts.staticDir, null)
     }

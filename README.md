@@ -111,7 +111,8 @@ That second listener is read-only:
 - It binds only the Tailscale address; Meerkat refuses to start if `MEERKAT_TAILNET_HOST` is outside
   `100.64.0.0/10`.
 - It answers only to `Host: <that address>:<port>` (`421` otherwise).
-- It serves the page and `/api/projects`. The session stream, output and replies get `403`, and the page
+- It serves the page and `/api/projects`, with each standalone worker card titled by the worker's name
+  or address instead of its live session title. The session stream, output and replies get `403`, and the page
   carries no reply token, so the phone shows the Projects board without the Sessions tab.
 - Any device in the tailnet can open it. Restrict that with a Tailscale ACL if other people or shared
   devices are in the tailnet.
