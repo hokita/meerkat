@@ -71,7 +71,7 @@
   color: var(--text);
 }
 
-.row[aria-disabled='true'] {
+.row[data-stale='true'] {
   border-top-style: dashed;
   border-top-color: var(--muted);
 }
@@ -109,7 +109,7 @@
 .row-skeleton {
   height: 40px;
   margin: 0 16px 12px;
-  background: var(--bg);
+  background: var(--idle-bg);
   border-radius: var(--radius);
 }
 

@@ -16,7 +16,7 @@ export function SessionRow({ card, now, stale, selected, onOpen }: SessionRowPro
       className="row"
       data-address={card.address}
       aria-current={selected ? 'true' : undefined}
-      aria-disabled={stale ? 'true' : undefined}
+      data-stale={stale ? 'true' : undefined}
       onClick={() => onOpen(card.address)}
     >
       <span className="row-name">{card.name ?? '(unnamed)'}</span>

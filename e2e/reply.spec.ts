@@ -60,7 +60,7 @@ test('answers a permission only after the in-page confirm and shows the last rep
     .getByRole('group', { name: 'Confirm reply' })
     .getByRole('button', { name: 'Send reply' })
     .click()
-  await expect(panel.getByText('Sent')).toBeVisible()
+  await expect(panel.getByRole('status').filter({ hasText: 'Sent' })).toHaveCount(1)
   expect(inputs(meerkat)).toEqual([keys(pane, ['1'])])
   await expect(page.getByRole('region', { name: /^Session / }).locator('.meta')).toContainText(
     /Answered "Yes" from Meerkat · /
@@ -81,8 +81,17 @@ test('Esc on an idle screen Meerkat cannot read waits for the confirm', async ({
     .getByRole('group', { name: 'Confirm reply' })
     .getByRole('button', { name: 'Send reply' })
     .click()
-  await expect(panel.getByText('Sent')).toBeVisible()
+  await expect(panel.getByRole('status').filter({ hasText: 'Sent' })).toHaveCount(1)
   expect(inputs(meerkat)).toEqual([keys(pane, ['esc'])])
+})
+
+test('shows the ⌘↩ hint only beside the list, not on a phone', async ({ page, meerkat }) => {
+  meerkat.fake.setRead(agents.idle.address, screen('idle-empty.txt'))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const panel = await openReply(page, meerkat, /idle-one/)
+  await expect(panel.getByText('⌘↩ sends')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(panel.getByText('⌘↩ sends')).toBeHidden()
 })
 
 for (const width of [1280, 390]) {
@@ -223,7 +232,7 @@ test('types into "Type something"', async ({ page, meerkat }) => {
   await panel.getByRole('radio', { name: 'Type something.' }).check()
   await panel.getByRole('textbox', { name: 'Your answer' }).fill('Green please')
   await panel.getByRole('button', { name: 'Send reply' }).click()
-  await expect(panel.getByText('Sent')).toBeVisible()
+  await expect(panel.getByRole('status').filter({ hasText: 'Sent' })).toHaveCount(1)
   expect(inputs(meerkat)).toEqual([
     keys(pane, ['3']),
     { method: 'terminal.send', params: { terminal: pane, text: 'Green please', force: true } },
@@ -236,7 +245,7 @@ test('sends "continue" to an idle session', async ({ page, meerkat }) => {
   const panel = await openReply(page, meerkat, /idle-one/)
   await panel.getByRole('textbox', { name: 'Message' }).fill('continue')
   await panel.getByRole('button', { name: 'Send reply' }).click()
-  await expect(panel.getByText('Sent')).toBeVisible()
+  await expect(panel.getByRole('status').filter({ hasText: 'Sent' })).toHaveCount(1)
   expect(inputs(meerkat)).toEqual([
     { method: 'terminal.send', params: { terminal: pane, text: 'continue' } },
   ])
@@ -253,7 +262,7 @@ test('presses a key on an unrecognized screen after the confirm', async ({ page,
     .getByRole('group', { name: 'Confirm reply' })
     .getByRole('button', { name: 'Send reply' })
     .click()
-  await expect(panel.getByText('Sent')).toBeVisible()
+  await expect(panel.getByRole('status').filter({ hasText: 'Sent' })).toHaveCount(1)
   expect(inputs(meerkat)).toEqual([keys(pane, ['2'])])
 })
 
@@ -262,7 +271,7 @@ test('a double click sends once', async ({ page, meerkat }) => {
   meerkat.fake.setRead(pane, screen('choice-single.txt'))
   const panel = await openReply(page, meerkat, /asking-one/)
   await panel.getByRole('button', { name: 'Send "Red"' }).dblclick()
-  await expect(panel.getByText('Sent')).toBeVisible()
+  await expect(panel.getByRole('status').filter({ hasText: 'Sent' })).toHaveCount(1)
   await page.request.get(`${meerkat.baseURL}/api/sessions/${encodeURIComponent(pane)}/output`)
   expect(inputs(meerkat)).toEqual([keys(pane, ['1'])])
 })
@@ -454,7 +463,7 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
       .getByRole('region', { name: /^Session / })
       .getByRole('region', { name: 'Reply' })
     await flow.run(panel)
-    await expect(panel.getByText('Sent')).toBeVisible()
+    await expect(panel.getByRole('status').filter({ hasText: 'Sent' })).toHaveCount(1)
     expect(
       inputs(meerkat)
         .slice(before)

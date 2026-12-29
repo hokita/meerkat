@@ -181,12 +181,13 @@ describe('SessionList', () => {
     expect(screen.getAllByText('Nothing here')).toHaveLength(3)
   })
 
-  it('marks rows aria-disabled when stale', () => {
-    renderList({ ...empty, working: [card()] }, { stale: true })
-    expect(screen.getByRole('button', { name: /refactor auth/ })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    )
+  it('marks rows data-stale when stale and leaves them enabled', async () => {
+    const { onOpen } = renderList({ ...empty, working: [card()] }, { stale: true })
+    const row = screen.getByRole('button', { name: /refactor auth/ })
+    expect(row).toHaveAttribute('data-stale', 'true')
+    expect(row).not.toHaveAttribute('aria-disabled')
+    await userEvent.click(row)
+    expect(onOpen).toHaveBeenCalledWith(card().address)
   })
 })
 

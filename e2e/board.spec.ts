@@ -355,7 +355,8 @@ test('keeps stale cards at full opacity with a dashed border while Herdr is down
   await expect(page.getByText('Herdr is not reachable — showing last known state')).toBeVisible({
     timeout: 10_000,
   })
-  await expect(card).toHaveAttribute('aria-disabled', 'true')
+  await expect(card).toHaveAttribute('data-stale', 'true')
+  await expect(card).not.toHaveAttribute('aria-disabled')
   await expect(card).toHaveCSS('opacity', '1')
   await expect(card).toHaveCSS('border-top-style', 'dashed')
 })
