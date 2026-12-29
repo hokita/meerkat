@@ -69,6 +69,7 @@ interface SetupOptions {
   herdr?: HerdrConnection
   failAt?: { step: number; error: Error }
   gate?: Promise<void>
+  onGateReached?: () => void
   bookkeepingThrows?: boolean
 }
 
@@ -117,7 +118,10 @@ function setup(opts: SetupOptions = {}) {
       reads.push(address)
       const waiting = gate
       gate = undefined
-      if (waiting !== undefined) await waiting
+      if (waiting !== undefined) {
+        opts.onGateReached?.()
+        await waiting
+      }
       const next = screens.length > 1 ? screens.shift() : screens[0]
       if (next === undefined) throw new Error('no screen scripted')
       if (next instanceof Error) throw next
@@ -445,13 +449,15 @@ describe('handleReply replay and lock', () => {
 
   it('runs two concurrent requests on one pane one after the other', async () => {
     const gate = deferred()
+    const gateReached = deferred()
     const t = setup({
       screens: [permission, { ...permission, fingerprint: OTHER }],
       gate: gate.promise,
+      onGateReached: gateReached.resolve,
     })
     const first = handleReply(t.deps, PANE, request({ type: 'option', n: 1 }, 'reply-aaaa'))
     const second = handleReply(t.deps, PANE, request({ type: 'option', n: 3 }, 'reply-bbbb'))
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await gateReached.promise
     expect(t.reads).toHaveLength(1)
     gate.resolve()
     expect(await first).toEqual({ status: 200, body: { sent: 1 } })

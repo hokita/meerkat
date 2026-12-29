@@ -172,15 +172,18 @@ it('treats Tab/Arrow keys footers as dialogs', () => {
   - send the bad key through `JSON.parse('["ctrl+c"]')`, typed `unknown`, into the public request parser.
 - [ ] Run all checks. Commit.
 
-## PR 8: Fake timers instead of real sleeps (C7) · M
+## PR 8: Fewer real sleeps in server tests (C7) · S
 
-- [ ] Replace the real sleeps at `supervisor.test.ts:261, 343, 552, 647, 684, 707` and `reply.test.ts:454` with `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })` and `await vi.advanceTimersByTimeAsync(ms)`. Keep each test's assertion unchanged.
+Changed during work: supervisor sleeps kept, the fake-timer version hid a debounce regression (mutation check 3/3). With the debounce guard in `scheduleList` removed, the real-sleep test "collapses a burst of topology events into one list" failed 3/3 and the fake-timer version passed 3/3, because its assertions read `fake.received`, which fills only after real socket I/O. Option A, chosen 2026-12-29.
+
+- [ ] Keep the six quiet-period sleeps at `supervisor.test.ts:261, 343, 552, 647, 684, 707`.
+- [ ] Replace the sleep at `reply.test.ts:454` with an `onGateReached` signal from the stub read. Mutation check: with `withLock` running tasks at once, the test must fail.
 - [ ] Replace the hand-rolled `waitFor` at `http.test.ts:246-252` with `vi.waitFor`.
-- [ ] Run `npx vitest run src/server` five times. Expected: PASS every time. Run `rg -n "setTimeout\(resolve, [1-9]" src/server`; expected: no output. Commit.
+- [ ] Run `npx vitest run src/server` five times. Expected: PASS every time. Run `rg -n "setTimeout\(resolve, [1-9]" src/server`; expected: only the six supervisor hits. Commit.
 
 ## PR 9a: Split the supervisor (C5) · L
 
-**Depends on:** PR 8.
+**Depends on:** nothing. PR 8 no longer touches `supervisor.test.ts` (option A), so 9a starts from `origin/main`.
 
 **Interfaces (produces):** `src/server/hc-session.ts` exports
 - `interface ReceivedStatus { address: string; status: AgentStatus; statusMs: number | null; receivedAt: number }` (moved from `supervisor.ts:55`)
