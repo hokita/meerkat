@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { readAccess } from './access'
 import { App } from './App'
 import './styles.css'
 import './list.css'
@@ -12,6 +13,6 @@ if (container === null) throw new Error('Missing #root')
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <App access={readAccess(document)} />
   </StrictMode>
 )

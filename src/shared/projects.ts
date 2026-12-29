@@ -1,4 +1,4 @@
-import type { AgentStatus } from './types.js'
+import type { AgentStatus, HerdrConnection } from './types.js'
 
 export const PROJECT_STATUSES = [
   'planned',
@@ -71,5 +71,6 @@ export interface ProjectsView {
   waiting: WaitingItem[]
   lanes: Lane[]
   quiet: string[]
+  herdr: HerdrConnection
   sources: SourceState[]
 }

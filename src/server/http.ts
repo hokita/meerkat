@@ -4,6 +4,7 @@ import path from 'node:path'
 import { checkReplyRequest } from './guard.js'
 import { addressFromSegment, decodeSegment } from './address.js'
 import type { HcClient } from './hc/client.js'
+import { remoteView } from './projects/remote-view.js'
 import type { ProjectsService } from './projects/service.js'
 import type { ReplySender } from './hc/reply-sender.js'
 import { readPrompt } from './read-prompt.js'
@@ -22,6 +23,7 @@ export interface HttpServerOptions {
   token: string
   staticDir: string
   heartbeatMs?: number
+  remoteHost?: string
 }
 
 export class PortInUseError extends Error {
@@ -36,6 +38,7 @@ export class PortInUseError extends Error {
 const DEFAULT_HEARTBEAT_MS = 15000
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 const TOKEN_META = /<meta name="meerkat-token" content="[^"]*"/
+const ACCESS_META = /<meta name="meerkat-access" content="[^"]*"/
 const REPLY_ROUTE = /^\/api\/sessions\/([^/]+)\/reply$/
 const OUTPUT_ROUTE = /^\/api\/sessions\/([^/]+)\/output$/
 
@@ -70,11 +73,17 @@ function htmlHeaders(): http.OutgoingHttpHeaders {
   }
 }
 
-function withToken(html: Buffer, token: string): Buffer {
+function pageFor(html: Buffer, token: string | null): Buffer {
+  const text = html.toString('utf8')
+  if (token === null) {
+    return Buffer.from(
+      text
+        .replace(TOKEN_META, '<meta name="meerkat-token" content=""')
+        .replace(ACCESS_META, '<meta name="meerkat-access" content="read-only"')
+    )
+  }
   if (!BASE64URL.test(token)) throw new Error('token is not base64url')
-  return Buffer.from(
-    html.toString('utf8').replace(TOKEN_META, `<meta name="meerkat-token" content="${token}"`)
-  )
+  return Buffer.from(text.replace(TOKEN_META, `<meta name="meerkat-token" content="${token}"`))
 }
 
 function sendText(
@@ -168,7 +177,7 @@ async function serveStatic(
   res: http.ServerResponse,
   pathname: string,
   staticDir: string,
-  token: string
+  token: string | null
 ): Promise<void> {
   const decoded = decodeSegment(pathname)
   if (decoded === null) {
@@ -183,7 +192,7 @@ async function serveStatic(
     const extension = path.extname(resolved).toLowerCase()
     if (extension === '.html') {
       res.writeHead(200, htmlHeaders())
-      res.end(resolved === path.join(root, 'index.html') ? withToken(body, token) : body)
+      res.end(resolved === path.join(root, 'index.html') ? pageFor(body, token) : body)
       return
     }
     const type = CONTENT_TYPES[extension] ?? 'application/octet-stream'
@@ -201,7 +210,7 @@ async function serveStatic(
     return
   }
   res.writeHead(200, htmlHeaders())
-  res.end(withToken(index, token))
+  res.end(pageFor(index, token))
 }
 
 const GUARD_REFUSALS = {
@@ -235,12 +244,39 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
     memory: createReplyMemory(),
   }
 
+  const { remoteHost } = opts
+  const hostAllowed = (host: string | undefined): boolean =>
+    remoteHost === undefined
+      ? isAllowedHost(host, opts.port)
+      : host === `${remoteHost}:${opts.port}`
+
+  async function routeReadOnly(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    pathname: string
+  ): Promise<void> {
+    const api = pathname === '/api' || pathname.startsWith('/api/')
+    if (api && !(pathname === '/api/projects' && req.method === 'GET')) {
+      sendJson(res, 403, { error: 'forbidden' })
+    } else if (req.method !== 'GET') {
+      sendText(res, 405, 'Method Not Allowed', { Allow: 'GET' })
+    } else if (api) {
+      sendJson(res, 200, remoteView(opts.projects.view()))
+    } else {
+      await serveStatic(res, pathname, opts.staticDir, null)
+    }
+  }
+
   async function route(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    if (!isAllowedHost(req.headers.host, opts.port)) {
+    if (!hostAllowed(req.headers.host)) {
       sendText(res, 421, 'Misdirected Request')
       return
     }
     const pathname = (req.url ?? '/').split('?')[0] ?? '/'
+    if (remoteHost !== undefined) {
+      await routeReadOnly(req, res, pathname)
+      return
+    }
     const reply = REPLY_ROUTE.exec(pathname)
     if (reply !== null && req.method === 'POST') {
       await postReply(req, res, reply[1] ?? '', opts, replyDeps)
@@ -278,13 +314,13 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
   })
 }
 
-export function listen(server: http.Server, port: number): Promise<void> {
+export function listen(server: http.Server, port: number, host = '127.0.0.1'): Promise<void> {
   return new Promise((resolve, reject) => {
     const onError = (error: NodeJS.ErrnoException): void => {
       reject(error.code === 'EADDRINUSE' ? new PortInUseError(port) : error)
     }
     server.once('error', onError)
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, host, () => {
       server.off('error', onError)
       resolve()
     })

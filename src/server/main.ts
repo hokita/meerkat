@@ -15,6 +15,7 @@ export interface MeerkatConfig {
   socketPath: string
   orchDir: string
   ghCommand: string
+  tailnetHost: string | null
   staticDir: string
 }
 
@@ -22,12 +23,35 @@ const DEFAULT_PORT = 4321
 const PROJECTS_REFRESH_MS = 5000
 const GITHUB_REFRESH_MS = 60_000
 const PLAIN_PORT = /^[1-9][0-9]{0,4}$/
+const IPV4 = /^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/
+const TAILSCALE_FIRST_OCTET = 100
+const TAILSCALE_SECOND_OCTETS = { from: 64, to: 127 }
 
 function parsePort(value: string | undefined): number {
   if (value === undefined) return DEFAULT_PORT
   const port = PLAIN_PORT.test(value) ? Number(value) : 0
   if (port < 1 || port > 65535) throw new Error(`Invalid MEERKAT_PORT: ${value}`)
   return port
+}
+
+function isTailscaleAddress(value: string): boolean {
+  const octets = IPV4.exec(value)?.slice(1).map(Number)
+  if (octets === undefined || octets.some((octet) => octet > 255)) return false
+  const [first, second] = octets
+  return (
+    first === TAILSCALE_FIRST_OCTET &&
+    second !== undefined &&
+    second >= TAILSCALE_SECOND_OCTETS.from &&
+    second <= TAILSCALE_SECOND_OCTETS.to
+  )
+}
+
+function parseTailnetHost(value: string | undefined): string | null {
+  if (value === undefined) return null
+  if (!isTailscaleAddress(value)) {
+    throw new Error(`MEERKAT_TAILNET_HOST must be a Tailscale address (100.64.0.0/10): ${value}`)
+  }
+  return value
 }
 
 export function readConfig(env: NodeJS.ProcessEnv, home: string): MeerkatConfig {
@@ -38,6 +62,7 @@ export function readConfig(env: NodeJS.ProcessEnv, home: string): MeerkatConfig 
       path.join(home, '.local', 'state', 'herdr-core', 'default', 'default.sock'),
     orchDir: env.MEERKAT_ORCH_DIR ?? path.join(home, 'ghq', 'github.com', 'hokita', 'orch'),
     ghCommand: env.MEERKAT_GH_COMMAND ?? 'gh',
+    tailnetHost: parseTailnetHost(env.MEERKAT_TAILNET_HOST),
     staticDir: fileURLToPath(new URL('../web', import.meta.url)),
   }
 }
@@ -50,11 +75,11 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const projects = createProjectsService({
     orchDir: config.orchDir,
     reposRoot: path.dirname(config.orchDir),
-    board: () => supervisor.current().board,
+    herdr: () => supervisor.current(),
     github,
     now: Date.now,
   })
-  const server = createHttpServer({
+  const serverOptions = {
     supervisor,
     client,
     sender: createReplySender({ socketPath: config.socketPath }),
@@ -62,29 +87,50 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
     port: config.port,
     token: createToken(),
     staticDir: config.staticDir,
-  })
+  }
+  const server = createHttpServer(serverOptions)
+  const { tailnetHost } = config
+  const tailnet =
+    tailnetHost === null
+      ? null
+      : {
+          host: tailnetHost,
+          server: createHttpServer({ ...serverOptions, remoteHost: tailnetHost }),
+        }
+  const servers = tailnet === null ? [server] : [server, tailnet.server]
 
   supervisor.start()
   await projects.refresh()
   const projectsTimer = setInterval(() => void projects.refresh(), PROJECTS_REFRESH_MS)
   void github.refresh()
   const githubTimer = setInterval(() => void github.refresh(), GITHUB_REFRESH_MS)
-  try {
-    await listen(server, config.port)
-  } catch (error) {
+  const stopTimers = (): void => {
     clearInterval(projectsTimer)
     clearInterval(githubTimer)
+  }
+  try {
+    await listen(server, config.port)
+    if (tailnet !== null) await listen(tailnet.server, config.port, tailnet.host)
+  } catch (error) {
+    stopTimers()
+    server.close()
     await supervisor.stop()
     throw error
   }
   console.log(`Meerkat on http://localhost:${config.port}`)
+  if (tailnet !== null) console.log(`Read-only on http://${tailnet.host}:${config.port}`)
 
   const shutdown = async (): Promise<void> => {
-    clearInterval(projectsTimer)
-    clearInterval(githubTimer)
+    stopTimers()
     await supervisor.stop()
-    server.close(() => process.exit(0))
-    server.closeAllConnections()
+    let open = servers.length
+    for (const each of servers) {
+      each.close(() => {
+        open -= 1
+        if (open === 0) process.exit(0)
+      })
+      each.closeAllConnections()
+    }
   }
   process.once('SIGINT', () => void shutdown())
   process.once('SIGTERM', () => void shutdown())

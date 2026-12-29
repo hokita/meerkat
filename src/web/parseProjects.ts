@@ -1,4 +1,5 @@
 import { isRecord } from '../shared/guards'
+import type { HerdrConnection } from '../shared/types'
 import {
   PROJECT_STATUSES,
   type Lane,
@@ -102,10 +103,17 @@ function isSource(value: unknown): value is SourceState {
   }
 }
 
+const HERDR_STATES: readonly unknown[] = ['connecting', 'connected', 'disconnected']
+
+function isHerdr(value: unknown): value is HerdrConnection {
+  return HERDR_STATES.includes(value)
+}
+
 export function parseProjects(body: unknown): ProjectsView | null {
   if (!isRecord(body)) return null
-  const { waiting, lanes, quiet, sources } = body
+  const { waiting, lanes, quiet, herdr, sources } = body
   if (
+    !isHerdr(herdr) ||
     !isListOf(waiting, isWaitingItem) ||
     !isListOf(lanes, isLane) ||
     !isListOf(quiet, isText) ||
@@ -113,5 +121,5 @@ export function parseProjects(body: unknown): ProjectsView | null {
   ) {
     return null
   }
-  return { waiting, lanes, quiet, sources }
+  return { waiting, lanes, quiet, herdr, sources }
 }

@@ -1,9 +1,27 @@
-import type { ProjectCard } from '../shared/projects'
+import type { ProjectCard, WorkerChip } from '../shared/projects'
 import { pullLabel, pullNeedsAttention, statusLabel, workerLabel } from './projectLabels'
 
 interface ProjectCardViewProps {
   card: ProjectCard
-  onOpenSession: (address: string) => void
+  onOpenSession?: (address: string) => void
+}
+
+const STUCK: ReadonlySet<WorkerChip['status']> = new Set(['blocked', 'error'])
+
+function WorkerView({
+  worker,
+  onOpenSession,
+}: {
+  worker: WorkerChip
+  onOpenSession?: (address: string) => void
+}) {
+  const className = `pill ${STUCK.has(worker.status) ? 'pill-error' : 'pill-idle'}`
+  if (onOpenSession === undefined) return <span className={className}>{workerLabel(worker)}</span>
+  return (
+    <button type="button" className={className} onClick={() => onOpenSession(worker.address)}>
+      {workerLabel(worker)}
+    </button>
+  )
 }
 
 function planName(index: number): string {
@@ -34,15 +52,7 @@ export function ProjectCardView({ card, onOpenSession }: ProjectCardViewProps) {
             {pullLabel(pull)}
           </a>
         ))}
-        {worker !== null && (
-          <button
-            type="button"
-            className="pill pill-idle"
-            onClick={() => onOpenSession(worker.address)}
-          >
-            {workerLabel(worker)}
-          </button>
-        )}
+        {worker !== null && <WorkerView worker={worker} onOpenSession={onOpenSession} />}
         {card.plans.map((plan, i) => (
           <a key={plan} className="pill pill-idle" href={plan} target="_blank" rel="noreferrer">
             {planName(i)}

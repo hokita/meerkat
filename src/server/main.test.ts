@@ -23,6 +23,30 @@ describe('readConfig', () => {
     expect(readConfig({ MEERKAT_ORCH_DIR: '/tmp/orch' }, '/Users/u').orchDir).toBe('/tmp/orch')
   })
 
+  it('listens on a tailnet address only when MEERKAT_TAILNET_HOST names one', () => {
+    expect(readConfig({}, '/Users/u').tailnetHost).toBeNull()
+    expect(readConfig({ MEERKAT_TAILNET_HOST: '100.64.0.1' }, '/Users/u').tailnetHost).toBe(
+      '100.64.0.1'
+    )
+    expect(readConfig({ MEERKAT_TAILNET_HOST: '100.127.255.254' }, '/Users/u').tailnetHost).toBe(
+      '100.127.255.254'
+    )
+  })
+
+  it.each([
+    '0.0.0.0',
+    '192.168.1.20',
+    '100.128.0.1',
+    '100.63.255.255',
+    '100.64.0',
+    'host.ts.net',
+    '',
+  ])('refuses %j as a tailnet address', (value) => {
+    expect(() => readConfig({ MEERKAT_TAILNET_HOST: value }, '/Users/u')).toThrow(
+      `MEERKAT_TAILNET_HOST must be a Tailscale address (100.64.0.0/10): ${value}`
+    )
+  })
+
   it('runs gh from PATH unless MEERKAT_GH_COMMAND names another program', () => {
     expect(readConfig({}, '/Users/u').ghCommand).toBe('gh')
     expect(readConfig({ MEERKAT_GH_COMMAND: '/tmp/fake-gh' }, '/Users/u').ghCommand).toBe(

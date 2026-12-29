@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { BoardView, Card } from '../../shared/types.js'
+import type { BoardView, Card, HerdrConnection } from '../../shared/types.js'
 import type { GithubReading } from './github-source.js'
 import { createProjectsService } from './service.js'
 
@@ -27,17 +27,28 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-function service(board: BoardView = emptyBoard, github: GithubReading = { state: 'loading' }) {
+function service(
+  board: BoardView = emptyBoard,
+  github: GithubReading = { state: 'loading' },
+  herdr: HerdrConnection = 'connected'
+) {
   return createProjectsService({
     orchDir: dir,
     reposRoot: dir,
-    board: () => board,
+    herdr: () => ({ herdr, board }),
     github: { current: () => github },
     now: () => Date.parse('2026-12-22T00:00:00Z'),
   })
 }
 
 describe('createProjectsService', () => {
+  it('reports whether Herdr is reachable, so worker chips can be marked stale', () => {
+    expect(service().view().herdr).toBe('connected')
+    expect(service(emptyBoard, { state: 'loading' }, 'disconnected').view().herdr).toBe(
+      'disconnected'
+    )
+  })
+
   it('reports both files as missing before they exist', async () => {
     const projects = service()
 
@@ -47,6 +58,7 @@ describe('createProjectsService', () => {
       waiting: [],
       lanes: [],
       quiet: [],
+      herdr: 'connected',
       sources: [
         { source: 'tasks', state: 'missing', path: join(dir, 'TASKS.md') },
         { source: 'waiting', state: 'missing', path: join(dir, 'WAITING.json') },

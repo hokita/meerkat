@@ -13,7 +13,7 @@ import { WaitingList } from './WaitingList'
 
 interface ProjectsBoardProps {
   projects: ProjectsState
-  onOpenSession: (address: string) => void
+  onOpenSession?: (address: string) => void
   clock: (ms: number) => string
 }
 
@@ -32,7 +32,7 @@ function Column({
 }: {
   lane: Lane
   status: ProjectStatus
-  onOpenSession: (address: string) => void
+  onOpenSession?: (address: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const cards = lane.cards.filter((card) => card.status === status)
@@ -63,7 +63,7 @@ function LaneView({
   onOpenSession,
 }: {
   lane: Lane
-  onOpenSession: (address: string) => void
+  onOpenSession?: (address: string) => void
 }) {
   const name = laneName(lane)
   const id = `lane-${name}`
@@ -95,7 +95,7 @@ function Board({
   clock,
 }: {
   view: ProjectsView
-  onOpenSession: (address: string) => void
+  onOpenSession?: (address: string) => void
   clock: (ms: number) => string
 }) {
   return (
