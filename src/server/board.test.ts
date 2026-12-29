@@ -8,7 +8,7 @@ import {
   applyTitle,
   boardFromAgents,
   bumpEpoch,
-  columnOf,
+  groupOf,
   expireReplies,
   repoName,
   toView,
@@ -35,14 +35,14 @@ function snapshot(agents: HcAgent[]): HcAgent[] {
   return agents
 }
 
-describe('columnOf', () => {
-  it('maps statuses to columns', () => {
-    expect(columnOf('blocked')).toBe('waiting')
-    expect(columnOf('done')).toBe('done')
-    expect(columnOf('working')).toBe('working')
-    expect(columnOf('idle')).toBe('idle')
-    expect(columnOf('error')).toBe('waiting')
-    expect(columnOf('unknown')).toBe('idle')
+describe('groupOf', () => {
+  it('maps statuses to groups', () => {
+    expect(groupOf('blocked')).toBe('waiting')
+    expect(groupOf('done')).toBe('done')
+    expect(groupOf('working')).toBe('working')
+    expect(groupOf('idle')).toBe('idle')
+    expect(groupOf('error')).toBe('waiting')
+    expect(groupOf('unknown')).toBe('idle')
   })
 })
 

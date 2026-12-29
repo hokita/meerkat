@@ -8,8 +8,6 @@
   --muted: #6b6b64;
   --attention-bg: #fde8c8;
   --attention-fg: #8a4b00;
-  --working-bg: #dbe8fb;
-  --working-fg: #174a9c;
   --idle-bg: #e8e8e4;
   --idle-fg: #55554f;
   --banner-bg: #fff1d6;
@@ -28,8 +26,6 @@
     --muted: #9a9a92;
     --attention-bg: #4a3213;
     --attention-fg: #ffc980;
-    --working-bg: #19305a;
-    --working-fg: #a9c8ff;
     --idle-bg: #33332f;
     --idle-fg: #b5b5ad;
     --banner-bg: #3d2f12;

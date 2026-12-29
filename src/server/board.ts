@@ -1,4 +1,4 @@
-import type { AgentStatus, BoardView, Card, Column } from '../shared/types.js'
+import type { AgentStatus, BoardView, Card, Group } from '../shared/types.js'
 import type { HcAgent } from './hc/protocol.js'
 
 export interface BoardState {
@@ -10,7 +10,7 @@ const UNKNOWN_REPO = '(unknown)'
 const UNNAMED = '(unnamed)'
 const REPLY_VISIBLE_MS = 600_000
 
-export function columnOf(status: AgentStatus): Column {
+export function groupOf(status: AgentStatus): Group {
   if (status === 'blocked' || status === 'error') return 'waiting'
   if (status === 'done') return 'done'
   if (status === 'working') return 'working'
@@ -176,7 +176,7 @@ function compareText(a: string, b: string): number {
 
 export function toView(state: BoardState): BoardView {
   const view: BoardView = { waiting: [], done: [], working: [], idle: [] }
-  for (const card of state.cards.values()) view[columnOf(card.status)].push(card)
+  for (const card of state.cards.values()) view[groupOf(card.status)].push(card)
   view.waiting.sort(bySince)
   view.done.sort(bySince)
   view.working.sort(bySince)
