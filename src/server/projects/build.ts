@@ -69,12 +69,7 @@ function taskStatus(row: TaskRow, plans: readonly string[], worker: Card | undef
 function taskCards(row: TaskRow, index: number, input: ProjectsInput): Placed[] {
   const worker = input.sessions.find((session) => namesSession(row.workers, session))
   const linked = input.waiting.filter((item) => waitingFor(row, worker, item))
-  const plans = [
-    ...new Set([
-      ...row.plans,
-      ...linked.flatMap((item) => (item.plan === null ? [] : [item.plan])),
-    ]),
-  ]
+  const plans = [...new Set([...row.plans, ...planLinks(linked)])]
   const card = {
     title: row.task,
     ...taskStatus(row, plans, worker),
@@ -92,15 +87,20 @@ function taskCards(row: TaskRow, index: number, input: ProjectsInput): Placed[] 
   return repos.map((repo) => ({ repo, card: { id: `task:${index}:${repo ?? ''}`, ...card } }))
 }
 
-function sessionCard(session: Card): ProjectCard {
+function planLinks(items: readonly WaitingItem[]): string[] {
+  return items.flatMap((item) => (item.plan === null ? [] : [item.plan]))
+}
+
+function sessionCard(session: Card, waiting: readonly WaitingItem[]): ProjectCard {
   const stuck = STUCK_WORKER.has(session.status)
+  const linked = waiting.filter((item) => item.task !== null && namesSession([item.task], session))
   return {
     id: `session:${session.address}`,
     title: session.title ?? session.name ?? session.address,
     status: stuck ? 'blocked' : 'in_progress',
     reason: stuck ? `worker ${session.status}` : null,
-    waiting: [],
-    plans: [],
+    waiting: linked.map((item) => item.n),
+    plans: [...new Set(planLinks(linked))],
     pulls: [],
     worker: workerChip(session),
     date: null,
@@ -169,6 +169,6 @@ export function buildProjects(input: ProjectsInput): BuiltProjects {
   const unlinked = input.sessions
     .filter((session) => session.name !== null && SHOWN_UNLINKED_WORKER.has(session.status))
     .filter((session) => !linkedWorkers.has(session.address))
-    .map((session) => ({ repo: laneFor(session.repo), card: sessionCard(session) }))
+    .map((session) => ({ repo: laneFor(session.repo), card: sessionCard(session, input.waiting) }))
   return { waiting: [...input.waiting], lanes: toLanes([...placed, ...unlinked]) }
 }

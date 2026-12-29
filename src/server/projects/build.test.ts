@@ -192,6 +192,24 @@ describe('buildProjects', () => {
     ])
   })
 
+  it('badges a standalone worker card with waiting items that name it and ranks its lane first', () => {
+    const view = buildProjects({
+      tasks: [task({ repos: ['lynx'], date: '2026-12-20' })],
+      waiting: [
+        waiting(5, { task: 'heron-ask', plan: 'https://claude.ai/artifact/W5' }),
+        waiting(6, { task: 't6' }),
+      ],
+      sessions: [session('t6', 'working', { name: 'heron-ask', repo: 'heron' })],
+    })
+
+    expect(view.lanes.map((lane) => lane.repo)).toEqual(['heron', 'lynx'])
+    expect(view.lanes[0]?.cards[0]).toMatchObject({
+      id: 'session:t6',
+      waiting: [5, 6],
+      plans: ['https://claude.ai/artifact/W5'],
+    })
+  })
+
   it('files a worker running in a worktree folder under its repo lane', () => {
     const view = buildProjects({
       tasks: [task({ workers: ['t1'] })],
