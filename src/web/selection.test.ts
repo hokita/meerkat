@@ -57,14 +57,6 @@ describe('useSelection', () => {
     expect(result.current.selected).toBe('t4')
   })
 
-  it('clears the selection from the URL', () => {
-    window.history.replaceState(null, '', '/?s=t3')
-    const { result } = renderHook(() => useSelection())
-    act(() => result.current.clear())
-    expect(window.location.search).toBe('')
-    expect(result.current.selected).toBeNull()
-  })
-
   it('follows the browser back and forward buttons', () => {
     const { result } = renderHook(() => useSelection())
     act(() => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { BoardView } from '../shared/types'
+import { withView } from './view'
 
 const PARAM = 's'
 
@@ -30,6 +31,7 @@ interface Selection {
   select: (address: string) => void
   preselect: (address: string) => void
   clear: () => void
+  forget: () => void
 }
 
 function urlWith(address: string | null): string {
@@ -62,9 +64,12 @@ export function useSelection(): Selection {
   }, [])
 
   const clear = useCallback(() => {
-    window.history.replaceState(null, '', urlWith(null))
+    const search = withView(withSelection(window.location.search, null), 'sessions')
+    window.history.replaceState(null, '', `${window.location.pathname}${search}`)
     setSelected(null)
   }, [])
 
-  return { selected, select, preselect, clear }
+  const forget = useCallback(() => setSelected(null), [])
+
+  return { selected, select, preselect, clear, forget }
 }

@@ -37,7 +37,7 @@ function changeStatus(meerkat: Meerkat, address: string, state: string): void {
 test.use({ initialCore: { terminals: initialTerminals } })
 
 test('shows sessions in groups', async ({ page, meerkat }) => {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(page.locator('section.group h2 > span:first-child')).toHaveText([
     'Waiting for you',
     'Done',
@@ -69,7 +69,7 @@ async function visibleTextSizes(page: Page): Promise<string[]> {
 }
 
 test('group headings are in sentence case', async ({ page, meerkat }) => {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   for (const heading of await page.locator('section.group h2').all()) {
     await expect(heading).toHaveCSS('text-transform', 'none')
   }
@@ -77,7 +77,7 @@ test('group headings are in sentence case', async ({ page, meerkat }) => {
 
 test('the list and the open pane use at most four font sizes', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.idle.address, 'output')
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(page.locator('button.row').first()).toBeVisible()
   const board = await visibleTextSizes(page)
   expect(board.length, board.join(', ')).toBeLessThanOrEqual(4)
@@ -105,7 +105,7 @@ test('the list and the open pane use one radius plus full-round pills', async ({
   meerkat,
 }) => {
   meerkat.fake.setRead(agents.idle.address, 'output')
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(page.locator('button.row').first()).toBeVisible()
   const board = await visibleRadii(page)
   await page.getByRole('button', { name: /idle-one/ }).click()
@@ -116,7 +116,7 @@ test('the list and the open pane use one radius plus full-round pills', async ({
 })
 
 test('shows an error session in Waiting for you', async ({ page, meerkat }) => {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(group(page, 'Idle').getByRole('button', { name: /idle-one/ })).toBeVisible()
   changeStatus(meerkat, agents.idle.address, 'error')
   const card = group(page, 'Waiting for you').getByRole('button', { name: /idle-one/ })
@@ -125,7 +125,7 @@ test('shows an error session in Waiting for you', async ({ page, meerkat }) => {
 })
 
 test('moves a card when status changes', async ({ page, meerkat }) => {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(group(page, 'Working').getByRole('button', { name: /working-one/ })).toBeVisible()
   changeStatus(meerkat, agents.working.address, 'blocked')
   await expect(
@@ -141,7 +141,7 @@ test('moves a card when status changes', async ({ page, meerkat }) => {
 })
 
 test('stacks the groups in one list that fits the width', async ({ page, meerkat }) => {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   const groups = page.locator('section.group')
   await expect(groups).toHaveCount(4)
   for (const [width, height] of [
@@ -173,7 +173,7 @@ test.describe('with a long name and title', () => {
 
   test('wraps them on a phone instead of scrolling sideways', async ({ page, meerkat }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
     const row = page.getByRole('button', { name: /a-very-long-session-name/ })
     await expect(row).toContainText('bookmark sync worker and its tests')
     const fits: unknown = await page.evaluate(
@@ -188,7 +188,7 @@ test('pane stays on a session that moves from Waiting for you to Done', async ({
   meerkat,
 }) => {
   meerkat.fake.setRead(agents.blocked.address, 'question')
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await group(page, 'Waiting for you')
     .getByRole('button', { name: /blocked-one/ })
     .click()
@@ -204,7 +204,7 @@ test('pane stays on a session that moves from Waiting for you to Done', async ({
 
 test('opens output', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.working.address, 'hello \x1b[32mworld\x1b[0m <b>x</b>')
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await page.getByRole('button', { name: /working-one/ }).click()
   const pane = page.getByRole('region', { name: /^Session / })
   await expect(pane.locator('pre')).toHaveText('hello world <b>x</b>')
@@ -214,12 +214,12 @@ test('opens output', async ({ page, meerkat }) => {
 test('opens a session beside the list and keeps it in the URL', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.working.address, 'output')
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   const row = page.getByRole('button', { name: /working-one/ })
   await row.click()
   const pane = page.getByRole('region', { name: 'Session working-one' })
   await expect(pane.locator('pre')).toHaveText('output')
-  await expect(page).toHaveURL(/\?s=t3$/)
+  await expect(page).toHaveURL(/[?&]s=t3$/)
   await expect(row).toHaveAttribute('aria-current', 'true')
   await expect(row).toBeFocused()
   const [list, open] = await Promise.all([group(page, 'Working').boundingBox(), pane.boundingBox()])
@@ -235,7 +235,7 @@ test('Tab walks from the list into the pane and Shift+Tab back, with no trap', a
   meerkat,
 }) => {
   meerkat.fake.setRead(agents.working.address, 'output')
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await page.getByRole('button', { name: /working-one/ }).click()
   const refresh = page.getByRole('button', { name: 'Refresh' })
   await expect(page.getByRole('region', { name: 'Output' }).locator('pre')).toHaveText('output')
@@ -247,12 +247,11 @@ test('Tab walks from the list into the pane and Shift+Tab back, with no trap', a
     if (onRefresh === true) break
   }
   await expect(refresh).toBeFocused()
-  for (let press = 0; press < 10; press += 1) {
+  let inList: unknown = false
+  for (let press = 0; press < 10 && inList !== true; press += 1) {
     await page.keyboard.press('Shift+Tab')
+    inList = await page.evaluate("document.activeElement?.closest('.inbox-list') !== null")
   }
-  const inList: unknown = await page.evaluate(
-    "document.activeElement?.closest('.inbox-list') !== null"
-  )
   expect(inList).toBe(true)
 })
 
@@ -261,7 +260,7 @@ test.describe('on a phone', () => {
 
   test('the list opens a detail page with a way back to the row', async ({ page, meerkat }) => {
     meerkat.fake.setRead(agents.working.address, 'output')
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
     const row = page.getByRole('button', { name: /working-one/ })
     await row.click()
     const pane = page.getByRole('region', { name: 'Session working-one' })
@@ -276,7 +275,7 @@ test.describe('on a phone', () => {
 
   test('Escape and the browser back button return to the list', async ({ page, meerkat }) => {
     meerkat.fake.setRead(agents.working.address, 'output')
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
     const row = page.getByRole('button', { name: /working-one/ })
     await row.click()
     const pane = page.getByRole('region', { name: 'Session working-one' })
@@ -318,7 +317,7 @@ test('a link to an address Herdr does not have says so and offers the list', asy
 test('session closes while output is open', async ({ page, meerkat }) => {
   const address = agents.working.address
   meerkat.fake.setRead(address, 'output')
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await page.getByRole('button', { name: /working-one/ }).click()
   await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText('output')
   const remaining = Object.values(agents).filter((terminal) => terminal.address !== address)
@@ -333,7 +332,7 @@ test('session closes while output is open', async ({ page, meerkat }) => {
 })
 
 test('survives a Herdr restart', async ({ page, meerkat }) => {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(page.getByRole('button', { name: /idle-one/ })).toBeVisible()
   const banner = page.getByText('Herdr is not reachable — showing last known state')
   await meerkat.fake.stop()
@@ -348,7 +347,7 @@ test('keeps stale cards at full opacity with a dashed border while Herdr is down
   page,
   meerkat,
 }) => {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   const card = page.getByRole('button', { name: /idle-one/ })
   await expect(card).toHaveCSS('border-top-style', 'solid')
   await meerkat.fake.stop()
@@ -368,7 +367,7 @@ test.describe('with 60 sessions', () => {
   test.use({ initialCore: { terminals: many } })
 
   test('renders 60 sessions', async ({ page, meerkat }) => {
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
     await expect(page.locator('button.row')).toHaveCount(60)
     const subscribes = meerkat.fake.received.filter((entry) => entry.method === 'events.subscribe')
     expect(subscribes).toEqual([{ method: 'events.subscribe', params: {} }])
@@ -378,7 +377,7 @@ test.describe('with 60 sessions', () => {
     const last = many.at(-1)
     if (last === undefined) throw new Error('no sessions')
     meerkat.fake.setRead(last.address, 'many output')
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
     await page.getByRole('button', { name: /many-59/ }).click()
     await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText(
       'many output'
@@ -402,7 +401,7 @@ test.describe('with progress reads', () => {
     page,
     meerkat,
   }) => {
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
     await group(page, 'Working')
       .getByRole('button', { name: /working-one/ })
       .click()
@@ -420,7 +419,7 @@ test.describe('with progress reads', () => {
     page,
     meerkat,
   }) => {
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
     await group(page, 'Working')
       .getByRole('button', { name: /working-one/ })
       .click()
@@ -441,7 +440,7 @@ test.describe('with progress reads', () => {
 
 test('only read methods reach hc', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.working.address, 'text')
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await page.getByRole('button', { name: /working-one/ }).click()
   await expect(page.getByRole('region', { name: /^Session / }).locator('pre')).toHaveText('text')
   changeStatus(meerkat, agents.working.address, 'done')
@@ -457,27 +456,27 @@ test('opens the session that has waited longest on a wide screen, without a hist
 }) => {
   meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(page.getByRole('region', { name: 'Session blocked-one' })).toBeVisible()
-  await expect(page).toHaveURL(/\?s=t2$/)
+  await expect(page).toHaveURL(/[?&]s=t2$/)
   await page.getByRole('button', { name: /working-one/ }).click()
   await expect(page.getByRole('region', { name: 'Session working-one' })).toBeVisible()
-  await expect(page).toHaveURL(/\?s=t3$/)
+  await expect(page).toHaveURL(/[?&]s=t3$/)
   await page.goBack()
   await expect(page).toHaveURL('about:blank')
 })
 
 test('leaves the list in view on a phone', async ({ page, meerkat }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(page.getByRole('button', { name: /blocked-one/ })).toBeVisible()
   await expect(page.getByRole('region', { name: /^Session / })).toBeHidden()
-  await expect(page).toHaveURL(meerkat.baseURL + '/')
+  await expect(page).toHaveURL(meerkat.sessionsURL)
 })
 
 test('a waiting row shows the question of its prompt', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(page.getByRole('button', { name: /blocked-one/ })).toContainText(
     'Bash command: Do you want to proceed?'
   )
@@ -488,7 +487,7 @@ test('a waiting row shows the question of its prompt', async ({ page, meerkat })
 })
 
 test('the header says how many sessions need you', async ({ page, meerkat }) => {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await expect(page.locator('header.app-header')).toContainText('1 needs you · 1 working')
   changeStatus(meerkat, agents.blocked.address, 'done')
   await expect(page.locator('header.app-header')).toContainText('Nothing needs you · 1 working')
@@ -510,7 +509,7 @@ test.describe('while Herdr has not answered yet', () => {
     page,
     meerkat,
   }) => {
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
     await expect(page.getByRole('status')).toHaveText('Loading sessions…')
     await expect(page.getByRole('heading', { level: 2 })).toHaveCount(4)
     await expect(page.getByText(/No agent sessions yet/)).toHaveCount(0)

@@ -23,6 +23,13 @@ describe('readConfig', () => {
     expect(readConfig({ MEERKAT_ORCH_DIR: '/tmp/orch' }, '/Users/u').orchDir).toBe('/tmp/orch')
   })
 
+  it('runs gh from PATH unless MEERKAT_GH_COMMAND names another program', () => {
+    expect(readConfig({}, '/Users/u').ghCommand).toBe('gh')
+    expect(readConfig({ MEERKAT_GH_COMMAND: '/tmp/fake-gh' }, '/Users/u').ghCommand).toBe(
+      '/tmp/fake-gh'
+    )
+  })
+
   it('ignores the old Herdr socket variable', () => {
     const config = readConfig({ MEERKAT_HERDR_SOCKET: '/tmp/old.sock' }, '/Users/u')
     expect(config.socketPath).toBe('/Users/u/.local/state/herdr-core/default/default.sock')
