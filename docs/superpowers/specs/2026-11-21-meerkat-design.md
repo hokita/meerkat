@@ -1,5 +1,7 @@
 # Meerkat — design
 
+Implemented in #1. Layout superseded by #27–#30: one grouped list and a pane replace the columns, cards and drawer.
+
 Date: 2026-11-21. Status: approved by the user on 2026-11-21 (layout, scope, Mac-only access).
 Items marked **(my call)** were decided by the implementer, not the user, and are open to correction.
 

@@ -1,5 +1,7 @@
 # Port Meerkat to desktop Herdr (herdr-core): survey and design
 
+Implemented in #14. Layout superseded by #27–#30: one grouped list and a pane replace the columns and cards.
+
 Date: 2026-12-12. Status: approved by the user on 2026-12-12 (decisions below). Sources: the installed `hc` 0.1.23
 (`hc --skill`, `hc --help`, `hc <cmd> --help`, `hc schema`), `herdr-app --skill` and `herdr-app commands`,
 plus read-only probes of the user's running core (`hc ls`, `hc get`, `hc read`, `hc events`,

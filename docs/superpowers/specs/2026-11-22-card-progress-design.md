@@ -1,5 +1,7 @@
 # Card progress: design
 
+Implemented in #4 and #7. Layout superseded by #27–#30: progress shows in the pane header, not on cards.
+
 Status: approved by the user on 2026-11-22 (option A of A/B/C).
 
 ## Why
