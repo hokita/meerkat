@@ -13,6 +13,9 @@ const MCP_TOOL_CALL = '(MCP)('
 const SHORTCUTS_FOOTER = '? for shortcuts'
 const BOX_DRAWING_ONLY = /^[─-╿ ]+$/
 const SPINNER_LINE = /^[·✢✳✶✻✽⠀-⣿] /
+const HINT_KEY = String.raw`(?:Esc|Enter|Tab\/Arrow keys|Tab|Space|ctrl\+\w|shift\+\w+|↑\/↓|←\/→)`
+const HINT_PART = String.raw`${HINT_KEY} to [a-z][a-z ]*`
+const KEY_HINT_FOOTER = new RegExp(String.raw`^\s*${HINT_PART}(?: · ${HINT_PART})*\s*$`)
 
 function normalizeLine(line: string): string {
   return line.replaceAll('\u00a0', ' ').trimEnd()
@@ -37,6 +40,10 @@ function isChrome(line: string): boolean {
     trimmed.startsWith(SHORTCUTS_FOOTER) ||
     SPINNER_LINE.test(line)
   )
+}
+
+function showsDialog(lines: readonly string[]): boolean {
+  return lines.some((line) => KEY_HINT_FOOTER.test(line))
 }
 
 export function isVolatileLine(line: string): boolean {
@@ -90,7 +97,7 @@ export function extractProgress(text: string, opts: ExtractOptions = {}): string
     const last = blocks.findLast((block) => !block.isToolCall && block.text !== '')
     return last ? cap(last.text) : null
   }
-  if (opts.markerOnly === true) return null
+  if (opts.markerOnly === true || showsDialog(lines)) return null
   const fallback = lines.findLast((line) => line.trim() !== '' && !isChrome(line))
   return fallback === undefined ? null : cap(collapse(fallback))
 }
