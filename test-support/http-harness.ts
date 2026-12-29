@@ -4,6 +4,7 @@ import http from 'node:http'
 import net, { type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { ProjectsView } from '../src/shared/projects.js'
 import type { BoardView, Card } from '../src/shared/types.js'
 import { createToken } from '../src/server/guard.js'
 import { createHcClient } from '../src/server/hc/client.js'
@@ -123,8 +124,10 @@ export interface Harness {
   token: string
 }
 
+const emptyProjects: ProjectsView = { waiting: [], lanes: [], sources: [] }
+
 export async function harness(
-  opts: { state?: SupervisorState; heartbeatMs?: number } = {}
+  opts: { state?: SupervisorState; heartbeatMs?: number; projects?: ProjectsView } = {}
 ): Promise<Harness> {
   const fake = await startFakeHc({
     terminals: [],
@@ -149,6 +152,7 @@ export async function harness(
     supervisor: stub,
     client: createHcClient({ socketPath: fake.socketPath, timeoutMs: 500 }),
     sender: createReplySender({ socketPath: fake.socketPath, timeoutMs: 500 }),
+    projects: { view: () => opts.projects ?? emptyProjects },
     port,
     token,
     staticDir,

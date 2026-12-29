@@ -1,0 +1,163 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { BoardView, Card } from '../../shared/types.js'
+import { createProjectsService } from './service.js'
+
+const emptyBoard: BoardView = { waiting: [], done: [], working: [], idle: [] }
+
+const TASKS = [
+  '| Date | Agent name | Repo | Workspace | Task | Status | Result |',
+  '|---|---|---|---|---|---|---|',
+  '| 2026-12-10 | t9 | lynx | lynx-search | Add search | running | |',
+  '',
+].join('\n')
+
+let dir = ''
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'meerkat-projects-'))
+})
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
+
+function service(board: BoardView = emptyBoard) {
+  return createProjectsService({
+    orchDir: dir,
+    reposRoot: dir,
+    board: () => board,
+    now: () => 1000,
+  })
+}
+
+describe('createProjectsService', () => {
+  it('reports both files as missing before they exist', async () => {
+    const projects = service()
+
+    await projects.refresh()
+
+    expect(projects.view()).toEqual({
+      waiting: [],
+      lanes: [],
+      sources: [
+        { source: 'tasks', state: 'missing', path: join(dir, 'TASKS.md') },
+        { source: 'waiting', state: 'missing', path: join(dir, 'WAITING.json') },
+      ],
+    })
+  })
+
+  it('builds lanes from TASKS.md, WAITING.json and the live sessions', async () => {
+    await writeFile(join(dir, 'TASKS.md'), TASKS)
+    await writeFile(
+      join(dir, 'WAITING.json'),
+      JSON.stringify({ items: [{ n: 3, text: 'Pick one', task: 't9' }] })
+    )
+    const board: BoardView = {
+      ...emptyBoard,
+      working: [
+        {
+          address: 't9',
+          where: null,
+          name: 'lynx-search',
+          repo: 'lynx',
+          title: null,
+          status: 'working',
+          since: 0,
+          sinceIsLowerBound: false,
+          progress: null,
+          agent: 'claude-code',
+          statusEpoch: 0,
+          lastReply: null,
+          question: null,
+        },
+      ],
+    }
+    const projects = service(board)
+
+    await projects.refresh()
+    const view = projects.view()
+
+    expect(view.sources).toEqual([
+      { source: 'tasks', state: 'ok', checkedAt: 1000 },
+      { source: 'waiting', state: 'ok', checkedAt: 1000 },
+    ])
+    expect(view.waiting.map((item) => item.n)).toEqual([3])
+    expect(view.lanes[0]?.cards[0]).toMatchObject({
+      title: 'Add search',
+      waiting: [3],
+      worker: { address: 't9', status: 'working' },
+    })
+  })
+
+  it('keeps the last good waiting list and reports the error when WAITING.json breaks', async () => {
+    const path = join(dir, 'WAITING.json')
+    await writeFile(path, JSON.stringify({ items: [{ n: 3, text: 'Pick one' }] }))
+    const projects = service()
+    await projects.refresh()
+
+    await writeFile(path, JSON.stringify({ items: [{ n: 3 }] }))
+    await projects.refresh()
+    const view = projects.view()
+
+    expect(view.waiting.map((item) => item.n)).toEqual([3])
+    expect(view.sources[1]).toEqual({
+      source: 'waiting',
+      state: 'invalid',
+      error: 'item 1: text must not be empty',
+    })
+  })
+
+  it('keeps the last good tasks and reports the error when TASKS.md loses its table', async () => {
+    const path = join(dir, 'TASKS.md')
+    await writeFile(path, TASKS)
+    const projects = service()
+    await projects.refresh()
+
+    await writeFile(path, '# Tasks\n\nmid-edit\n')
+    await projects.refresh()
+    const view = projects.view()
+
+    expect(view.lanes.map((lane) => lane.repo)).toEqual(['lynx'])
+    expect(view.sources[0]).toEqual({
+      source: 'tasks',
+      state: 'invalid',
+      error: 'no table with Date, Agent name, Repo, Workspace, Task, Status and Result columns',
+    })
+  })
+
+  it('files a worker in a git worktree folder under the repo that owns the worktree', async () => {
+    const run = promisify(execFile)
+    const lynx = join(dir, 'lynx')
+    await mkdir(lynx)
+    const git = (...args: string[]) =>
+      run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: lynx })
+    await git('init', '-q', '-b', 'main')
+    await git('commit', '-q', '--allow-empty', '-m', 'start')
+    await git('worktree', 'add', '-q', join(dir, 'lynx-feature-x'), '-b', 'feature-x')
+    const worker: Card = {
+      address: 't5',
+      where: null,
+      name: 'feature-x',
+      repo: 'lynx-feature-x',
+      title: null,
+      status: 'working',
+      since: 0,
+      sinceIsLowerBound: false,
+      progress: null,
+      agent: 'claude-code',
+      statusEpoch: 0,
+      lastReply: null,
+      question: null,
+    }
+    const projects = service({ ...emptyBoard, working: [worker] })
+
+    await projects.refresh()
+
+    expect(projects.view().lanes.map((lane) => lane.repo)).toEqual(['lynx'])
+  })
+})
