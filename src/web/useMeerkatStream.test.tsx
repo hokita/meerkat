@@ -3,29 +3,58 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardView } from '../shared/types'
 import { useMeerkatStream } from './useMeerkatStream'
 
-type Listener = (event: { data?: string }) => void
+type SourceListener =
+  EventListenerOrEventListenerObject | ((this: EventSource, event: MessageEvent) => unknown)
 
-class StubEventSource {
+class StubEventSource implements EventSource {
+  static readonly CONNECTING = 0
+  static readonly OPEN = 1
+  static readonly CLOSED = 2
   static instances: StubEventSource[] = []
-  url: string
-  closed = false
+  readonly CONNECTING = 0
+  readonly OPEN = 1
+  readonly CLOSED = 2
+  readonly url: string
+  readonly withCredentials = false
   readyState = 0
-  listeners = new Map<string, Listener[]>()
+  closed = false
+  onopen: EventSource['onopen'] = null
+  onmessage: EventSource['onmessage'] = null
+  onerror: EventSource['onerror'] = null
+  private readonly listeners = new Map<string, SourceListener[]>()
 
-  constructor(url: string) {
-    this.url = url
+  constructor(url: string | URL) {
+    this.url = String(url)
     StubEventSource.instances.push(this)
   }
 
-  addEventListener(type: string, listener: Listener) {
+  addEventListener<K extends keyof EventSourceEventMap>(
+    type: K,
+    listener: (this: EventSource, event: EventSourceEventMap[K]) => unknown
+  ): void
+  addEventListener(
+    type: string,
+    listener: (this: EventSource, event: MessageEvent) => unknown
+  ): void
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject): void
+  addEventListener(type: string, listener: SourceListener): void {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
   }
 
-  removeEventListener(type: string, listener: Listener) {
+  removeEventListener(type: string, listener: SourceListener): void {
     this.listeners.set(
       type,
-      (this.listeners.get(type) ?? []).filter((l) => l !== listener)
+      (this.listeners.get(type) ?? []).filter((known) => known !== listener)
     )
+  }
+
+  dispatchEvent(event: Event): boolean {
+    const message = event instanceof MessageEvent ? event : new MessageEvent(event.type)
+    for (const listener of this.listeners.get(event.type) ?? []) {
+      if (typeof listener === 'function') listener.call(this, message)
+      else listener.handleEvent(message)
+    }
+    return true
   }
 
   close() {
@@ -39,7 +68,7 @@ class StubEventSource {
   }
 
   emit(type: string, data?: string) {
-    for (const listener of this.listeners.get(type) ?? []) listener({ data })
+    this.dispatchEvent(new MessageEvent(type, { data }))
   }
 }
 
@@ -48,7 +77,7 @@ const board: BoardView = { waiting: [], done: [], working: [], idle: [] }
 
 beforeEach(() => {
   StubEventSource.instances = []
-  globalThis.EventSource = StubEventSource as unknown as typeof EventSource
+  globalThis.EventSource = StubEventSource
 })
 
 afterEach(() => {

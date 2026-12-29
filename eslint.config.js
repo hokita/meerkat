@@ -16,6 +16,20 @@ export default tseslint.config(
   eslint.configs.recommended,
   tseslint.configs.recommended,
   {
+    files: ['**/*.ts', '**/*.tsx'],
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "TSAsExpression[expression.type='TSAsExpression'][expression.typeAnnotation.type='TSUnknownKeyword']",
+          message: 'Parse unknown values instead of double-casting',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/server/**', 'src/shared/**', 'test-support/**', 'e2e/**', '*.config.ts'],
     languageOptions: { globals: globals.node },
   },

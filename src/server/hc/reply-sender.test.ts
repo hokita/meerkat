@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { startFakeHc, type FakeHc } from '../../../test-support/fake-hc.js'
-import type { ReplyKey } from '../../shared/types.js'
 import { HcTimeoutError } from './client.js'
 import { HcProtocolError } from './protocol.js'
 import { createReplySender } from './reply-sender.js'
@@ -45,7 +44,7 @@ describe('createReplySender', () => {
   it('rejects a key outside the closed list before connecting', async () => {
     const hc = await start()
     const sender = createReplySender({ socketPath: hc.socketPath })
-    const bad = ['ctrl+c'] as unknown as ReplyKey[]
+    const bad = ['ctrl+c']
     await expect(sender.keys('t7', bad)).rejects.toThrow()
     expect(hc.connectionCount).toBe(0)
   })

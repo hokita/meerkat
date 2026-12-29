@@ -17,6 +17,12 @@ function deferred(): Deferred {
   return { resolve, reject, promise }
 }
 
+function nth<T>(items: T[], index: number): T {
+  const item = items[index]
+  if (item === undefined) throw new Error(`no item at ${index}; ${items.length} so far`)
+  return item
+}
+
 function setup() {
   const calls: string[] = []
   const pending: Deferred[] = []
@@ -57,10 +63,10 @@ describe('createProgressPoller', () => {
     ])
     await settle()
     expect(calls).toEqual(['a'])
-    pending[0]!.resolve('text a')
+    nth(pending, 0).resolve('text a')
     await settle()
     expect(calls).toEqual(['a', 'b'])
-    pending[1]!.resolve('text b')
+    nth(pending, 1).resolve('text b')
     await settle()
     expect(progress).toEqual([
       ['a', 'text a'],
@@ -76,15 +82,15 @@ describe('createProgressPoller', () => {
       { address: 'b', status: 'idle' },
     ])
     await settle()
-    pending[0]!.resolve('x')
+    nth(pending, 0).resolve('x')
     await settle()
-    pending[1]!.resolve('y')
+    nth(pending, 1).resolve('y')
     await settle()
     expect(calls).toEqual(['a', 'b'])
 
     await vi.advanceTimersByTimeAsync(10_000)
     expect(calls).toEqual(['a', 'b', 'a'])
-    pending[2]!.resolve('x')
+    nth(pending, 2).resolve('x')
     await settle()
 
     await vi.advanceTimersByTimeAsync(10_000)
@@ -99,9 +105,9 @@ describe('createProgressPoller', () => {
       { address: 'b', status: 'done' },
     ])
     await settle()
-    pending[0]!.resolve('x')
+    nth(pending, 0).resolve('x')
     await settle()
-    pending[1]!.resolve('y')
+    nth(pending, 1).resolve('y')
     await settle()
     expect(calls).toEqual(['a', 'b'])
 
@@ -117,9 +123,9 @@ describe('createProgressPoller', () => {
       { address: 'b', status: 'idle' },
     ])
     await settle()
-    pending[0]!.resolve('x')
+    nth(pending, 0).resolve('x')
     await settle()
-    pending[1]!.resolve('y')
+    nth(pending, 1).resolve('y')
     await settle()
 
     poller.sync([
@@ -128,7 +134,7 @@ describe('createProgressPoller', () => {
     ])
     await settle()
     expect(calls).toEqual(['a', 'b', 'b'])
-    pending[2]!.resolve('z')
+    nth(pending, 2).resolve('z')
     await settle()
 
     poller.sync([
@@ -145,7 +151,7 @@ describe('createProgressPoller', () => {
       active = ctx.poller
       ctx.poller.sync([{ address: 'a', status }])
       await settle()
-      ctx.pending[0]!.resolve('x')
+      nth(ctx.pending, 0).resolve('x')
       await settle()
       return ctx
     }
@@ -155,12 +161,12 @@ describe('createProgressPoller', () => {
       poller.sync([{ address: 'a', status: 'done' }])
       await settle()
       expect(calls).toEqual(['a', 'a'])
-      pending[1]!.resolve('y')
+      nth(pending, 1).resolve('y')
       await settle()
 
       await vi.advanceTimersByTimeAsync(10_000)
       expect(calls).toEqual(['a', 'a', 'a'])
-      pending[2]!.resolve('z')
+      nth(pending, 2).resolve('z')
       await settle()
 
       await vi.advanceTimersByTimeAsync(10_000)
@@ -171,7 +177,7 @@ describe('createProgressPoller', () => {
       const { poller, calls, pending } = await start('idle')
       poller.sync([{ address: 'a', status: 'done' }])
       await settle()
-      pending[1]!.resolve('y')
+      nth(pending, 1).resolve('y')
       await settle()
       await vi.advanceTimersByTimeAsync(10_000)
       expect(calls).toEqual(['a', 'a'])
@@ -181,7 +187,7 @@ describe('createProgressPoller', () => {
       const { poller, calls, pending } = await start('working')
       poller.sync([{ address: 'a', status: 'done' }])
       await settle()
-      pending[1]!.resolve('y')
+      nth(pending, 1).resolve('y')
       await settle()
       poller.sync([])
       await vi.advanceTimersByTimeAsync(10_000)
@@ -192,19 +198,19 @@ describe('createProgressPoller', () => {
       const { poller, calls, pending } = await start('working')
       poller.sync([{ address: 'a', status: 'done' }])
       await settle()
-      pending[1]!.resolve('y')
+      nth(pending, 1).resolve('y')
       await settle()
       poller.sync([{ address: 'a', status: 'working' }])
       await settle()
-      pending[2]!.resolve('z')
+      nth(pending, 2).resolve('z')
       await settle()
       poller.sync([{ address: 'a', status: 'done' }])
       await settle()
-      pending[3]!.resolve('w')
+      nth(pending, 3).resolve('w')
       await settle()
       poller.sync([{ address: 'a', status: 'working' }])
       await settle()
-      pending[4]!.resolve('v')
+      nth(pending, 4).resolve('v')
       await settle()
       await vi.advanceTimersByTimeAsync(10_000)
       expect(calls).toEqual(['a', 'a', 'a', 'a', 'a', 'a'])
@@ -221,7 +227,7 @@ describe('createProgressPoller', () => {
     for (let i = 0; i < 60; i += 1) {
       await settle()
       maxOpen = Math.max(maxOpen, calls.length - i)
-      pending[i]!.resolve('t')
+      nth(pending, i).resolve('t')
       await settle()
     }
     expect(maxOpen).toBe(1)
@@ -235,7 +241,7 @@ describe('createProgressPoller', () => {
     await settle()
     await vi.advanceTimersByTimeAsync(30_000)
     expect(calls).toEqual(['a'])
-    pending[0]!.resolve('x')
+    nth(pending, 0).resolve('x')
     await settle()
     expect(calls.length).toBeLessThanOrEqual(2)
   })
@@ -249,13 +255,13 @@ describe('createProgressPoller', () => {
       { address: 'c', status: 'working' },
     ])
     await settle()
-    pending[0]!.resolve(null)
+    nth(pending, 0).resolve(null)
     await settle()
-    pending[1]!.reject(new Error('boom'))
+    nth(pending, 1).reject(new Error('boom'))
     await settle()
     expect(calls).toEqual(['a', 'b', 'c'])
     expect(progress).toEqual([])
-    pending[2]!.resolve('ok')
+    nth(pending, 2).resolve('ok')
     await settle()
     expect(progress).toEqual([['c', 'ok']])
   })
@@ -266,7 +272,7 @@ describe('createProgressPoller', () => {
     poller.sync([{ address: 'a', status: 'working' }])
     await settle()
     poller.sync([])
-    pending[0]!.resolve('late')
+    nth(pending, 0).resolve('late')
     await settle()
     await vi.advanceTimersByTimeAsync(30_000)
     expect(progress).toEqual([])
@@ -282,7 +288,7 @@ describe('createProgressPoller', () => {
     ])
     await settle()
     poller.stop()
-    pending[0]!.resolve('late')
+    nth(pending, 0).resolve('late')
     await vi.advanceTimersByTimeAsync(30_000)
     expect(progress).toEqual([])
     expect(calls).toEqual(['a'])
@@ -319,14 +325,14 @@ describe('createProgressPoller', () => {
     active = poller
     poller.sync([{ address: 'a', status: 'working' }])
     await settle()
-    pending[0]!.resolve('first')
+    nth(pending, 0).resolve('first')
     await settle()
     expect(maxInFlight).toBe(1)
     expect(calls).toEqual(['a', 'a'])
-    pending[1]!.resolve('second')
+    nth(pending, 1).resolve('second')
     await settle()
     expect(calls).toEqual(['a', 'a', 'b'])
-    pending[2]!.resolve('third')
+    nth(pending, 2).resolve('third')
     await settle()
     expect(maxInFlight).toBe(1)
     expect(calls).toEqual(['a', 'a', 'b'])
@@ -356,10 +362,10 @@ describe('createProgressPoller', () => {
         { address: 'b', status: 'working' },
       ])
       await settle()
-      pending[0]!.resolve('x')
+      nth(pending, 0).resolve('x')
       await settle()
       expect(calls).toEqual(['a', 'b'])
-      pending[1]!.resolve('y')
+      nth(pending, 1).resolve('y')
       await settle()
       await vi.advanceTimersByTimeAsync(1)
       expect(unhandled).toEqual([])
@@ -376,10 +382,10 @@ describe('createProgressPoller', () => {
     poller.sync([{ address: 'a', status: 'done' }])
     await settle()
     expect(calls).toEqual(['a'])
-    pending[0]!.resolve('stale')
+    nth(pending, 0).resolve('stale')
     await settle()
     expect(calls).toEqual(['a', 'a'])
-    pending[1]!.resolve('fresh')
+    nth(pending, 1).resolve('fresh')
     await settle()
     expect(calls).toEqual(['a', 'a'])
   })
@@ -395,7 +401,7 @@ describe('createProgressPoller', () => {
     })
     await settle()
     expect(stopped).toBe(false)
-    pending[0]!.resolve('late')
+    nth(pending, 0).resolve('late')
     await stopping
     expect(stopped).toBe(true)
   })
@@ -404,12 +410,12 @@ describe('createProgressPoller', () => {
     active = poller
     poller.sync([{ address: 'a', status: 'blocked' }])
     await settle()
-    pending[0]!.resolve('first')
+    nth(pending, 0).resolve('first')
     await settle()
     poller.refresh('a')
     await settle()
     expect(calls).toEqual(['a', 'a'])
-    pending[1]!.resolve('after reply')
+    nth(pending, 1).resolve('after reply')
     await settle()
     expect(progress.at(-1)).toEqual(['a', 'after reply'])
   })
@@ -426,7 +432,7 @@ describe('createProgressPoller', () => {
     const { poller, calls, pending } = setup()
     poller.sync([{ address: 'a', status: 'idle' }])
     await settle()
-    pending[0]!.resolve('x')
+    nth(pending, 0).resolve('x')
     await poller.stop()
     poller.refresh('a')
     await settle()
