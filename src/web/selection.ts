@@ -31,6 +31,7 @@ interface Selection {
   select: (address: string) => void
   preselect: (address: string) => void
   clear: () => void
+  forget: () => void
 }
 
 function urlWith(address: string | null): string {
@@ -68,5 +69,7 @@ export function useSelection(): Selection {
     setSelected(null)
   }, [])
 
-  return { selected, select, preselect, clear }
+  const forget = useCallback(() => setSelected(null), [])
+
+  return { selected, select, preselect, clear, forget }
 }

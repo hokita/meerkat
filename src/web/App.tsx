@@ -23,14 +23,14 @@ export function App() {
   const projects = useProjects()
   const now = useNow()
   const { view, show } = useView()
-  const { selected, select, preselect, clear } = useSelection()
+  const { selected, select, preselect, clear, forget } = useSelection()
   const stale = herdr === 'disconnected' || stream === 'lost'
   const shown = shownBoard(board, herdr)
   const summary = shown === null ? null : needsSummary(shown)
 
   function openTab(event: MouseEvent, next: View): void {
     event.preventDefault()
-    if (next === 'projects') clear()
+    if (next === 'projects') forget()
     show(next)
   }
 

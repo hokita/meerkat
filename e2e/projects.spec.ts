@@ -145,3 +145,16 @@ test('warns on the projects board when Herdr is down', async ({ page, meerkat })
     timeout: 10_000,
   })
 })
+
+test('back from the projects tab returns to the open session', async ({ page, meerkat }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(`${meerkat.baseURL}/?view=sessions&s=t3`)
+  await expect(page.getByRole('region', { name: 'Session lynx-search' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Projects' }).click()
+  await expect(page.getByRole('region', { name: 'lynx', exact: true })).toBeVisible()
+  await page.goBack()
+
+  await expect(page).toHaveURL(/\?view=sessions&s=t3$/)
+  await expect(page.getByRole('region', { name: 'Session lynx-search' })).toBeVisible()
+})

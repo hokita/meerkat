@@ -49,4 +49,11 @@ describe('useSelection', () => {
     expect(result.current.selected).toBeNull()
     expect(window.location.search).toBe('?view=sessions')
   })
+  it('forget drops the selection and leaves the URL for the history entry', () => {
+    window.history.replaceState(null, '', '/?view=sessions&s=t3')
+    const { result } = renderHook(() => useSelection())
+    act(() => result.current.forget())
+    expect(result.current.selected).toBeNull()
+    expect(window.location.search).toBe('?view=sessions&s=t3')
+  })
 })
