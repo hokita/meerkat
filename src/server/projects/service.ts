@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import type { ProjectsView, SourceName, SourceState } from '../../shared/projects.js'
-import type { BoardView } from '../../shared/types.js'
+import type { BoardView, Card } from '../../shared/types.js'
 import { buildProjects } from './build.js'
 import { createFileSource, type FileReading } from './file-source.js'
 import { parseTasks } from './tasks.js'
 import { parseWaiting } from './waiting.js'
+import { createRepoResolver } from './worktree.js'
 
 export interface ProjectsService {
   refresh(): Promise<void>
@@ -13,6 +14,7 @@ export interface ProjectsService {
 
 interface ProjectsServiceOptions {
   orchDir: string
+  reposRoot: string
   board: () => BoardView
   now: () => number
 }
@@ -30,6 +32,7 @@ function valueOf<T>(reading: FileReading<T>, fallback: T): T {
 
 export function createProjectsService({
   orchDir,
+  reposRoot,
   board,
   now,
 }: ProjectsServiceOptions): ProjectsService {
@@ -44,16 +47,22 @@ export function createProjectsService({
     now,
   })
 
+  const repos = createRepoResolver({ root: reposRoot })
+  const sessions = (): Card[] => {
+    const { waiting: asking, working, done, idle } = board()
+    return [...asking, ...working, ...done, ...idle]
+  }
+
   return {
     async refresh() {
-      await Promise.all([tasks.refresh(), waiting.refresh()])
+      const folders = sessions().map((session) => session.repo)
+      await Promise.all([tasks.refresh(), waiting.refresh(), repos.refresh(folders)])
     },
     view() {
-      const { waiting: items, idle, done, working } = board()
       const built = buildProjects({
         tasks: valueOf(tasks.current(), []),
         waiting: valueOf(waiting.current(), []),
-        sessions: [...items, ...working, ...done, ...idle],
+        sessions: sessions().map((session) => ({ ...session, repo: repos.repoOf(session.repo) })),
       })
       return {
         ...built,

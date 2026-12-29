@@ -1,8 +1,10 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { BoardView } from '../../shared/types.js'
+import type { BoardView, Card } from '../../shared/types.js'
 import { createProjectsService } from './service.js'
 
 const emptyBoard: BoardView = { waiting: [], done: [], working: [], idle: [] }
@@ -25,7 +27,12 @@ afterEach(async () => {
 })
 
 function service(board: BoardView = emptyBoard) {
-  return createProjectsService({ orchDir: dir, board: () => board, now: () => 1000 })
+  return createProjectsService({
+    orchDir: dir,
+    reposRoot: dir,
+    board: () => board,
+    now: () => 1000,
+  })
 }
 
 describe('createProjectsService', () => {
@@ -121,5 +128,36 @@ describe('createProjectsService', () => {
       state: 'invalid',
       error: 'no table with Date, Agent name, Repo, Workspace, Task, Status and Result columns',
     })
+  })
+
+  it('files a worker in a git worktree folder under the repo that owns the worktree', async () => {
+    const run = promisify(execFile)
+    const lynx = join(dir, 'lynx')
+    await mkdir(lynx)
+    const git = (...args: string[]) =>
+      run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: lynx })
+    await git('init', '-q', '-b', 'main')
+    await git('commit', '-q', '--allow-empty', '-m', 'start')
+    await git('worktree', 'add', '-q', join(dir, 'lynx-feature-x'), '-b', 'feature-x')
+    const worker: Card = {
+      address: 't5',
+      where: null,
+      name: 'feature-x',
+      repo: 'lynx-feature-x',
+      title: null,
+      status: 'working',
+      since: 0,
+      sinceIsLowerBound: false,
+      progress: null,
+      agent: 'claude-code',
+      statusEpoch: 0,
+      lastReply: null,
+      question: null,
+    }
+    const projects = service({ ...emptyBoard, working: [worker] })
+
+    await projects.refresh()
+
+    expect(projects.view().lanes.map((lane) => lane.repo)).toEqual(['lynx'])
   })
 })

@@ -210,14 +210,14 @@ describe('buildProjects', () => {
     })
   })
 
-  it('files a worker running in a worktree folder under its repo lane', () => {
+  it('keeps a repo whose name starts with another lane name in its own lane', () => {
     const view = buildProjects({
       tasks: [task({ workers: ['t1'] })],
       waiting: [],
-      sessions: [session('t5', 'working', { name: 'other', repo: 'lynx-feature-x' })],
+      sessions: [session('t5', 'working', { name: 'tools-fix', repo: 'lynx-tools' })],
     })
 
-    expect(view.lanes.map((lane) => lane.repo)).toEqual(['lynx'])
+    expect(view.lanes.map((lane) => lane.repo)).toEqual(['lynx', 'lynx-tools'])
   })
 
   it('orders lanes by waiting items, then blocked cards, then the latest task date', () => {

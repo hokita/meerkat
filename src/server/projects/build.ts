@@ -107,14 +107,6 @@ function sessionCard(session: Card, waiting: readonly WaitingItem[]): ProjectCar
   }
 }
 
-function laneFinder(known: ReadonlySet<string>): (repo: string) => string {
-  return (repo) => {
-    if (known.has(repo)) return repo
-    const parents = [...known].filter((name) => repo.startsWith(`${name}-`))
-    return parents.sort((a, b) => b.length - a.length)[0] ?? repo
-  }
-}
-
 function byStatusThenNewest(a: ProjectCard, b: ProjectCard): number {
   const rank = (status: ProjectStatus): number => PROJECT_STATUSES.indexOf(status)
   return rank(a.status) - rank(b.status) || (b.date ?? '').localeCompare(a.date ?? '')
@@ -161,14 +153,9 @@ export function buildProjects(input: ProjectsInput): BuiltProjects {
   const linkedWorkers = new Set(
     placed.flatMap(({ card }) => (card.worker === null ? [] : [card.worker.address]))
   )
-  const known = new Set([
-    ...active.flatMap(({ row }) => row.repos),
-    ...input.waiting.flatMap((item) => (item.repo === null ? [] : [item.repo])),
-  ])
-  const laneFor = laneFinder(known)
   const unlinked = input.sessions
     .filter((session) => session.name !== null && SHOWN_UNLINKED_WORKER.has(session.status))
     .filter((session) => !linkedWorkers.has(session.address))
-    .map((session) => ({ repo: laneFor(session.repo), card: sessionCard(session, input.waiting) }))
+    .map((session) => ({ repo: session.repo, card: sessionCard(session, input.waiting) }))
   return { waiting: [...input.waiting], lanes: toLanes([...placed, ...unlinked]) }
 }

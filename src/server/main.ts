@@ -44,6 +44,7 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const supervisor = createSupervisor({ client, home })
   const projects = createProjectsService({
     orchDir: config.orchDir,
+    reposRoot: path.dirname(config.orchDir),
     board: () => supervisor.current().board,
     now: Date.now,
   })
