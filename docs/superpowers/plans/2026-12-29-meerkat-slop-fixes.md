@@ -204,6 +204,8 @@ Changed during work (2026-12-29, approved): `onStatus` returns `IsKnownAddress` 
 
 **Depends on:** PR 4 (`announcement` state).
 
+Changed during work (2026-12-29): `ReplyFlow` also exposes `pickOption`, `pressKey`, `sendText({ action, confirmFirst }, value)`, `draftFor(kind)` and `editDraft(kind, text)`. The moved functions have to be reachable from the panel, and the draft moved with `submit` because a sent reply clears it. "Below 80 lines" is measured on the `ReplyPanel` function (71 lines). The unread-prompt keypad and the status lines became two small components in the same file.
+
 - [ ] Create `src/web/useReplyFlow.ts`: `useReplyFlow(args: { address: string; name: string; prompt: Prompt; status: AgentStatus; send: SendReply; onSent: () => void; onPromptChanged: (prompt: Prompt) => void }): ReplyFlow`. `ReplyFlow` holds `busy`, `notice`, `announcement`, `confirming`, `submit(action)`, `confirm(message, action)` and `cancel()`. Move `submit`, `confirm`, `pickOption`, `pressKey` and `sendText` there (`ReplyPanel.tsx:128-207`).
 - [ ] `ReplyPanel.test.tsx` must pass unchanged before and after. `ReplyPanel` drops below 80 lines. Commit.
 
