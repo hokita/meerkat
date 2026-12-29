@@ -185,12 +185,14 @@ Changed during work: supervisor sleeps kept, the fake-timer version hid a deboun
 
 **Depends on:** nothing. PR 8 no longer touches `supervisor.test.ts` (option A), so 9a starts from `origin/main`.
 
+Changed during work (2026-12-29, approved): `onStatus` returns `IsKnownAddress` (`boolean`, true when the board has the address). On false the session schedules a list, and only known statuses are buffered during a list, as before. The plan's `void` return and "buffer every status" could not express the re-list for a new address. The timers and wake-up signal moved to `src/server/hc-session-timers.ts` (`createSessionTimers`, `createWaker`) to bring `createHcSession` under 150 lines. `supervisor.test.ts` stays unchanged as proof of the same behaviour, so the connection tests were not moved; `hc-session.test.ts` adds direct tests instead.
+
 **Interfaces (produces):** `src/server/hc-session.ts` exports
 - `interface ReceivedStatus { address: string; status: AgentStatus; statusMs: number | null; receivedAt: number }` (moved from `supervisor.ts:55`)
-- `interface HcSessionOptions { client: HcClient; now: () => number; debounceMs: number; reconcileMs: number; silenceMs: number; backoffInitialMs: number; backoffMaxMs: number; log: (message: string) => void; onSnapshot(agents: readonly HcAgent[], received: readonly ReceivedStatus[]): void; onStatus(status: ReceivedStatus): void; onTitle(address: string, title: string | null): void; onOutage(): void }`
+- `interface HcSessionOptions { client: HcClient; now: () => number; debounceMs: number; reconcileMs: number; silenceMs: number; backoffInitialMs: number; backoffMaxMs: number; log: (message: string) => void; onSnapshot(agents: readonly HcAgent[], received: readonly ReceivedStatus[]): void; onStatus(status: ReceivedStatus): IsKnownAddress; onTitle(address: string, title: string | null): void; onOutage(): void }`
 - `createHcSession(options: HcSessionOptions): { start(): void; stop(): Promise<void> }`
 
-`hc-session.ts` takes `signal`, `waitForSignal`, `fail`, `scheduleList`, `armReconcile`, `armSilence`, `clearTimers`, `sleep`, `takeList`, the stream half of `handleItem`, `openStream`, `closeSubscription`, `session` and `loop` (`supervisor.ts:131-343`). It also buffers every status during a list, because `applyStatusEvent` already ignores unknown addresses. `supervisor.ts` keeps board state, `adopt` (as `onSnapshot`), `publish`, the poller and the public `Supervisor` API.
+`hc-session.ts` takes `signal`, `waitForSignal`, `fail`, `scheduleList`, `armReconcile`, `armSilence`, `clearTimers`, `sleep`, `takeList`, the stream half of `handleItem`, `openStream`, `closeSubscription`, `session` and `loop` (`supervisor.ts:131-343`). `supervisor.ts` keeps board state, `adopt` (as `onSnapshot`), `publish`, the poller and the public `Supervisor` API.
 
 - [ ] Run `npx vitest run src/server/supervisor.test.ts` before moving anything. Expected: PASS (behaviour is pinned).
 - [ ] Move the code. Re-run the same command and expect PASS with `supervisor.test.ts` unchanged.
