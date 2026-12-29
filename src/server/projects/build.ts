@@ -147,6 +147,7 @@ function pullCard(pull: GithubPull, waiting: readonly WaitingItem[]): Placed {
 function quietRepos(github: GithubSnapshot | null, lanes: readonly Lane[], now: number): string[] {
   const busy = new Set(lanes.map((lane) => lane.repo))
   return (github?.repos ?? [])
+    .flatMap(({ name, pushedAt }) => (pushedAt === null ? [] : [{ name, pushedAt }]))
     .filter((repo) => !busy.has(repo.name) && now - Date.parse(repo.pushedAt) <= QUIET_MS)
     .sort((a, b) => b.pushedAt.localeCompare(a.pushedAt))
     .map((repo) => repo.name)

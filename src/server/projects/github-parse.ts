@@ -4,7 +4,7 @@ import type { ParseResult } from './waiting.js'
 
 interface GithubRepo {
   name: string
-  pushedAt: string
+  pushedAt: string | null
 }
 
 export interface GithubPull {
@@ -151,7 +151,7 @@ function parseSnapshot(body: unknown): GithubSnapshot {
   return {
     repos: repos.map((repo) => ({
       name: text(repo.name, 'repo.name'),
-      pushedAt: text(repo.pushedAt, 'repo.pushedAt'),
+      pushedAt: nullableText(repo.pushedAt, 'repo.pushedAt'),
     })),
     pulls: repos.flatMap((repo) =>
       nodes(repo.pullRequests, 'pullRequests')

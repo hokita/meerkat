@@ -480,6 +480,7 @@ describe('buildProjects with GitHub', () => {
           { name: 'heron', pushedAt: '2026-12-21T00:00:00Z' },
           { name: 'otter', pushedAt: '2026-12-01T00:00:00Z' },
           { name: 'fossil', pushedAt: '2026-01-01T00:00:00Z' },
+          { name: 'empty', pushedAt: null },
         ]
       ),
       now: NOW,

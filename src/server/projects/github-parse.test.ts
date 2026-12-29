@@ -226,6 +226,28 @@ describe('parseGithub', () => {
     expect(onlyPull(JSON.stringify(body))?.deploy).toBe('success')
   })
 
+  it('keeps a repo that was never pushed, with no push time', () => {
+    const body = JSON.parse(response(pull()))
+    body.data.viewer.repositories.nodes.push({
+      name: 'empty',
+      pushedAt: null,
+      isArchived: false,
+      pullRequests: { nodes: [] },
+    })
+
+    const result = parseGithub(JSON.stringify(body))
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        repos: [
+          { name: 'lynx', pushedAt: '2026-12-21T00:00:00Z' },
+          { name: 'empty', pushedAt: null },
+        ],
+      },
+    })
+  })
+
   it('leaves out archived repos', () => {
     const body = JSON.parse(response(pull()))
     body.data.viewer.repositories.nodes[0].isArchived = true
