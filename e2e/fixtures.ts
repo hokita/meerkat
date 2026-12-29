@@ -1,4 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test as base, expect } from '@playwright/test'
 import { READ_METHODS, REPLY_METHODS } from '../src/server/hc/allowlist.js'
@@ -7,6 +10,7 @@ import { startFakeHc, type FakeHc } from '../test-support/fake-hc.js'
 export interface Meerkat {
   fake: FakeHc
   baseURL: string
+  sessionsURL: string
 }
 
 interface Fixtures {
@@ -17,11 +21,27 @@ interface Options {
   initialCore: { terminals: unknown[] }
   initialReads: Record<string, string>
   subscribeDelayMs: number
+  orchFiles: Record<string, string>
+  githubBody: string
 }
 
 const STARTUP_TIMEOUT_MS = 15_000
 const KILL_AFTER_MS = 5_000
 const MAIN_PATH = fileURLToPath(new URL('../dist/server/main.js', import.meta.url))
+
+const EMPTY_GITHUB = JSON.stringify({ data: { viewer: { repositories: { nodes: [] } } } })
+
+async function fakeOrchestrator(files: Record<string, string>, githubBody: string) {
+  const dir = await mkdtemp(join(tmpdir(), 'meerkat-e2e-orch-'))
+  const orchDir = join(dir, 'orch')
+  await mkdir(orchDir)
+  for (const [name, text] of Object.entries(files)) await writeFile(join(orchDir, name), text)
+  await writeFile(join(dir, 'github.json'), githubBody)
+  const gh = join(dir, 'gh')
+  await writeFile(gh, `#!/bin/sh\ncat '${join(dir, 'github.json')}'\n`)
+  await chmod(gh, 0o755)
+  return { dir, orchDir, gh }
+}
 
 function readPort(): string {
   return process.env['MEERKAT_E2E_PORT'] ?? '43219'
@@ -64,7 +84,10 @@ export const test = base.extend<Fixtures & Options>({
   initialCore: [{ terminals: [] }, { option: true }],
   initialReads: [{}, { option: true }],
   subscribeDelayMs: [0, { option: true }],
-  meerkat: async ({ initialCore, initialReads, subscribeDelayMs }, use) => {
+  orchFiles: [{}, { option: true }],
+  githubBody: [EMPTY_GITHUB, { option: true }],
+  meerkat: async ({ initialCore, initialReads, subscribeDelayMs, orchFiles, githubBody }, use) => {
+    const orch = await fakeOrchestrator(orchFiles, githubBody)
     const fake = await startFakeHc({
       terminals: initialCore.terminals,
       reads: initialReads,
@@ -79,11 +102,14 @@ export const test = base.extend<Fixtures & Options>({
         ),
         MEERKAT_HC_SOCKET: fake.socketPath,
         MEERKAT_PORT: port,
+        MEERKAT_ORCH_DIR: orch.orchDir,
+        MEERKAT_GH_COMMAND: orch.gh,
       },
     })
     try {
       await waitForStartup(child, port)
-      await use({ fake, baseURL: `http://localhost:${port}` })
+      const baseURL = `http://localhost:${port}`
+      await use({ fake, baseURL, sessionsURL: `${baseURL}/?view=sessions` })
       const rejected = fake.received
         .map((entry) => entry.method)
         .filter((m) => !READ_METHODS.has(m) && !REPLY_METHODS.has(m))
@@ -91,6 +117,7 @@ export const test = base.extend<Fixtures & Options>({
     } finally {
       await stopChild(child)
       await fake.stop()
+      await rm(orch.dir, { recursive: true, force: true })
     }
   },
 })

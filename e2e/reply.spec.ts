@@ -30,7 +30,7 @@ function keys(terminal: string, pressed: string[]): ReceivedRequest {
 }
 
 async function openReply(page: Page, meerkat: Meerkat, name: RegExp): Promise<Locator> {
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await page.getByRole('button', { name }).click()
   return page.getByRole('region', { name: /^Session / }).getByRole('region', { name: 'Reply' })
 }
@@ -44,7 +44,7 @@ test('answers a permission only after the in-page confirm and shows the last rep
   const pane = agents.blocked.address
   meerkat.fake.setRead(pane, screen('permission-bash.txt'))
   meerkat.fake.onInput(() => meerkat.fake.setRead(pane, screen('idle-empty.txt')))
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await page.getByRole('button', { name: /blocked-one/ }).click()
   const panel = page
     .getByRole('region', { name: /^Session / })
@@ -156,7 +156,7 @@ for (const [width, height] of [
 
 test('cancelling the confirm sends nothing', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await page.getByRole('button', { name: /blocked-one/ }).click()
   const panel = page
     .getByRole('region', { name: /^Session / })
@@ -172,7 +172,7 @@ const OUTLINED = 'rgb(246, 246, 244)'
 
 test('the confirm Send is the one filled button', async ({ page, meerkat }) => {
   meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   await page.getByRole('button', { name: /blocked-one/ }).click()
   const panel = page
     .getByRole('region', { name: /^Session / })
@@ -297,7 +297,7 @@ test('a page from another local port is refused by Meerkat and cannot send input
 }) => {
   const pane = agents.asking.address
   meerkat.fake.setRead(pane, screen('choice-single.txt'))
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   const token = await page.locator('meta[name="meerkat-token"]').getAttribute('content')
   const output = await page.request.get(
     `${meerkat.baseURL}/api/sessions/${encodeURIComponent(pane)}/output`
@@ -390,7 +390,7 @@ Promise.all([json, simple]).then((results) => {
 
 test('every reply kind sends exactly the hc methods it needs', async ({ page, meerkat }) => {
   const { fake } = meerkat
-  await page.goto(meerkat.baseURL)
+  await page.goto(meerkat.sessionsURL)
   const flows: {
     pane: RegExp
     id: string
@@ -468,7 +468,7 @@ test('every reply kind sends exactly the hc methods it needs', async ({ page, me
         .slice(before)
         .map((entry) => entry.method)
     ).toEqual(expected[index])
-    await page.goto(meerkat.baseURL)
+    await page.goto(meerkat.sessionsURL)
   }
   const methods = new Set(inputs(meerkat).map((entry) => entry.method))
   expect(methods).toEqual(REPLY_METHODS)

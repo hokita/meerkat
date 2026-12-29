@@ -5,6 +5,7 @@ import './styles.css'
 import './list.css'
 import './pane.css'
 import './reply.css'
+import './projects.css'
 
 const container = document.getElementById('root')
 if (container === null) throw new Error('Missing #root')

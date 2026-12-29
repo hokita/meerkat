@@ -14,6 +14,7 @@ export interface MeerkatConfig {
   port: number
   socketPath: string
   orchDir: string
+  ghCommand: string
   staticDir: string
 }
 
@@ -36,6 +37,7 @@ export function readConfig(env: NodeJS.ProcessEnv, home: string): MeerkatConfig 
       env.MEERKAT_HC_SOCKET ??
       path.join(home, '.local', 'state', 'herdr-core', 'default', 'default.sock'),
     orchDir: env.MEERKAT_ORCH_DIR ?? path.join(home, 'ghq', 'github.com', 'hokita', 'orch'),
+    ghCommand: env.MEERKAT_GH_COMMAND ?? 'gh',
     staticDir: fileURLToPath(new URL('../web', import.meta.url)),
   }
 }
@@ -44,7 +46,7 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const config = readConfig(env, home)
   const client = createHcClient({ socketPath: config.socketPath })
   const supervisor = createSupervisor({ client, home })
-  const github = createGithubSource({ fetch: () => runGhGraphql(), now: Date.now })
+  const github = createGithubSource({ fetch: () => runGhGraphql(config.ghCommand), now: Date.now })
   const projects = createProjectsService({
     orchDir: config.orchDir,
     reposRoot: path.dirname(config.orchDir),
