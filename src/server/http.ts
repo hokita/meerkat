@@ -4,6 +4,7 @@ import path from 'node:path'
 import { checkReplyRequest } from './guard.js'
 import { addressFromSegment, decodeSegment } from './address.js'
 import type { HcClient } from './hc/client.js'
+import type { ProjectsService } from './projects/service.js'
 import type { ReplySender } from './hc/reply-sender.js'
 import { readPrompt } from './read-prompt.js'
 import { createReplyMemory, serveReply, type ReplyDeps } from './reply.js'
@@ -16,6 +17,7 @@ export interface HttpServerOptions {
   >
   client: HcClient
   sender: ReplySender
+  projects: Pick<ProjectsService, 'view'>
   port: number
   token: string
   staticDir: string
@@ -250,6 +252,10 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
     }
     if (pathname === '/api/events') {
       serveEvents(res, opts.supervisor, heartbeatMs)
+      return
+    }
+    if (pathname === '/api/projects') {
+      sendJson(res, 200, opts.projects.view())
       return
     }
     const output = OUTPUT_ROUTE.exec(pathname)

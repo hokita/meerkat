@@ -18,6 +18,11 @@ describe('readConfig', () => {
     expect(config.socketPath).toBe('/tmp/x.sock')
   })
 
+  it('reads the orchestrator folder from the environment, defaulting to the ghq checkout', () => {
+    expect(readConfig({}, '/Users/u').orchDir).toBe('/Users/u/ghq/github.com/hokita/orch')
+    expect(readConfig({ MEERKAT_ORCH_DIR: '/tmp/orch' }, '/Users/u').orchDir).toBe('/tmp/orch')
+  })
+
   it('ignores the old Herdr socket variable', () => {
     const config = readConfig({ MEERKAT_HERDR_SOCKET: '/tmp/old.sock' }, '/Users/u')
     expect(config.socketPath).toBe('/Users/u/.local/state/herdr-core/default/default.sock')
