@@ -35,7 +35,7 @@ export function createProjectsService({
 }: ProjectsServiceOptions): ProjectsService {
   const tasks = createFileSource({
     path: join(orchDir, 'TASKS.md'),
-    parse: (text) => ({ ok: true, value: parseTasks(text) }),
+    parse: parseTasks,
     now,
   })
   const waiting = createFileSource({

@@ -104,4 +104,22 @@ describe('createProjectsService', () => {
       error: 'item 1: text must not be empty',
     })
   })
+
+  it('keeps the last good tasks and reports the error when TASKS.md loses its table', async () => {
+    const path = join(dir, 'TASKS.md')
+    await writeFile(path, TASKS)
+    const projects = service()
+    await projects.refresh()
+
+    await writeFile(path, '# Tasks\n\nmid-edit\n')
+    await projects.refresh()
+    const view = projects.view()
+
+    expect(view.lanes.map((lane) => lane.repo)).toEqual(['lynx'])
+    expect(view.sources[0]).toEqual({
+      source: 'tasks',
+      state: 'invalid',
+      error: 'no table with Date, Agent name, Repo, Workspace, Task, Status and Result columns',
+    })
+  })
 })

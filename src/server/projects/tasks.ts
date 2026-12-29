@@ -1,3 +1,5 @@
+import type { ParseResult } from './waiting.js'
+
 export interface TaskRow {
   date: string
   workers: string[]
@@ -26,6 +28,7 @@ const PULL_LINK = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g
 const PLAN_LINK = /https:\/\/claude\.ai\/artifact\/[\w-]+/g
 const SEPARATOR_ROW = /^\|[\s:|-]+\|$/
 const EMPTY_WORKER = new Set(['', '-'])
+const NO_TABLE = 'no table with Date, Agent name, Repo, Workspace, Task, Status and Result columns'
 
 function splitRow(line: string): string[] {
   const inner = line.trim().replace(/^\|/, '').replace(/\|$/, '')
@@ -72,8 +75,9 @@ function rowFrom(cells: string[], index: ColumnIndex): TaskRow {
   }
 }
 
-export function parseTasks(markdown: string): TaskRow[] {
+export function parseTasks(markdown: string): ParseResult<TaskRow[]> {
   const rows: TaskRow[] = []
+  let found = false
   let index: ColumnIndex | null = null
   let width = 0
   for (const line of markdown.split('\n')) {
@@ -87,9 +91,10 @@ export function parseTasks(markdown: string): TaskRow[] {
     if (index === null) {
       index = columnIndex(cells)
       width = cells.length
+      found ||= index !== null
       continue
     }
     if (cells.length >= width) rows.push(rowFrom(cells, index))
   }
-  return rows
+  return found ? { ok: true, value: rows } : { ok: false, error: NO_TABLE }
 }
