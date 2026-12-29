@@ -195,7 +195,7 @@ export function TextReply({
         <button type="button" className="button reply-send" disabled={disabled} onClick={submit}>
           {commands && looksLikeCommand(value) ? 'Send as command' : 'Send reply'}
         </button>
-        <span className="reply-hint">⌘↩ sends</span>
+        <span className="reply-hint reply-shortcut">⌘↩ sends</span>
       </div>
       {problem !== null && (
         <p className="reply-problem" role="alert">

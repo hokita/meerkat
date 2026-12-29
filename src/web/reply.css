@@ -163,3 +163,9 @@
 .reply-problem {
   color: var(--attention-fg);
 }
+
+@media (max-width: 899px) {
+  .reply-shortcut {
+    display: none;
+  }
+}

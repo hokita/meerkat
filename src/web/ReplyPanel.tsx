@@ -127,6 +127,7 @@ export function ReplyPanel({
 }: ReplyPanelProps) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [draft, setDraft] = useState<Draft>({ kind: '', text: '' })
   const [pick, setPick] = useState<Pick | null>(null)
@@ -138,6 +139,7 @@ export function ReplyPanel({
     setBusy(true)
     setPending(null)
     setNotice(null)
+    setAnnouncement(null)
     const result = await send(address, {
       replyId: crypto.randomUUID(),
       fingerprint: waiting.fingerprint,
@@ -147,7 +149,7 @@ export function ReplyPanel({
     setBusy(false)
     if (result.kind === 'sent') {
       setDraft({ kind: '', text: '' })
-      setNotice('Sent')
+      setAnnouncement('Sent')
       onSent()
     } else if (result.kind === 'unsure') {
       setNotice(result.message)
@@ -272,6 +274,11 @@ export function ReplyPanel({
       {notice !== null && (
         <p className="reply-notice" role="status">
           {notice}
+        </p>
+      )}
+      {announcement !== null && (
+        <p className="visually-hidden" role="status">
+          {announcement}
         </p>
       )}
     </section>

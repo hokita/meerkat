@@ -145,6 +145,15 @@ describe('ReplyPanel permission', () => {
     expect(await screen.findByText('Sent')).toBeInTheDocument()
   })
 
+  it('announces Sent to screen readers without a visible notice', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('radio', { name: NO }))
+    await user.click(sendButton(NO))
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent('Sent')
+    expect(status).toHaveClass('visually-hidden')
+  })
+
   it('picks an answer with the arrow keys', async () => {
     const { user } = setup()
     screen.getByRole('radio', { name: 'Yes' }).focus()

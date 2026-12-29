@@ -167,6 +167,42 @@ describe('SessionPane', () => {
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 
+  it('collapses runs of blank terminal lines in the output', async () => {
+    render(
+      <SessionPane
+        address="p1"
+        card={card()}
+        onBack={vi.fn()}
+        fetchOutput={vi.fn().mockResolvedValue(ok('top\n\n\n\n\n\nbottom'))}
+      />
+    )
+    expect((await screen.findByText(/top/)).textContent).toBe('top\n\nbottom')
+  })
+
+  it('heads an unknown address with the address and offers no Refresh', () => {
+    render(<SessionPane address="t99" card={null} onBack={vi.fn()} fetchOutput={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: 't99' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
+  })
+
+  it('switches to the session name when the address appears', async () => {
+    const fetchOutput = vi.fn().mockResolvedValue(ok('x'))
+    const view = render(
+      <SessionPane address="t12" card={null} onBack={vi.fn()} fetchOutput={fetchOutput} />
+    )
+    view.rerender(
+      <SessionPane
+        address="t12"
+        card={card({ address: 't12', name: 'late-one' })}
+        onBack={vi.fn()}
+        fetchOutput={fetchOutput}
+      />
+    )
+    expect(screen.getByRole('heading', { name: 'late-one' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+    await screen.findByText('x')
+  })
+
   it('says the session is not in Herdr and fetches nothing for an address it never saw', () => {
     const fetchOutput = vi.fn().mockResolvedValue(ok('x'))
     render(<SessionPane address="zz" card={null} onBack={vi.fn()} fetchOutput={fetchOutput} />)

@@ -3,6 +3,7 @@ import type { Card, Prompt, ReplyRequest } from '../shared/types'
 import { useNow } from './elapsed'
 import { ReplyPanel } from './ReplyPanel'
 import { SessionMeta } from './SessionMeta'
+import { displayOutput } from './output'
 import { parseOutput } from './parse'
 import type { ReplyResult } from './replyApi'
 
@@ -122,7 +123,7 @@ export function SessionPane({
     if (element !== null) element.scrollTop = element.scrollHeight
   }, [text, outputFirst])
 
-  const name = lastCard?.name ?? '(unnamed)'
+  const name = unknown ? address : (lastCard?.name ?? '(unnamed)')
   const message = unknown ? UNKNOWN_SESSION : messageFor(card, current)
   const refreshDisabled = card === null || current?.status === 'closed'
   const loading = current === null || current.generation !== reloads
@@ -148,7 +149,7 @@ export function SessionPane({
     <>
       {current?.truncated === true && <p className="pane-note">Earlier output is not shown</p>}
       <div className="pane-scroll" ref={scrollRef} role="region" aria-label="Output" tabIndex={0}>
-        {text !== null && <pre className="pane-output">{text}</pre>}
+        {text !== null && <pre className="pane-output">{displayOutput(text)}</pre>}
       </div>
     </>
   )
@@ -173,9 +174,11 @@ export function SessionPane({
             </h2>
             {lastCard !== null && <SessionMeta card={lastCard} now={now} />}
           </div>
-          <button type="button" className="button" disabled={refreshDisabled} onClick={refresh}>
-            Refresh
-          </button>
+          {!unknown && (
+            <button type="button" className="button" disabled={refreshDisabled} onClick={refresh}>
+              Refresh
+            </button>
+          )}
         </div>
       </header>
       {message !== null && <p className="pane-message">{message}</p>}
