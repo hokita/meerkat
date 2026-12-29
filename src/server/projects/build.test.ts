@@ -128,8 +128,8 @@ describe('buildProjects', () => {
       'waiting for you',
     ],
     ['a blocked task', { status: 'blocked' }, null, 'blocked', 'blocked'],
-    ['a running task whose worker is blocked', {}, 'blocked', 'blocked', 'worker blocked'],
-    ['a running task whose worker failed', {}, 'error', 'blocked', 'worker error'],
+    ['a running task whose worker is blocked', {}, 'blocked', 'blocked', null],
+    ['a running task whose worker failed', {}, 'error', 'blocked', null],
     ['a planned task whose worker is working', { status: 'planned' }, 'working', 'planned', null],
   ])('derives the status of %s', (_name, row, workerStatus, status, reason) => {
     const sessions = workerStatus === null ? [] : [session('t9', workerStatus)]

@@ -65,7 +65,7 @@ function taskStatus(
   pulls: readonly GithubPull[]
 ): PullsVerdict {
   if (worker !== undefined && STUCK_WORKER.has(worker.status)) {
-    return { status: 'blocked', reason: `worker ${worker.status}` }
+    return { status: 'blocked', reason: null }
   }
   const fromPulls =
     failedDeploy(pulls) ?? openOrShipped(pulls, FINISHED_TASK.has(row.status), row.pulls.length)
@@ -116,7 +116,7 @@ function sessionCard(session: Card, waiting: readonly WaitingItem[]): ProjectCar
     id: `session:${session.address}`,
     title: session.title ?? session.name ?? session.address,
     status: stuck ? 'blocked' : 'in_progress',
-    reason: stuck ? `worker ${session.status}` : null,
+    reason: null,
     waiting: linked.map((item) => item.n),
     plans: planLinks(linked),
     pulls: [],
