@@ -1,5 +1,7 @@
 # Reply from the board: design
 
+Implemented in #6. Layout superseded by #27–#30: replies are sent from the pane, not a drawer.
+
 Date: 2026-11-22. Status: approved by the user on 2026-11-22. Builds on card-progress (merged to main as
 `7b3e76b`).
 Items marked **(my call)** were decided by the designer, not the user. **(builder's call)** items may be
