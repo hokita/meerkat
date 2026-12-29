@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Prompt, ReplyRequest } from '../shared/types'
-import { checkReplyText, parsePrompt, RELOAD_FLAG, sendReply, type ReplyEnv } from './replyApi'
+import { checkReplyText, RELOAD_FLAG, sendReply, type ReplyEnv } from './replyApi'
 
 const request: ReplyRequest = {
   replyId: 'abcdef12-3456',
@@ -196,61 +196,5 @@ describe('checkReplyText', () => {
   it('allows a newline only where newlines are allowed', () => {
     expect(checkReplyText('one\ntwo', true)).toBeNull()
     expect(checkReplyText('one\ntwo', false)).toBe("Line breaks can't be sent here")
-  })
-})
-
-describe('parsePrompt', () => {
-  const fingerprint = 'a'.repeat(64)
-  const option = { n: 1, label: 'Yes', description: null, approving: true }
-  const permission = {
-    kind: 'permission',
-    fingerprint,
-    tool: 'Bash command',
-    request: 'npm test',
-    question: 'Proceed?',
-    options: [option],
-  }
-  const choice = {
-    kind: 'choice',
-    fingerprint,
-    header: null,
-    question: 'Which?',
-    options: [{ ...option, approving: false, description: 'd' }],
-    freeTextOption: 2,
-  }
-
-  it.each([
-    permission,
-    choice,
-    { ...choice, header: 'Branch', freeTextOption: null },
-    { kind: 'idle', fingerprint },
-    { kind: 'unrecognized', fingerprint },
-    { kind: 'none' },
-  ])('accepts a well-formed prompt %#', (value) => {
-    expect(parsePrompt(value)).toEqual(value)
-  })
-
-  it.each([
-    null,
-    'permission',
-    [],
-    { kind: 'other', fingerprint },
-    { kind: 'idle' },
-    { kind: 'idle', fingerprint: 3 },
-    { ...permission, options: undefined },
-    { ...permission, options: 'Yes' },
-    { ...permission, tool: undefined },
-    { ...permission, request: 7 },
-    { ...permission, question: null },
-    { ...permission, options: [{ ...option, n: '1' }] },
-    { ...permission, options: [{ ...option, label: null }] },
-    { ...permission, options: [{ ...option, description: 4 }] },
-    { ...permission, options: [{ ...option, approving: 'yes' }] },
-    { ...permission, options: [null] },
-    { ...choice, header: undefined },
-    { ...choice, freeTextOption: '2' },
-    { ...choice, question: undefined },
-  ])('rejects a malformed prompt %#', (value) => {
-    expect(parsePrompt(value)).toBeNull()
   })
 })

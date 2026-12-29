@@ -246,6 +246,20 @@ describe('SessionPane', () => {
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled()
   })
 
+  it('shows the load error for a malformed output body', async () => {
+    render(
+      <SessionPane
+        address="p1"
+        card={card()}
+        onBack={vi.fn()}
+        fetchOutput={vi.fn().mockResolvedValue(json({ text: 1 }))}
+      />
+    )
+    expect(
+      await screen.findByText('Could not load output. Refresh to try again.')
+    ).toBeInTheDocument()
+  })
+
   it('shows a retry hint for a 502', async () => {
     render(
       <SessionPane

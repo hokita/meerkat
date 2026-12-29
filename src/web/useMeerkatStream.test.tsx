@@ -108,6 +108,24 @@ describe('useMeerkatStream', () => {
     expect(result.current.herdr).toBeNull()
   })
 
+  it('keeps the last board when a malformed board arrives', () => {
+    const { result } = renderHook(() => useMeerkatStream())
+    act(() => {
+      latest().emit('board', JSON.stringify(board))
+      latest().emit('board', JSON.stringify({ waiting: 'x' }))
+    })
+    expect(result.current.board).toEqual(board)
+  })
+
+  it('keeps the last connection when an unknown one arrives', () => {
+    const { result } = renderHook(() => useMeerkatStream())
+    act(() => {
+      latest().emit('connection', JSON.stringify({ herdr: 'connected' }))
+      latest().emit('connection', JSON.stringify({ herdr: 'online' }))
+    })
+    expect(result.current.herdr).toBe('connected')
+  })
+
   it('becomes lost on error and open again on reopen', () => {
     const { result } = renderHook(() => useMeerkatStream())
     act(() => StubEventSource.instances[0]?.emit('error'))
