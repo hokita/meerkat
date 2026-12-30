@@ -67,10 +67,14 @@ function within<T extends { at: string }>(events: readonly T[], since: number): 
   return events.filter((event) => Date.parse(event.at) >= since)
 }
 
+function trimEvents(events: RepoEvents, since: number): RepoEvents {
+  return { landings: within(events.landings, since), deploys: within(events.deploys, since) }
+}
+
 function isDue(entry: CacheEntry | undefined, pushedAt: number, now: number): boolean {
   if (entry === undefined) return true
   if (now - entry.attemptedAt < MIN_GAP_MS) return false
-  if (entry.fetchedAt === null || pushedAt > entry.fetchedAt) return true
+  if (entry.error !== null || entry.fetchedAt === null || pushedAt > entry.fetchedAt) return true
   if (now - pushedAt < AFTER_PUSH_MS) return true
   return entry.events.deploys.some((deploy) => deploy.result === 'running')
 }
@@ -128,12 +132,24 @@ export function createTimelineSource({
     }
   }
 
+  function forgetOld(eligible: ReadonlySet<string>, at: number): void {
+    for (const [name, entry] of cache) {
+      cache.set(name, {
+        ...entry,
+        events: trimEvents(entry.events, at - KEPT_MS),
+        error: eligible.has(name) ? entry.error : null,
+      })
+    }
+  }
+
   async function refreshDue(list: readonly RepoPush[]): Promise<void> {
     const at = now()
-    for (const repo of list) {
-      if (repo.pushedAt === null) continue
-      const pushedAt = Date.parse(repo.pushedAt)
-      if (at - pushedAt > KEPT_MS) continue
+    const eligible = list.flatMap((repo) => {
+      const pushedAt = repo.pushedAt === null ? null : Date.parse(repo.pushedAt)
+      return pushedAt === null || at - pushedAt > KEPT_MS ? [] : [{ repo, pushedAt }]
+    })
+    forgetOld(new Set(eligible.map(({ repo }) => repo.name)), at)
+    for (const { repo, pushedAt } of eligible) {
       if (isDue(cache.get(repo.name), pushedAt, at)) await fetchRepo(repo, at)
     }
     refreshedAt = at
@@ -146,12 +162,7 @@ export function createTimelineSource({
 
   function trimmed(): Map<string, RepoEvents> {
     const since = now() - KEPT_MS
-    return new Map(
-      [...cache].map(([name, { events }]) => [
-        name,
-        { landings: within(events.landings, since), deploys: within(events.deploys, since) },
-      ])
-    )
+    return new Map([...cache].map(([name, { events }]) => [name, trimEvents(events, since)]))
   }
 
   return {

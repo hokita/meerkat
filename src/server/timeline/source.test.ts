@@ -230,6 +230,47 @@ describe('createTimelineSource', () => {
     expect(t.eventsOf('lynx')?.landings.map((l) => l.id)).toEqual(['2', '1'])
   })
 
+  it('retries a failed read after the post-push window has closed', async () => {
+    const t = setup([repo('lynx', START)])
+    await t.source.refresh()
+    t.advance(14 * MINUTE)
+    t.answer('hokita/lynx', new Error('HTTP 502'))
+    await t.source.refresh()
+
+    t.advance(6 * MINUTE)
+    t.answer('hokita/lynx', { landings: [], deploys: [] })
+    await t.source.refresh()
+
+    expect(t.calls).toHaveLength(3)
+    expect(t.source.current().state).toBe('ok')
+  })
+
+  it('stops reporting a failed repo once it is no longer read', async () => {
+    const t = setup([repo('lynx', START - DAY), repo('fox', START - DAY)])
+    t.answer('hokita/fox', new Error('HTTP 404'))
+    await t.source.refresh()
+    expect(t.source.current().state).toBe('unreachable')
+
+    t.advance(10 * MINUTE)
+    t.setRepos([repo('lynx', START - DAY)])
+    await t.source.refresh()
+
+    expect(t.source.current()).toMatchObject({ state: 'ok', checkedAt: START + 10 * MINUTE })
+  })
+
+  it('forgets a running deploy once it is older than 30 days', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', { landings: [], deploys: [deploy('7', START - 29 * DAY, 'running')] })
+    await t.source.refresh()
+
+    t.advance(2 * DAY)
+    t.setRepos([repo('lynx', START - DAY)])
+    await t.source.refresh()
+
+    expect(t.calls).toHaveLength(1)
+    expect(t.eventsOf('lynx')).toEqual({ landings: [], deploys: [] })
+  })
+
   it('does not start a second refresh while one is running', async () => {
     let release = (): void => {}
     let fetches = 0
