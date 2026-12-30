@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Deploy, Landing } from '../../shared/timeline.js'
-import type { RepoEvents } from './github-events.js'
+import type { Read, RepoEvents } from './github-events.js'
 import type { Commit } from './github-history.js'
 import { createTimelineSource, repoListing, type RepoListing, type RepoPush } from './source.js'
 
@@ -33,14 +33,13 @@ function repo(name: string, pushedAt: number | null): RepoPush {
 function setup(initial: RepoPush[] | null) {
   let now = START
   let repos: RepoListing = initial === null ? { state: 'loading' } : { state: 'ok', repos: initial }
-  const calls: [string, 'month' | 'day' | number][] = []
+  const calls: [string, Read][] = []
   const answers = new Map<string, RepoEvents | Error>()
   const source = createTimelineSource({
     repos: () => repos,
     now: () => now,
-    fetchEvents: async (fullName, since) => {
-      const days = (now - since) / DAY
-      calls.push([fullName, days === 30 ? 'month' : days === 1 ? 'day' : days])
+    fetchEvents: async (fullName, read) => {
+      calls.push([fullName, read])
       const answer = answers.get(fullName) ?? NO_EVENTS
       if (answer instanceof Error) throw answer
       return answer
@@ -83,7 +82,7 @@ describe('createTimelineSource', () => {
 
     await t.source.refresh()
 
-    expect(t.calls).toEqual([['hokita/lynx', 'month']])
+    expect(t.calls).toEqual([['hokita/lynx', 'full']])
     expect(t.source.current()).toMatchObject({ state: 'ok', checkedAt: START })
     expect(t.eventsOf('lynx')?.landings.map((l) => l.id)).toEqual(['1'])
   })
@@ -115,8 +114,8 @@ describe('createTimelineSource', () => {
     await t.source.refresh()
 
     expect(t.calls).toEqual([
-      ['hokita/lynx', 'month'],
-      ['hokita/lynx', 49 / 48],
+      ['hokita/lynx', 'full'],
+      ['hokita/lynx', 'recent'],
     ])
     expect(t.eventsOf('lynx')?.landings.map((l) => l.id)).toEqual(['2', '1'])
     expect(t.eventsOf('lynx')?.deploys).toEqual([deploy('7', START - DAY, 'success')])
@@ -146,7 +145,7 @@ describe('createTimelineSource', () => {
     expect(t.calls).toHaveLength(8)
   })
 
-  it('keeps fetching while a deploy is running, back to when that deploy started', async () => {
+  it('keeps fetching while a deploy is running', async () => {
     const t = setup([repo('lynx', START - DAY)])
     t.answer('hokita/lynx', { landings: [], deploys: [deploy('7', START - 3 * DAY, 'running')] })
     await t.source.refresh()
@@ -155,8 +154,8 @@ describe('createTimelineSource', () => {
     await t.source.refresh()
 
     expect(t.calls).toEqual([
-      ['hokita/lynx', 'month'],
-      ['hokita/lynx', 73 / 24],
+      ['hokita/lynx', 'full'],
+      ['hokita/lynx', 'recent'],
     ])
   })
 
@@ -172,8 +171,8 @@ describe('createTimelineSource', () => {
     await t.source.refresh()
 
     expect(t.calls).toEqual([
-      ['hokita/lynx', 'month'],
-      ['hokita/lynx', 'day'],
+      ['hokita/lynx', 'full'],
+      ['hokita/lynx', 'recent'],
     ])
   })
 
@@ -220,22 +219,28 @@ describe('createTimelineSource', () => {
     t.answer('hokita/lynx', {})
     await t.source.refresh()
 
-    expect(t.calls[1]).toEqual(['hokita/lynx', 'day'])
+    expect(t.calls[1]).toEqual(['hokita/lynx', 'recent'])
     expect(t.eventsOf('lynx')?.deploys.map((d) => d.id)).toEqual(['9'])
   })
 
-  it('reads back to the commit of a running deploy', async () => {
+  it('reads in full again when a recent read does not reach the cached commits', async () => {
     const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', { commits: [commit('a', START - 2 * DAY)] })
+    await t.source.refresh()
+
+    t.advance(30 * MINUTE)
+    t.setRepos([repo('lynx', START + 29 * MINUTE)])
+    t.answer('hokita/lynx', { commits: [commit('z', START + 29 * MINUTE)] })
+    await t.source.refresh()
+    t.advance(2 * MINUTE)
     t.answer('hokita/lynx', {
-      commits: [commit('old', START - 3 * DAY)],
-      deploys: [{ ...deploy('9', START - 2 * DAY, 'running'), sha: 'old' }],
+      commits: [commit('z', START + 29 * MINUTE), commit('a', START - 2 * DAY)],
     })
     await t.source.refresh()
-
-    t.advance(60 * MINUTE)
+    t.advance(2 * MINUTE)
     await t.source.refresh()
 
-    expect(t.calls[1]).toEqual(['hokita/lynx', 73 / 24])
+    expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent', 'full', 'recent'])
   })
 
   it('reports GitHub unreachable when the repo list could not be read', async () => {
@@ -261,7 +266,7 @@ describe('createTimelineSource', () => {
     t.setRepos([repo('lynx', START + DAY - 5 * MINUTE)])
     await t.source.refresh()
 
-    expect(t.calls.at(-1)).toEqual(['hokita/lynx', 'month'])
+    expect(t.calls.at(-1)).toEqual(['hokita/lynx', 'full'])
   })
 
   it('drops events older than 30 days', async () => {
@@ -296,7 +301,7 @@ describe('createTimelineSource', () => {
     t.advance(2 * MINUTE)
     t.answer('hokita/lynx', { landings: [landing('2', START + 9 * MINUTE)], deploys: [] })
     await t.source.refresh()
-    expect(t.calls.at(-1)).toEqual(['hokita/lynx', 'day'])
+    expect(t.calls.at(-1)).toEqual(['hokita/lynx', 'recent'])
     expect(t.source.current()).toMatchObject({ state: 'ok', checkedAt: START + 12 * MINUTE })
     expect(t.eventsOf('lynx')?.landings.map((l) => l.id)).toEqual(['2', '1'])
   })

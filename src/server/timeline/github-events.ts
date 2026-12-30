@@ -7,14 +7,13 @@ export interface RepoEvents extends RepoHistory {
   landings: Landing[]
 }
 
-export type FetchEvents = (fullName: string, since: number, now: number) => Promise<RepoEvents>
+export type Read = 'full' | 'recent'
+
+export type FetchEvents = (fullName: string, read: Read, now: number) => Promise<RepoEvents>
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const ACTIVITY_PERIODS = [
-  { name: 'day', days: 1 },
-  { name: 'week', days: 7 },
-  { name: 'month', days: 30 },
-] as const
+const FULL_READ_MS = 30 * DAY_MS
+const ACTIVITY_PERIODS: Record<Read, string> = { full: 'month', recent: 'day' }
 
 function isLandingKind(kind: unknown): kind is LandingKind {
   return LANDING_KINDS.some((known) => known === kind)
@@ -47,41 +46,31 @@ export function parseActivityPages(body: string, fullName: string): ParseResult<
   return parsed(() => landingsOf(body, fullName))
 }
 
-function activityPeriod(since: number, now: number): string {
-  const period = ACTIVITY_PERIODS.find(({ days }) => now - since <= days * DAY_MS)
-  return (period ?? ACTIVITY_PERIODS[ACTIVITY_PERIODS.length - 1]).name
+function historyArgs(fullName: string, read: Read, now: number): string[] {
+  const [owner = '', name = ''] = fullName.split('/')
+  const repo = ['-f', `owner=${owner}`, '-f', `name=${name}`]
+  const query = ['-f', `query=${HISTORY_QUERY}`]
+  if (read === 'recent') return ['api', 'graphql', ...repo, ...query]
+  const since = ['-f', `since=${new Date(now - FULL_READ_MS).toISOString()}`]
+  return ['api', 'graphql', '--paginate', '--slurp', ...repo, ...since, ...query]
 }
 
-function historyArgs(fullName: string, since: number): string[] {
-  const [owner = '', name = ''] = fullName.split('/')
-  return [
-    'api',
-    'graphql',
-    '--paginate',
-    '--slurp',
-    '-f',
-    `owner=${owner}`,
-    '-f',
-    `name=${name}`,
-    '-f',
-    `since=${new Date(since).toISOString()}`,
-    '-f',
-    `query=${HISTORY_QUERY}`,
-  ]
+function asPages(body: string, read: Read): string {
+  return read === 'recent' ? `[${body}]` : body
 }
 
 export function createGhEvents(command: string): FetchEvents {
-  return async (fullName, since, now) => {
+  return async (fullName, read, now) => {
     const activity = await gh(command, [
       'api',
       '--paginate',
       '--slurp',
-      `repos/${fullName}/activity?ref=refs/heads/main&time_period=${activityPeriod(since, now)}&per_page=100`,
+      `repos/${fullName}/activity?ref=refs/heads/main&time_period=${ACTIVITY_PERIODS[read]}&per_page=100`,
     ])
-    const history = await gh(command, historyArgs(fullName, since))
+    const history = await gh(command, historyArgs(fullName, read, now))
     return {
       landings: valueOf(parseActivityPages(activity, fullName)),
-      ...valueOf(parseHistoryPages(history)),
+      ...valueOf(parseHistoryPages(asPages(history, read))),
     }
   }
 }

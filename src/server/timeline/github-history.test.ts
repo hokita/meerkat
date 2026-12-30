@@ -56,20 +56,14 @@ function suite({
   }
 }
 
-function commit(
-  oid: string,
-  parents: string[],
-  message: string,
-  suites: unknown[] = [],
-  moreSuites = false
-) {
+function commit(oid: string, parents: string[], message: string, suites: unknown[] = []) {
   return {
     oid,
     message,
     committedDate: '2026-12-30T00:59:00Z',
     url: `https://github.com/hokita/lynx/commit/${oid}`,
     parents: { nodes: parents.map((parent) => ({ oid: parent })) },
-    checkSuites: { pageInfo: { hasNextPage: moreSuites }, nodes: suites },
+    checkSuites: { nodes: suites },
   }
 }
 
@@ -243,16 +237,11 @@ describe('parseHistoryPages', () => {
     expect(history).toMatchObject({ deploys: [], pending: false })
   })
 
-  it('refuses a commit with more check suites or a run with more jobs than it read', () => {
-    const tooManySuites = [page([commit('c1', ['c0'], 'One', [], true)])]
+  it('refuses a run with more jobs than it read', () => {
     const tooManyJobs = [
       page([commit('c1', ['c0'], 'One', [suite({ workflow: 'CI', moreJobs: true, jobs: [] })])]),
     ]
 
-    expect(parseHistoryPages(JSON.stringify(tooManySuites))).toEqual({
-      ok: false,
-      error: 'commit c1 has more check suites than Meerkat reads',
-    })
     expect(parseHistoryPages(JSON.stringify(tooManyJobs))).toEqual({
       ok: false,
       error: 'run 7 has more jobs than Meerkat reads',

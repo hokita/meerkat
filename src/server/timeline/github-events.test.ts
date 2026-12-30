@@ -85,30 +85,26 @@ describe('createGhEvents', () => {
     return path
   }
 
-  it('asks gh for every page of main activity and of main history since the given time', async () => {
+  it('reads 30 days of activity and history in full, and the newest of each when recent', async () => {
     const log = join(dir, 'calls')
     const gh = await fakeGh(`
-printf "%s|" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" "\${10}" >> '${log}'; echo >> '${log}'
-case "$2" in
-  graphql) echo '[{"data":{"repository":{"ref":null}}}]' ;;
-  *) echo '[[]]' ;;
-esac`)
+printf "%s|" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" "\${10}" | tr '\\n' ' ' >> '${log}'
+echo >> '${log}'
+if [ "$2" != graphql ]; then echo '[[]]'
+elif [ "$3" = --paginate ]; then echo '[{"data":{"repository":{"ref":null}}}]'
+else echo '{"data":{"repository":{"ref":null}}}'
+fi`)
     const events = createGhEvents(gh)
 
     const now = Date.parse('2026-12-30T12:00:00Z')
-    await events('hokita/lynx', now - 30 * DAY, now)
-    await events('hokita/lynx', now - DAY, now)
-    await events('hokita/lynx', now - 3 * DAY, now)
+    await events('hokita/lynx', 'full', now)
+    await events('hokita/lynx', 'recent', now)
 
-    const history = (since: string): string =>
-      `api|graphql|--paginate|--slurp|-f|owner=hokita|-f|name=lynx|-f|since=${since}|`
     expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual([
       'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=month&per_page=100|||||||',
-      history('2026-11-30T12:00:00.000Z'),
+      'api|graphql|--paginate|--slurp|-f|owner=hokita|-f|name=lynx|-f|since=2026-11-30T12:00:00.000Z|',
       'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=day&per_page=100|||||||',
-      history('2026-12-29T12:00:00.000Z'),
-      'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=week&per_page=100|||||||',
-      history('2026-12-27T12:00:00.000Z'),
+      expect.stringMatching(/^api\|graphql\|-f\|owner=hokita\|-f\|name=lynx\|-f\|query=/),
     ])
   })
 
@@ -120,7 +116,7 @@ case "$2" in
   *) echo '[[]]' ;;
 esac`)
 
-    await createGhEvents(gh)('hokita/lynx', 0, DAY)
+    await createGhEvents(gh)('hokita/lynx', 'full', DAY)
 
     expect(await readFile(out, 'utf8')).toBe(`query=${HISTORY_QUERY}`)
   })
@@ -140,7 +136,6 @@ esac`)
                     url: 'https://github.com/hokita/lynx/commit/abc',
                     parents: { nodes: [] },
                     checkSuites: {
-                      pageInfo: { hasNextPage: false },
                       nodes: [
                         {
                           status: 'IN_PROGRESS',
@@ -183,7 +178,7 @@ esac`)
 
     const result = await createGhEvents(gh)(
       'hokita/lynx',
-      Date.parse('2026-12-29T12:00:00Z'),
+      'full',
       Date.parse('2026-12-30T12:00:00Z')
     )
 
@@ -197,10 +192,14 @@ esac`)
 
   it('fails with gh error output or a parse error', async () => {
     await expect(
-      createGhEvents(await fakeGh('echo "HTTP 403: rate limit" >&2; exit 1'))('hokita/lynx', 0, DAY)
+      createGhEvents(await fakeGh('echo "HTTP 403: rate limit" >&2; exit 1'))(
+        'hokita/lynx',
+        'full',
+        DAY
+      )
     ).rejects.toThrow('HTTP 403: rate limit')
-    await expect(createGhEvents(await fakeGh('echo "{}"'))('hokita/lynx', 0, DAY)).rejects.toThrow(
-      'activity pages are not a list'
-    )
+    await expect(
+      createGhEvents(await fakeGh('echo "{}"'))('hokita/lynx', 'full', DAY)
+    ).rejects.toThrow('activity pages are not a list')
   })
 })

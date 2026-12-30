@@ -1,6 +1,6 @@
 import type { Deploy, Landing } from '../../shared/timeline.js'
 import type { GithubReading } from '../projects/github-source.js'
-import type { FetchEvents, RepoEvents } from './github-events.js'
+import type { FetchEvents, Read, RepoEvents } from './github-events.js'
 import type { Commit } from './github-history.js'
 
 const MINUTE_MS = 60 * 1000
@@ -92,16 +92,14 @@ function isDue(entry: CacheEntry | undefined, pushedAt: number, now: number): bo
   return entry.events.deploys.some((deploy) => deploy.result === 'running')
 }
 
-function readSince(entry: CacheEntry | undefined, now: number): number {
+function readOf(entry: CacheEntry | undefined, now: number): Read {
   const fetchedAt = entry?.fetchedAt ?? null
-  if (entry === undefined || fetchedAt === null || now - fetchedAt >= SHORT_READ_MAX_AGE_MS) {
-    return now - KEPT_MS
-  }
-  const committedAt = new Map(entry.events.commits.map((commit) => [commit.sha, commit.at]))
-  const running = entry.events.deploys
-    .filter((deploy) => deploy.result === 'running')
-    .map((deploy) => Date.parse(committedAt.get(deploy.sha) ?? deploy.at))
-  return Math.min(now - DAY_MS, ...running)
+  return fetchedAt === null || now - fetchedAt >= SHORT_READ_MAX_AGE_MS ? 'full' : 'recent'
+}
+
+function reachesCache(kept: readonly Commit[], fresh: readonly Commit[]): boolean {
+  const cached = new Set(kept.map((commit) => commit.sha))
+  return cached.size === 0 || fresh.some((commit) => cached.has(commit.sha))
 }
 
 function replaceRead(kept: readonly Deploy[], fresh: RepoEvents): Deploy[] {
@@ -124,9 +122,10 @@ export function createTimelineSource({
   async function fetchRepo(repo: RepoPush, at: number): Promise<void> {
     const entry = cache.get(repo.name)
     const kept = entry?.events ?? { landings: [], deploys: [], commits: [], pending: false }
-    const since = readSince(entry, at)
+    const read = readOf(entry, at)
     try {
-      const fresh = await fetchEvents(repo.fullName, since, at)
+      const fresh = await fetchEvents(repo.fullName, read, at)
+      const complete = read === 'full' || reachesCache(kept.commits, fresh.commits)
       cache.set(repo.name, {
         events: {
           landings: mergeBy(byId, kept.landings, fresh.landings),
@@ -134,7 +133,7 @@ export function createTimelineSource({
           commits: mergeBy(bySha, kept.commits, fresh.commits),
           pending: fresh.pending,
         },
-        fetchedAt: at,
+        fetchedAt: complete ? at : null,
         attemptedAt: at,
         error: null,
       })
