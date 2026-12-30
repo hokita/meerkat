@@ -72,6 +72,7 @@ function response(...pulls: ReturnType<typeof pull>[]) {
           nodes: [
             {
               name: 'lynx',
+              nameWithOwner: 'hokita/lynx',
               pushedAt: '2026-12-21T00:00:00Z',
               isArchived: false,
               pullRequests: { nodes: pulls },
@@ -103,7 +104,7 @@ describe('parseGithub', () => {
     expect(result).toEqual({
       ok: true,
       value: {
-        repos: [{ name: 'lynx', pushedAt: '2026-12-21T00:00:00Z' }],
+        repos: [{ name: 'lynx', fullName: 'hokita/lynx', pushedAt: '2026-12-21T00:00:00Z' }],
         pulls: [
           {
             repo: 'lynx',
@@ -230,6 +231,7 @@ describe('parseGithub', () => {
     const body = JSON.parse(response(pull()))
     body.data.viewer.repositories.nodes.push({
       name: 'empty',
+      nameWithOwner: 'hokita/empty',
       pushedAt: null,
       isArchived: false,
       pullRequests: { nodes: [] },
@@ -241,8 +243,8 @@ describe('parseGithub', () => {
       ok: true,
       value: {
         repos: [
-          { name: 'lynx', pushedAt: '2026-12-21T00:00:00Z' },
-          { name: 'empty', pushedAt: null },
+          { name: 'lynx', fullName: 'hokita/lynx', pushedAt: '2026-12-21T00:00:00Z' },
+          { name: 'empty', fullName: 'hokita/empty', pushedAt: null },
         ],
       },
     })

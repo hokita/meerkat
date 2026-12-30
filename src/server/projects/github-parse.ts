@@ -4,6 +4,7 @@ import type { ParseResult } from './waiting.js'
 
 interface GithubRepo {
   name: string
+  fullName: string
   pushedAt: string | null
 }
 
@@ -151,6 +152,7 @@ function parseSnapshot(body: unknown): GithubSnapshot {
   return {
     repos: repos.map((repo) => ({
       name: text(repo.name, 'repo.name'),
+      fullName: text(repo.nameWithOwner, 'repo.nameWithOwner'),
       pushedAt: nullableText(repo.pushedAt, 'repo.pushedAt'),
     })),
     pulls: repos.flatMap((repo) =>

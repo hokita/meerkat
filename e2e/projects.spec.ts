@@ -29,6 +29,7 @@ const GITHUB = JSON.stringify({
         nodes: [
           {
             name: 'lynx',
+            nameWithOwner: 'hokita/lynx',
             pushedAt: '2026-12-21T00:00:00Z',
             isArchived: false,
             pullRequests: {

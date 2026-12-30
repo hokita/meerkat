@@ -1,4 +1,5 @@
 import { isRecord } from '../shared/guards'
+import { isListOf, isNullableText, isSource, isText } from './parseShared'
 import type { HerdrConnection } from '../shared/types'
 import {
   PROJECT_STATUSES,
@@ -6,7 +7,6 @@ import {
   type ProjectCard,
   type ProjectsView,
   type PullChip,
-  type SourceState,
   type WaitingItem,
   type WorkerChip,
 } from '../shared/projects'
@@ -23,15 +23,6 @@ const PULL_STATES: readonly unknown[] = ['open', 'merged', null]
 const CODEX_STATES: readonly unknown[] = ['waiting', 'approved', 'commented', null]
 const CI_STATES: readonly unknown[] = ['passing', 'failing', 'pending', null]
 const DEPLOY_STATES: readonly unknown[] = ['none', 'running', 'success', 'failed', null]
-const FILE_SOURCES: readonly unknown[] = ['tasks', 'waiting']
-
-const isText = (value: unknown): value is string => typeof value === 'string'
-const isNullableText = (value: unknown): boolean => value === null || isText(value)
-const isTime = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value)
-
-function isListOf<T>(value: unknown, check: (item: unknown) => item is T): value is T[] {
-  return Array.isArray(value) && value.every(check)
-}
 
 function isWaitingItem(value: unknown): value is WaitingItem {
   return (
@@ -81,26 +72,6 @@ function isCard(value: unknown): value is ProjectCard {
 
 function isLane(value: unknown): value is Lane {
   return isRecord(value) && isNullableText(value.repo) && isListOf(value.cards, isCard)
-}
-
-function isSource(value: unknown): value is SourceState {
-  if (!isRecord(value)) return false
-  const file = FILE_SOURCES.includes(value.source)
-  const github = value.source === 'github'
-  switch (value.state) {
-    case 'ok':
-      return (file || github) && isTime(value.checkedAt)
-    case 'missing':
-      return file && isText(value.path)
-    case 'invalid':
-      return file && isText(value.error)
-    case 'loading':
-      return github
-    case 'unreachable':
-      return github && isText(value.error) && (value.checkedAt === null || isTime(value.checkedAt))
-    default:
-      return false
-  }
 }
 
 const HERDR_STATES: readonly unknown[] = ['connecting', 'connected', 'disconnected']

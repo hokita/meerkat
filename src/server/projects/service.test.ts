@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BoardView, Card, HerdrConnection } from '../../shared/types.js'
 import type { GithubReading } from './github-source.js'
+import type { TimelineReading } from '../timeline/source.js'
 import { createProjectsService } from './service.js'
 
 const emptyBoard: BoardView = { waiting: [], done: [], working: [], idle: [] }
@@ -30,13 +31,15 @@ afterEach(async () => {
 function service(
   board: BoardView = emptyBoard,
   github: GithubReading = { state: 'loading' },
-  herdr: HerdrConnection = 'connected'
+  herdr: HerdrConnection = 'connected',
+  timeline: TimelineReading = { state: 'loading', events: new Map() }
 ) {
   return createProjectsService({
     orchDir: dir,
     reposRoot: dir,
     herdr: () => ({ herdr, board }),
     github: { current: () => github },
+    timeline: { current: () => timeline },
     now: () => Date.parse('2026-12-22T00:00:00Z'),
   })
 }
@@ -182,7 +185,10 @@ describe('createProjectsService', () => {
       state: 'unreachable',
       error: 'HTTP 502',
       checkedAt: 77,
-      value: { repos: [{ name: 'heron', pushedAt: '2026-12-21T00:00:00Z' }], pulls: [] },
+      value: {
+        repos: [{ name: 'heron', fullName: 'hokita/heron', pushedAt: '2026-12-21T00:00:00Z' }],
+        pulls: [],
+      },
     })
 
     await projects.refresh()
@@ -207,5 +213,66 @@ describe('createProjectsService', () => {
     await projects.refresh()
 
     expect(projects.view().sources[2]).toEqual({ source: 'github', state: 'ok', checkedAt: 88 })
+  })
+})
+
+describe('the timeline view', () => {
+  const deploy = {
+    id: '3',
+    at: '2026-12-21T10:00:00Z',
+    workflow: 'Deploy',
+    result: 'failed' as const,
+    url: 'https://github.com/hokita/heron/actions/runs/3',
+  }
+
+  it('is empty and loading before GitHub and the tasks file are read', () => {
+    expect(service().timeline()).toEqual({
+      since: '2026-11-22T00:00:00.000Z',
+      lanes: [],
+      sources: [
+        { source: 'tasks', state: 'missing', path: join(dir, 'TASKS.md') },
+        { source: 'github', state: 'loading' },
+      ],
+    })
+  })
+
+  it('puts tasks and GitHub events in lanes and says when GitHub was read', async () => {
+    await writeFile(join(dir, 'TASKS.md'), TASKS)
+    const projects = service(emptyBoard, { state: 'loading' }, 'connected', {
+      state: 'ok',
+      events: new Map([['heron', { landings: [], deploys: [deploy] }]]),
+      checkedAt: 99,
+    })
+
+    await projects.refresh()
+    const timeline = projects.timeline()
+
+    expect(timeline.lanes).toEqual([
+      { repo: 'heron', landings: [], deploys: [deploy], tasks: [] },
+      {
+        repo: 'lynx',
+        landings: [],
+        deploys: [],
+        tasks: [{ date: '2026-12-10', title: 'Add search', status: 'running', open: true }],
+      },
+    ])
+    expect(timeline.sources[1]).toEqual({ source: 'github', state: 'ok', checkedAt: 99 })
+  })
+
+  it('keeps the last events and reports why GitHub is unreachable', () => {
+    const timeline = service(emptyBoard, { state: 'loading' }, 'connected', {
+      state: 'unreachable',
+      events: new Map([['heron', { landings: [], deploys: [deploy] }]]),
+      error: 'heron: HTTP 502',
+      checkedAt: 55,
+    }).timeline()
+
+    expect(timeline.lanes.map((lane) => lane.repo)).toEqual(['heron'])
+    expect(timeline.sources[1]).toEqual({
+      source: 'github',
+      state: 'unreachable',
+      error: 'heron: HTTP 502',
+      checkedAt: 55,
+    })
   })
 })

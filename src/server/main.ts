@@ -8,6 +8,8 @@ import { createReplySender } from './hc/reply-sender.js'
 import { createHttpServer, listen } from './http.js'
 import { createGithubSource, runGhGraphql } from './projects/github-source.js'
 import { createProjectsService } from './projects/service.js'
+import { createGhEvents } from './timeline/github-events.js'
+import { createTimelineSource } from './timeline/source.js'
 import { createSupervisor } from './supervisor.js'
 
 export interface MeerkatConfig {
@@ -85,11 +87,20 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const client = createHcClient({ socketPath: config.socketPath })
   const supervisor = createSupervisor({ client, home })
   const github = createGithubSource({ fetch: () => runGhGraphql(config.ghCommand), now: Date.now })
+  const timeline = createTimelineSource({
+    repos: () => {
+      const reading = github.current()
+      return reading.state === 'loading' ? null : (reading.value?.repos ?? null)
+    },
+    fetchEvents: createGhEvents(config.ghCommand),
+    now: Date.now,
+  })
   const projects = createProjectsService({
     orchDir: config.orchDir,
     reposRoot: path.dirname(config.orchDir),
     herdr: () => supervisor.current(),
     github,
+    timeline,
     now: Date.now,
   })
   const serverOptions = {
@@ -119,8 +130,12 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   supervisor.start()
   await projects.refresh()
   const projectsTimer = setInterval(() => void projects.refresh(), PROJECTS_REFRESH_MS)
-  void github.refresh()
-  const githubTimer = setInterval(() => void github.refresh(), GITHUB_REFRESH_MS)
+  const refreshGithub = async (): Promise<void> => {
+    await github.refresh()
+    await timeline.refresh()
+  }
+  void refreshGithub()
+  const githubTimer = setInterval(() => void refreshGithub(), GITHUB_REFRESH_MS)
   const stopTimers = (): void => {
     clearInterval(projectsTimer)
     clearInterval(githubTimer)

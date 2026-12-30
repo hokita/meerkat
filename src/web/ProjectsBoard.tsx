@@ -4,10 +4,10 @@ import {
   type Lane,
   type ProjectStatus,
   type ProjectsView,
-  type SourceState,
 } from '../shared/projects'
 import { ProjectCardView } from './ProjectCardView'
-import { sourceProblem, statusLabel } from './projectLabels'
+import { statusLabel } from './projectLabels'
+import { readTimes, SourceBanners } from './SourceBanners'
 import type { ProjectsState } from './useProjects'
 import { WaitingList } from './WaitingList'
 
@@ -19,7 +19,6 @@ interface ProjectsBoardProps {
 
 const FOLDED: ReadonlySet<ProjectStatus> = new Set(['merged', 'deployed'])
 const FOLDED_SHOWN = 3
-const SOURCE_NAMES = { tasks: 'TASKS.md', waiting: 'WAITING.json', github: 'GitHub' } as const
 
 function laneName(lane: Lane): string {
   return lane.repo ?? 'General'
@@ -79,16 +78,6 @@ function LaneView({
   )
 }
 
-function readTimes(sources: readonly SourceState[], clock: (ms: number) => string): string {
-  return sources
-    .flatMap((source) =>
-      source.state === 'ok'
-        ? [`${SOURCE_NAMES[source.source]} read ${clock(source.checkedAt)}`]
-        : []
-    )
-    .join(' · ')
-}
-
 function Board({
   view,
   onOpenSession,
@@ -132,24 +121,9 @@ export function ProjectsBoard({ projects, onOpenSession, clock }: ProjectsBoardP
     )
   }
   const { view } = projects
-  const problems =
-    view === null ? [] : view.sources.flatMap((source) => sourceProblem(source, clock) ?? [])
   return (
     <main className="projects">
-      {(projects.state === 'lost' || problems.length > 0) && (
-        <div className="banners">
-          {projects.state === 'lost' && (
-            <p className="banner" role="status">
-              Meerkat server not reachable — retrying
-            </p>
-          )}
-          {problems.map((problem) => (
-            <p key={problem} className="banner" role="status">
-              {problem}
-            </p>
-          ))}
-        </div>
-      )}
+      <SourceBanners lost={projects.state === 'lost'} sources={view?.sources ?? []} clock={clock} />
       {view !== null && <Board view={view} onOpenSession={onOpenSession} clock={clock} />}
     </main>
   )

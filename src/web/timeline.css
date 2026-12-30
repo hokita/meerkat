@@ -1,0 +1,274 @@
+.timeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.segmented {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.segmented button,
+.timeline-repo select {
+  min-height: 36px;
+  padding: 6px 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.segmented button {
+  border: 0;
+  border-left: 1px solid var(--border);
+}
+
+.segmented button:first-child {
+  border-left: 0;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--idle-bg);
+  font-weight: 600;
+}
+
+.timeline-repo select {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.segmented button:focus-visible,
+.timeline-repo select:focus-visible,
+.timeline-detail a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.timeline-summary {
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-lanes {
+  display: grid;
+}
+
+.timeline-axis,
+.timeline-lane {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: start;
+}
+
+.timeline-axis {
+  padding-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.timeline-ticks,
+.timeline-cells,
+.timeline-spans,
+.timeline-finished {
+  display: grid;
+}
+
+.timeline-ticks span {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.timeline-lane {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.timeline-lane h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.timeline-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
+  height: 44px;
+  padding: 0 1px 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.timeline-cell[aria-pressed='true'] {
+  background: var(--idle-bg);
+}
+
+.timeline-cell:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.timeline-landings {
+  width: 70%;
+  max-width: 16px;
+  background: var(--landing);
+  border-radius: 2px 2px 0 0;
+}
+
+.timeline-deploy {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+
+.deploy-none {
+  visibility: hidden;
+}
+
+.deploy-success {
+  background: var(--ok);
+}
+
+.deploy-failed {
+  background: var(--bad);
+}
+
+.deploy-running {
+  border: 2px solid var(--ok);
+}
+
+.timeline-spans {
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.timeline-span {
+  padding: 0 6px;
+  overflow: hidden;
+  background: var(--idle-bg);
+  color: var(--idle-fg);
+  border-radius: var(--radius);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.timeline-finished {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.timeline-legend i {
+  display: inline-block;
+  margin-right: 6px;
+}
+
+.timeline-key-landing {
+  width: 8px;
+  height: 10px;
+  background: var(--landing);
+  border-radius: 2px;
+}
+
+.timeline-key-span {
+  width: 16px;
+  height: 10px;
+  background: var(--idle-bg);
+  border-radius: var(--radius);
+}
+
+.timeline-detail {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.timeline-detail h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.timeline-detail a {
+  color: inherit;
+}
+
+.timeline-events {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-events li {
+  display: grid;
+  grid-template-columns: 8em minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.timeline-time,
+.timeline-quiet {
+  margin: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-detail .result-failed {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+@media (max-width: 899px) {
+  .timeline-axis,
+  .timeline-lane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .timeline-axis > span:first-child {
+    display: none;
+  }
+
+  .timeline-repo select {
+    font-size: 16px;
+  }
+
+  .timeline-events li {
+    grid-template-columns: 6.5em minmax(0, 1fr);
+  }
+}
+
+.timeline-detail .button {
+  justify-self: start;
+}

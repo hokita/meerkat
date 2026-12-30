@@ -3,6 +3,7 @@
 A small local web app that answers two questions at a glance: how is each project going, and what needs
 my attention? It opens on a **Projects** board: one lane per repository with tasks and pull requests in
 Planned, In progress, In review, Merged, Deployed and Blocked, plus the numbered items waiting for me. The
+**Timeline** tab shows when things happened: landings on `main`, deploys and tasks per repository. The
 **Sessions** tab shows the agent sessions of desktop [Herdr](https://herdr.dev) (Herdr.app and its core,
 `hc`) grouped as Waiting for you, Done, Working and Idle, opens a session's last lines of output, and can
 reply to it.
@@ -37,6 +38,28 @@ core itself.
 | `WAITING.json` in the same folder     | every 5 s  | numbered items waiting for me                               |
 | `gh api graphql`                      | every 60 s | open and recently merged PRs, CI, Codex review, deploy runs |
 | Herdr                                 | live       | the worker on each task and whether it is blocked           |
+
+## Timeline
+
+One lane per repository with anything in range, newest activity first, plus General for tasks without a
+repo. Each column is an hour (Today) or a day (7 or 30 days, in the browser's time zone): a bar for
+landings, a dot for deploys (green all succeeded, red one failed, ring one running), a bar per open task
+(running, blocked, waiting for user, queued, planned) from its date to now, and the number of tasks
+dated that day that are finished. `TASKS.md` only has a start date, so finished tasks are not drawn as
+spans. Choosing a column lists its landings, deploys and tasks with links; choosing it again closes the
+list. Range and repo are kept in the URL as `?view=timeline&range=today&repo=lynx`.
+
+| Source                                                    | Gives                                                          |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| `gh api repos/<repo>/activity?ref=refs/heads/main`        | landings: pushes, force pushes, merges and pull request merges |
+| `gh api repos/<repo>/actions/runs?branch=main&event=push` | deploys: runs of workflows whose name contains "deploy"        |
+| `TASKS.md`                                                | tasks with their date, status and repo                         |
+
+GitHub is read for repos pushed in the last 30 days, and only when needed: 30 days the first time, then
+the last day when the repo was pushed since, was pushed in the last 15 minutes, or has a deploy still
+running, at most once every 2 minutes per repo. A quiet repo costs no calls. The cache is in memory, so a
+restart reads 30 days once again. A failed read keeps the last data and shows the GitHub banner. The
+page asks for `/api/timeline` every minute, or every 5 seconds while GitHub has not answered yet.
 
 `WAITING.json` looks like
 `{"items":[{"n":30,"text":"…","repo":"meerkat","task":"t7","pr":"https://…","plan":"https://…","since":"2026-12-30"}]}`;
@@ -113,9 +136,10 @@ That second listener is read-only:
 - It binds only the Tailscale address; Meerkat refuses to start if `MEERKAT_TAILNET_HOST` is outside
   `100.64.0.0/10`.
 - It answers only to `Host: <that address>:<port>` or `<MEERKAT_TAILNET_NAME>:<port>` (`421` otherwise).
-- It serves the page and `/api/projects`, with each standalone worker card titled by the worker's name
-  or address instead of its live session title. The session stream, output and replies get `403`, and the page
-  carries no reply token, so the phone shows the Projects board without the Sessions tab.
+- It serves the page, `/api/projects` and `/api/timeline`, with each standalone worker card titled by the
+  worker's name or address instead of its live session title. The timeline carries no session data. The
+  session stream, output and replies get `403`, and the page carries no reply token, so the phone shows
+  the Projects and Timeline tabs without the Sessions tab.
 - Any device in the tailnet can open it. Restrict that with a Tailscale ACL if other people or shared
   devices are in the tailnet.
 

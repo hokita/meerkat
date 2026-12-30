@@ -1,11 +1,15 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.replaceState(null, '', '/')
+})
 
 describe('App', () => {
-  it('shows only the projects board, with no session stream, when read-only', async () => {
+  it('shows the projects board and timeline, with no session stream, when read-only', async () => {
     const view = { waiting: [], lanes: [], quiet: [], herdr: 'connected', sources: [] }
     const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify(view))))
     const eventSource = vi.fn()
@@ -16,7 +20,8 @@ describe('App', () => {
 
     expect(await screen.findByText('No active tasks, pull requests or workers')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Meerkat' })).toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Views' })).toBeNull()
+    const tabs = within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Projects', 'Timeline'])
     expect(fetch).toHaveBeenCalledWith('/api/projects')
     expect(eventSource).not.toHaveBeenCalled()
   })
@@ -29,5 +34,23 @@ describe('App', () => {
     expect(
       await screen.findByText('Herdr is not reachable — showing last known state')
     ).toBeInTheDocument()
+  })
+
+  it('opens the timeline from its tab and fetches it', async () => {
+    const timeline = { since: '2026-11-30T00:00:00.000Z', lanes: [], sources: [] }
+    const projects = { waiting: [], lanes: [], quiet: [], herdr: 'connected', sources: [] }
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(new Response(JSON.stringify(url === '/api/timeline' ? timeline : projects)))
+    )
+    vi.stubGlobal('fetch', fetch)
+
+    render(<App access="read-only" />)
+    await userEvent.click(screen.getByRole('link', { name: 'Timeline' }))
+
+    expect(
+      await screen.findByText('Nothing landed, deployed or logged in 7 days')
+    ).toBeInTheDocument()
+    expect(window.location.search).toBe('?view=timeline')
+    expect(fetch).toHaveBeenCalledWith('/api/timeline')
   })
 })

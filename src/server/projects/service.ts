@@ -1,17 +1,21 @@
 import { join } from 'node:path'
 import type { FileSourceName, ProjectsView, SourceState } from '../../shared/projects.js'
+import type { TimelineView } from '../../shared/timeline.js'
 import type { Card } from '../../shared/types.js'
 import type { SupervisorState } from '../supervisor.js'
 import { buildProjects } from './build.js'
 import { createFileSource, type FileReading } from './file-source.js'
-import type { GithubReading, GithubSource } from './github-source.js'
+import type { GithubSource } from './github-source.js'
 import { parseTasks } from './tasks.js'
+import { buildTimeline } from '../timeline/build.js'
+import type { TimelineSource } from '../timeline/source.js'
 import { parseWaiting } from './waiting.js'
 import { createRepoResolver } from './worktree.js'
 
 export interface ProjectsService {
   refresh(): Promise<void>
   view(): ProjectsView
+  timeline(): TimelineView
 }
 
 interface ProjectsServiceOptions {
@@ -19,6 +23,7 @@ interface ProjectsServiceOptions {
   reposRoot: string
   herdr: () => SupervisorState
   github: Pick<GithubSource, 'current'>
+  timeline: Pick<TimelineSource, 'current'>
   now: () => number
 }
 
@@ -28,7 +33,12 @@ function sourceState<T>(source: FileSourceName, reading: FileReading<T>): Source
   return { source, state: 'invalid', error: reading.error }
 }
 
-function githubState(reading: GithubReading): SourceState {
+type GithubLikeReading =
+  | { state: 'loading' }
+  | { state: 'ok'; checkedAt: number }
+  | { state: 'unreachable'; error: string; checkedAt: number | null }
+
+function githubState(reading: GithubLikeReading): SourceState {
   if (reading.state === 'loading') return { source: 'github', state: 'loading' }
   if (reading.state === 'ok') return { source: 'github', state: 'ok', checkedAt: reading.checkedAt }
   return {
@@ -49,6 +59,7 @@ export function createProjectsService({
   reposRoot,
   herdr,
   github,
+  timeline,
   now,
 }: ProjectsServiceOptions): ProjectsService {
   const tasks = createFileSource({
@@ -90,6 +101,17 @@ export function createProjectsService({
           sourceState('waiting', waiting.current()),
           githubState(snapshot),
         ],
+      }
+    },
+    timeline() {
+      const reading = timeline.current()
+      return {
+        ...buildTimeline({
+          tasks: valueOf(tasks.current(), []),
+          events: reading.events,
+          now: now(),
+        }),
+        sources: [sourceState('tasks', tasks.current()), githubState(reading)],
       }
     },
   }

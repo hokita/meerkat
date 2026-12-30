@@ -5,7 +5,7 @@ export const GITHUB_QUERY = `query {
   viewer {
     repositories(first: 15, ownerAffiliations: OWNER, orderBy: {field: PUSHED_AT, direction: DESC}) {
       nodes {
-        name pushedAt isArchived
+        name nameWithOwner pushedAt isArchived
         pullRequests(last: 10, states: [OPEN, MERGED], orderBy: {field: UPDATED_AT, direction: ASC}) {
           nodes {
             url number title state isDraft mergedAt

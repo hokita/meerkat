@@ -11,6 +11,7 @@ const SNAPSHOT_BODY = JSON.stringify({
         nodes: [
           {
             name: 'lynx',
+            nameWithOwner: 'hokita/lynx',
             pushedAt: '2026-12-21T00:00:00Z',
             isArchived: false,
             pullRequests: { nodes: [] },
@@ -69,7 +70,10 @@ describe('createGithubSource', () => {
     expect(source.current()).toEqual({
       state: 'ok',
       checkedAt: 9,
-      value: { repos: [{ name: 'lynx', pushedAt: '2026-12-21T00:00:00Z' }], pulls: [] },
+      value: {
+        repos: [{ name: 'lynx', fullName: 'hokita/lynx', pushedAt: '2026-12-21T00:00:00Z' }],
+        pulls: [],
+      },
     })
   })
 

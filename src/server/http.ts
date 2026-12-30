@@ -18,7 +18,7 @@ export interface HttpServerOptions {
   >
   client: HcClient
   sender: ReplySender
-  projects: Pick<ProjectsService, 'view'>
+  projects: Pick<ProjectsService, 'view' | 'timeline'>
   port: number
   token: string
   staticDir: string
@@ -254,18 +254,24 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
       ? isAllowedHost(host, opts.port)
       : host !== undefined && remoteHosts.includes(host)
 
+  const readOnlyApis: Partial<Record<string, () => unknown>> = {
+    '/api/projects': () => remoteView(opts.projects.view()),
+    '/api/timeline': () => opts.projects.timeline(),
+  }
+
   async function routeReadOnly(
     req: http.IncomingMessage,
     res: http.ServerResponse,
     pathname: string
   ): Promise<void> {
     const api = pathname === '/api' || pathname.startsWith('/api/')
-    if (api && !(pathname === '/api/projects' && req.method === 'GET')) {
+    const readOnlyApi = readOnlyApis[pathname]
+    if (api && (readOnlyApi === undefined || req.method !== 'GET')) {
       sendJson(res, 403, { error: 'forbidden' })
     } else if (req.method !== 'GET') {
       sendText(res, 405, 'Method Not Allowed', { Allow: 'GET' })
-    } else if (api) {
-      sendJson(res, 200, remoteView(opts.projects.view()))
+    } else if (readOnlyApi !== undefined) {
+      sendJson(res, 200, readOnlyApi())
     } else {
       await serveStatic(res, pathname, opts.staticDir, null)
     }
@@ -296,6 +302,10 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
     }
     if (pathname === '/api/projects') {
       sendJson(res, 200, opts.projects.view())
+      return
+    }
+    if (pathname === '/api/timeline') {
+      sendJson(res, 200, opts.projects.timeline())
       return
     }
     const output = OUTPUT_ROUTE.exec(pathname)

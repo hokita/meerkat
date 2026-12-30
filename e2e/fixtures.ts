@@ -23,6 +23,14 @@ interface Options {
   subscribeDelayMs: number
   orchFiles: Record<string, string>
   githubBody: string
+  activityBody: string
+  runsBody: string
+}
+
+interface GithubBodies {
+  graphql: string
+  activity: string
+  runs: string
 }
 
 const STARTUP_TIMEOUT_MS = 15_000
@@ -31,14 +39,27 @@ const MAIN_PATH = fileURLToPath(new URL('../dist/server/main.js', import.meta.ur
 
 const EMPTY_GITHUB = JSON.stringify({ data: { viewer: { repositories: { nodes: [] } } } })
 
-async function fakeOrchestrator(files: Record<string, string>, githubBody: string) {
+async function fakeOrchestrator(files: Record<string, string>, github: GithubBodies) {
   const dir = await mkdtemp(join(tmpdir(), 'meerkat-e2e-orch-'))
   const orchDir = join(dir, 'orch')
   await mkdir(orchDir)
   for (const [name, text] of Object.entries(files)) await writeFile(join(orchDir, name), text)
-  await writeFile(join(dir, 'github.json'), githubBody)
+  for (const [name, body] of Object.entries(github))
+    await writeFile(join(dir, `${name}.json`), body)
   const gh = join(dir, 'gh')
-  await writeFile(gh, `#!/bin/sh\ncat '${join(dir, 'github.json')}'\n`)
+  await writeFile(
+    gh,
+    [
+      '#!/bin/sh',
+      'case "$*" in',
+      `  *graphql*) cat '${join(dir, 'graphql.json')}' ;;`,
+      `  */activity*) cat '${join(dir, 'activity.json')}' ;;`,
+      `  */actions/runs*) cat '${join(dir, 'runs.json')}' ;;`,
+      '  *) exit 1 ;;',
+      'esac',
+      '',
+    ].join('\n')
+  )
   await chmod(gh, 0o755)
   return { dir, orchDir, gh }
 }
@@ -86,8 +107,17 @@ export const test = base.extend<Fixtures & Options>({
   subscribeDelayMs: [0, { option: true }],
   orchFiles: [{}, { option: true }],
   githubBody: [EMPTY_GITHUB, { option: true }],
-  meerkat: async ({ initialCore, initialReads, subscribeDelayMs, orchFiles, githubBody }, use) => {
-    const orch = await fakeOrchestrator(orchFiles, githubBody)
+  activityBody: ['[[]]', { option: true }],
+  runsBody: ['[{"workflow_runs":[]}]', { option: true }],
+  meerkat: async (
+    { initialCore, initialReads, subscribeDelayMs, orchFiles, githubBody, activityBody, runsBody },
+    use
+  ) => {
+    const orch = await fakeOrchestrator(orchFiles, {
+      graphql: githubBody,
+      activity: activityBody,
+      runs: runsBody,
+    })
     const fake = await startFakeHc({
       terminals: initialCore.terminals,
       reads: initialReads,

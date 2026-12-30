@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
+import { TIMELINE_PARAMS } from './timelineFilters'
 
-export type View = 'projects' | 'sessions'
+export type View = 'projects' | 'sessions' | 'timeline'
 
 const VIEW = 'view'
 const SELECTION = 's'
 
 export function readView(search: string): View {
   const params = new URLSearchParams(search)
+  if (params.get(VIEW) === 'timeline') return 'timeline'
   return params.get(VIEW) === 'sessions' || params.has(SELECTION) ? 'sessions' : 'projects'
 }
 
 export function withView(search: string, view: View, address?: string): string {
   const params = new URLSearchParams(search)
+  if (view !== 'timeline') for (const name of TIMELINE_PARAMS) params.delete(name)
   if (view === 'projects') {
     params.delete(VIEW)
+    params.delete(SELECTION)
+  } else if (view === 'timeline') {
+    params.set(VIEW, view)
     params.delete(SELECTION)
   } else {
     params.set(VIEW, view)

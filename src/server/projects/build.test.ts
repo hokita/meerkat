@@ -476,11 +476,11 @@ describe('buildProjects with GitHub', () => {
       github: snapshot(
         [],
         [
-          { name: 'lynx', pushedAt: '2026-12-20T00:00:00Z' },
-          { name: 'heron', pushedAt: '2026-12-21T00:00:00Z' },
-          { name: 'otter', pushedAt: '2026-12-01T00:00:00Z' },
-          { name: 'fossil', pushedAt: '2026-01-01T00:00:00Z' },
-          { name: 'empty', pushedAt: null },
+          { name: 'lynx', fullName: 'hokita/lynx', pushedAt: '2026-12-20T00:00:00Z' },
+          { name: 'heron', fullName: 'hokita/heron', pushedAt: '2026-12-21T00:00:00Z' },
+          { name: 'otter', fullName: 'hokita/otter', pushedAt: '2026-12-01T00:00:00Z' },
+          { name: 'fossil', fullName: 'hokita/fossil', pushedAt: '2026-01-01T00:00:00Z' },
+          { name: 'empty', fullName: 'hokita/empty', pushedAt: null },
         ]
       ),
       now: NOW,

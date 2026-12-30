@@ -5,15 +5,49 @@ import { useNow } from './elapsed'
 import { Inbox } from './Inbox'
 import { ProjectsBoard } from './ProjectsBoard'
 import { useSelection } from './selection'
+import { TimelineTab } from './Timeline'
 import { needsSummary, shownBoard } from './SessionList'
 import { useMeerkatStream } from './useMeerkatStream'
 import { useProjects } from './useProjects'
 import { useView, withView, type View } from './view'
 
-const TABS: { view: View; label: string }[] = [
+interface Tab {
+  view: View
+  label: string
+}
+
+const FULL_TABS: Tab[] = [
   { view: 'projects', label: 'Projects' },
   { view: 'sessions', label: 'Sessions' },
+  { view: 'timeline', label: 'Timeline' },
 ]
+
+const READ_ONLY_TABS: Tab[] = FULL_TABS.filter((tab) => tab.view !== 'sessions')
+
+function Tabs({
+  tabs,
+  current,
+  onOpen,
+}: {
+  tabs: readonly Tab[]
+  current: View
+  onOpen: (event: MouseEvent, next: View) => void
+}) {
+  return (
+    <nav className="tabs" aria-label="Views">
+      {tabs.map((tab) => (
+        <a
+          key={tab.view}
+          href={withView('', tab.view) || '/'}
+          aria-current={tab.view === current ? 'page' : undefined}
+          onClick={(event) => onOpen(event, tab.view)}
+        >
+          {tab.label}
+        </a>
+      ))}
+    </nav>
+  )
+}
 
 function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -44,24 +78,15 @@ function FullApp() {
     <div className="app">
       <header className="app-header">
         <h1>Meerkat</h1>
-        <nav className="tabs" aria-label="Views">
-          {TABS.map((tab) => (
-            <a
-              key={tab.view}
-              href={withView('', tab.view) || '/'}
-              aria-current={tab.view === view ? 'page' : undefined}
-              onClick={(event) => openTab(event, tab.view)}
-            >
-              {tab.label}
-            </a>
-          ))}
-        </nav>
+        <Tabs tabs={FULL_TABS} current={view} onOpen={openTab} />
         {view === 'sessions' && summary !== null && <p className="app-summary">{summary}</p>}
       </header>
       <Banners herdr={herdr} stream={view === 'sessions' ? stream : 'open'} />
-      {view === 'projects' ? (
+      {view === 'projects' && (
         <ProjectsBoard projects={projects} onOpenSession={openSession} clock={clock} />
-      ) : (
+      )}
+      {view === 'timeline' && <TimelineTab clock={clock} />}
+      {view === 'sessions' && (
         <Inbox
           board={shown}
           now={now}
@@ -79,14 +104,27 @@ function FullApp() {
 
 function ReadOnlyApp() {
   const projects = useProjects()
+  const { view, show } = useView()
   const herdr = projects.state === 'loading' ? null : (projects.view?.herdr ?? null)
+  const current = view === 'timeline' ? 'timeline' : 'projects'
+
+  function openTab(event: MouseEvent, next: View): void {
+    event.preventDefault()
+    show(next)
+  }
+
   return (
     <div className="app">
       <header className="app-header">
         <h1>Meerkat</h1>
+        <Tabs tabs={READ_ONLY_TABS} current={current} onOpen={openTab} />
       </header>
       <Banners herdr={herdr} stream="open" />
-      <ProjectsBoard projects={projects} clock={clock} />
+      {current === 'projects' ? (
+        <ProjectsBoard projects={projects} clock={clock} />
+      ) : (
+        <TimelineTab clock={clock} />
+      )}
     </div>
   )
 }

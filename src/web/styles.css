@@ -13,6 +13,9 @@
   --banner-bg: #fff1d6;
   --banner-fg: #7a4a00;
   --focus: #2f6fdb;
+  --landing: #2f6fdb;
+  --ok: #1f7a3d;
+  --bad: #b42318;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -31,6 +34,9 @@
     --banner-bg: #3d2f12;
     --banner-fg: #ffd899;
     --focus: #7aa8f5;
+    --landing: #7aa8f5;
+    --ok: #5cc27f;
+    --bad: #ff8a80;
   }
 }
 
