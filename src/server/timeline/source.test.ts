@@ -263,6 +263,24 @@ describe('createTimelineSource', () => {
     })
   })
 
+  it('keeps an old commit while a recent deploy or an unfinished run points at it', async () => {
+    const t = setup([repo('lynx', START - MINUTE)])
+    t.answer('hokita/lynx', {
+      commits: [commit('ancient', START - 40 * DAY), commit('deployed', START - 35 * DAY)],
+      deploys: [{ ...deploy('9', START - MINUTE), sha: 'deployed' }],
+      pending: ['ancient'],
+    })
+    await t.source.refresh()
+
+    t.advance(2 * MINUTE)
+    await t.source.refresh()
+
+    expect(t.eventsOf('lynx')).toMatchObject({
+      commits: [commit('deployed', START - 35 * DAY), commit('ancient', START - 40 * DAY)],
+      pending: ['ancient'],
+    })
+  })
+
   it('keeps a recent deploy of an older commit that a short read does not cover', async () => {
     const t = setup([repo('lynx', START - DAY)])
     t.answer('hokita/lynx', {

@@ -76,11 +76,17 @@ function within<T extends { at: string }>(events: readonly T[], since: number): 
 }
 
 function trimEvents(events: RepoEvents, since: number): RepoEvents {
+  const deploys = within(events.deploys, since)
+  const held = new Set(events.commits.map((commit) => commit.sha))
+  const pending = events.pending.filter((sha) => held.has(sha))
+  const pointedAt = new Set([...deploys.map((deploy) => deploy.sha), ...pending])
   return {
     landings: within(events.landings, since),
-    deploys: within(events.deploys, since),
-    commits: within(events.commits, since),
-    pending: events.pending.filter((sha) => events.commits.some((commit) => commit.sha === sha)),
+    deploys,
+    commits: events.commits.filter(
+      (commit) => Date.parse(commit.at) >= since || pointedAt.has(commit.sha)
+    ),
+    pending,
   }
 }
 
