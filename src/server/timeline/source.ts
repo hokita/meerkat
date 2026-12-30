@@ -116,6 +116,24 @@ function replaceRead(kept: readonly Deploy[], fresh: RepoEvents): Deploy[] {
   return mergeBy(byId, unread, fresh.deploys)
 }
 
+function mergeRead(kept: RepoEvents, fresh: RepoEvents, read: Read): RepoEvents {
+  const landings = mergeBy(byId, kept.landings, fresh.landings)
+  if (read === 'full') {
+    return {
+      landings,
+      deploys: mergeBy(byId, [], fresh.deploys),
+      commits: mergeBy(bySha, [], fresh.commits),
+      pending: fresh.pending,
+    }
+  }
+  return {
+    landings,
+    deploys: replaceRead(kept.deploys, fresh),
+    commits: mergeBy(bySha, kept.commits, fresh.commits),
+    pending: keepUnread(kept.pending, fresh),
+  }
+}
+
 export function createTimelineSource({
   repos,
   fetchEvents,
@@ -135,12 +153,7 @@ export function createTimelineSource({
       const fresh = await fetchEvents(repo.fullName, read, at)
       const complete = read === 'full' || coversCache(kept, fresh.commits)
       cache.set(repo.name, {
-        events: {
-          landings: mergeBy(byId, kept.landings, fresh.landings),
-          deploys: replaceRead(kept.deploys, fresh),
-          commits: mergeBy(bySha, kept.commits, fresh.commits),
-          pending: keepUnread(kept.pending, fresh),
-        },
+        events: mergeRead(kept, fresh, read),
         fetchedAt: complete ? at : null,
         attemptedAt: at,
         error: null,

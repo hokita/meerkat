@@ -242,6 +242,27 @@ describe('createTimelineSource', () => {
     expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent', 'full'])
   })
 
+  it('drops commits, deploys and pending runs that a 30-day read no longer finds', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      commits: [commit('gone', START - MINUTE)],
+      deploys: [{ ...deploy('9', START - MINUTE, 'running'), sha: 'gone' }],
+      pending: ['gone'],
+    })
+    await t.source.refresh()
+
+    t.advance(DAY)
+    t.answer('hokita/lynx', { commits: [commit('kept', START - 2 * MINUTE)] })
+    await t.source.refresh()
+
+    expect(t.calls.map(([, read]) => read)).toEqual(['full', 'full'])
+    expect(t.eventsOf('lynx')).toMatchObject({
+      commits: [commit('kept', START - 2 * MINUTE)],
+      deploys: [],
+      pending: [],
+    })
+  })
+
   it('keeps a recent deploy of an older commit that a short read does not cover', async () => {
     const t = setup([repo('lynx', START - DAY)])
     t.answer('hokita/lynx', {
