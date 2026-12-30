@@ -206,6 +206,23 @@ describe('createTimelineSource', () => {
     expect(t.eventsOf('lynx')?.deploys.map((d) => d.id)).toEqual(['6'])
   })
 
+  it('reads in full again when a recent read misses the commit of a running deploy', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      commits: [commit('new', START - MINUTE), commit('old', START - 2 * DAY)],
+      deploys: [{ ...deploy('9', START - 2 * DAY, 'running'), sha: 'old' }],
+    })
+    await t.source.refresh()
+
+    t.advance(2 * MINUTE)
+    t.answer('hokita/lynx', { commits: [commit('new', START - MINUTE)] })
+    await t.source.refresh()
+    t.advance(2 * MINUTE)
+    await t.source.refresh()
+
+    expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent', 'full'])
+  })
+
   it('keeps a recent deploy of an older commit that a short read does not cover', async () => {
     const t = setup([repo('lynx', START - DAY)])
     t.answer('hokita/lynx', {

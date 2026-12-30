@@ -74,8 +74,8 @@ GitHub is read for repos pushed in the last 30 days, and only when needed: 30 da
 after a day without a read, otherwise the last day of activity and the newest 100 commits of `main`
 whatever their date (so a commit made earlier and pushed now is read), when the repo was pushed since,
 was pushed in the last 15 minutes, or has a push run or deploy still running, at most once every 2
-minutes per repo. If those 100 commits do not reach the commits already held, the next read takes 30
-days again. A history page of 100 commits costs about 12 GraphQL points. A quiet repo costs no calls.
+minutes per repo. If those 100 commits do not reach the commits already held, or miss the commit of a deploy still
+running, the next read takes 30 days again. A history page of 100 commits costs about 12 GraphQL points. A quiet repo costs no calls.
 The cache is in memory, so a restart reads 30 days once again. A failed read keeps the last data and
 shows the GitHub banner. The page asks for `/api/timeline` every minute, or every 5 seconds while
 GitHub has not answered yet.

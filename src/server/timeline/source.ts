@@ -97,9 +97,11 @@ function readOf(entry: CacheEntry | undefined, now: number): Read {
   return fetchedAt === null || now - fetchedAt >= SHORT_READ_MAX_AGE_MS ? 'full' : 'recent'
 }
 
-function reachesCache(kept: readonly Commit[], fresh: readonly Commit[]): boolean {
-  const cached = new Set(kept.map((commit) => commit.sha))
-  return cached.size === 0 || fresh.some((commit) => cached.has(commit.sha))
+function coversCache(kept: RepoEvents, fresh: readonly Commit[]): boolean {
+  const read = new Set(fresh.map((commit) => commit.sha))
+  const reachesCached = kept.commits.length === 0 || kept.commits.some((c) => read.has(c.sha))
+  const running = kept.deploys.filter((deploy) => deploy.result === 'running')
+  return reachesCached && running.every((deploy) => read.has(deploy.sha))
 }
 
 function replaceRead(kept: readonly Deploy[], fresh: RepoEvents): Deploy[] {
@@ -125,7 +127,7 @@ export function createTimelineSource({
     const read = readOf(entry, at)
     try {
       const fresh = await fetchEvents(repo.fullName, read, at)
-      const complete = read === 'full' || reachesCache(kept.commits, fresh.commits)
+      const complete = read === 'full' || coversCache(kept, fresh.commits)
       cache.set(repo.name, {
         events: {
           landings: mergeBy(byId, kept.landings, fresh.landings),
