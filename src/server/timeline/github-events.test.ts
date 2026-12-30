@@ -115,7 +115,7 @@ fi`)
       message: oid,
       committedDate,
       url: `https://github.com/hokita/lynx/commit/${oid}`,
-      parents: { nodes: [] },
+      parents: { pageInfo: { hasNextPage: false }, nodes: [] },
       checkSuites: { nodes: [] },
     })
     const page = (nodes: unknown[]) => ({
@@ -163,7 +163,7 @@ fi`)
                     message: 'Add search',
                     committedDate: '2026-12-30T00:59:00Z',
                     url: 'https://github.com/hokita/lynx/commit/abc',
-                    parents: { nodes: [] },
+                    parents: { pageInfo: { hasNextPage: false }, nodes: [] },
                     checkSuites: {
                       nodes: [
                         {

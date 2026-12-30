@@ -56,13 +56,22 @@ function suite({
   }
 }
 
-function commit(oid: string, parents: string[], message: string, suites: unknown[] = []) {
+function commit(
+  oid: string,
+  parents: string[],
+  message: string,
+  suites: unknown[] = [],
+  moreParents = false
+) {
   return {
     oid,
     message,
     committedDate: '2026-12-30T00:59:00Z',
     url: `https://github.com/hokita/lynx/commit/${oid}`,
-    parents: { nodes: parents.map((parent) => ({ oid: parent })) },
+    parents: {
+      pageInfo: { hasNextPage: moreParents },
+      nodes: parents.map((parent) => ({ oid: parent })),
+    },
     checkSuites: { nodes: suites },
   }
 }
@@ -235,6 +244,15 @@ describe('parseHistoryPages', () => {
     ])
 
     expect(history).toMatchObject({ deploys: [], pending: [] })
+  })
+
+  it('refuses a merge with more parents than it read', () => {
+    const octopus = [page([commit('m', ['a', 'b'], 'Merge', [], true)])]
+
+    expect(parseHistoryPages(JSON.stringify(octopus))).toEqual({
+      ok: false,
+      error: 'commit m has more parents than Meerkat reads',
+    })
   })
 
   it('refuses a run with more jobs than it read', () => {

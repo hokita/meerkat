@@ -38,7 +38,10 @@ export function historyBody(commits: HistoryCommit[]): string {
     message,
     committedDate,
     url: `https://github.com/hokita/lynx/commit/${oid}`,
-    parents: { nodes: parents.map((parent) => ({ oid: parent })) },
+    parents: {
+      pageInfo: { hasNextPage: false },
+      nodes: parents.map((parent) => ({ oid: parent })),
+    },
     checkSuites: {
       nodes: runId === undefined ? [] : [suiteOf(runId, jobs ?? [], committedDate)],
     },

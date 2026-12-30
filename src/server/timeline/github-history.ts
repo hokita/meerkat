@@ -37,7 +37,7 @@ export const HISTORY_QUERY = `query($owner: String!, $name: String!, $since: Git
             pageInfo { hasNextPage endCursor }
             nodes {
               oid message committedDate url
-              parents(first: 5) { nodes { oid } }
+              parents(first: 20) { pageInfo { hasNextPage } nodes { oid } }
               checkSuites(first: 10, filterBy: { appId: ${GITHUB_ACTIONS_APP_ID} }) {
                 nodes {
                   status conclusion branch { name }
@@ -166,8 +166,12 @@ function deploysOf(run: PushRun, sha: string): Deploy[] {
 
 function commitOf(node: Json): Commit {
   const [subject = ''] = text(node.message, 'commit message').split('\n')
+  const sha = text(node.oid, 'commit oid')
+  if (hasMore(node.parents, 'commit parents')) {
+    throw invalid(`commit ${sha} has more parents than Meerkat reads`)
+  }
   return {
-    sha: text(node.oid, 'commit oid'),
+    sha,
     parents: nodes(node.parents, 'commit parents').map((parent) =>
       text(record(parent, 'parent').oid, 'parent oid')
     ),

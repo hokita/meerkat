@@ -66,7 +66,7 @@ A deploy is a target of a push run on `main`: the workflow if its name contains 
 each job whose name before `/` contains "deploy" (`Deploy backend / deploy` is `Deploy backend`).
 Jobs that were all skipped are no deploy. Cancelled, timed out and failed count as failed.
 Only runs of pushes to `main` count, even on a commit that was first pushed to another branch. A
-run with more than 50 jobs fails the read instead of showing a partial result. Only the first 10
+run with more than 50 jobs, or a merge with more than 20 parents, fails the read instead of showing a partial result. Only the first 10
 GitHub Actions suites of a commit are read: its push run is created first, and later scheduled runs
 on the same head do not count.
 
