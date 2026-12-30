@@ -1,5 +1,6 @@
 import type { Deploy, Landing } from '../../shared/timeline.js'
-import type { FetchEvents, FetchWindow, RepoEvents } from './github-events.js'
+import type { GithubReading } from '../projects/github-source.js'
+import type { FetchEvents, RepoEvents } from './github-events.js'
 
 const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
@@ -7,12 +8,23 @@ export const TIMELINE_DAYS = 30
 const KEPT_MS = TIMELINE_DAYS * DAY_MS
 const MIN_GAP_MS = 2 * MINUTE_MS
 const AFTER_PUSH_MS = 15 * MINUTE_MS
-const DAY_WINDOW_MAX_AGE_MS = 23 * 60 * MINUTE_MS
+const SHORT_READ_MAX_AGE_MS = 23 * 60 * MINUTE_MS
 
 export interface RepoPush {
   name: string
   fullName: string
   pushedAt: string | null
+}
+
+export type RepoListing =
+  | { state: 'loading' }
+  | { state: 'ok'; repos: readonly RepoPush[] }
+  | { state: 'unreachable'; error: string; repos: readonly RepoPush[] | null }
+
+export function repoListing(reading: GithubReading): RepoListing {
+  if (reading.state === 'loading') return reading
+  if (reading.state === 'ok') return { state: 'ok', repos: reading.value.repos }
+  return { state: 'unreachable', error: reading.error, repos: reading.value?.repos ?? null }
 }
 
 export type TimelineReading =
@@ -31,7 +43,7 @@ export interface TimelineSource {
 }
 
 interface TimelineSourceOptions {
-  repos: () => readonly RepoPush[] | null
+  repos: () => RepoListing
   fetchEvents: FetchEvents
   now: () => number
 }
@@ -63,9 +75,20 @@ function isDue(entry: CacheEntry | undefined, pushedAt: number, now: number): bo
   return entry.events.deploys.some((deploy) => deploy.result === 'running')
 }
 
-function windowFor(entry: CacheEntry | undefined, now: number): FetchWindow {
+function readSince(entry: CacheEntry | undefined, now: number): number {
   const fetchedAt = entry?.fetchedAt ?? null
-  return fetchedAt !== null && now - fetchedAt < DAY_WINDOW_MAX_AGE_MS ? 'day' : 'month'
+  if (entry === undefined || fetchedAt === null || now - fetchedAt >= SHORT_READ_MAX_AGE_MS) {
+    return now - KEPT_MS
+  }
+  const running = entry.events.deploys
+    .filter((deploy) => deploy.result === 'running')
+    .map((deploy) => Date.parse(deploy.at))
+  return Math.min(now - DAY_MS, ...running)
+}
+
+function replaceFrom(kept: readonly Deploy[], fresh: readonly Deploy[], since: number): Deploy[] {
+  const older = kept.filter((deploy) => Date.parse(deploy.at) < since)
+  return mergeById(older, fresh)
 }
 
 export function createTimelineSource({
@@ -76,17 +99,19 @@ export function createTimelineSource({
   const cache = new Map<string, CacheEntry>()
   let refreshedAt: number | null = null
   let lastGoodAt: number | null = null
+  let listError: string | null = null
   let refreshing = false
 
   async function fetchRepo(repo: RepoPush, at: number): Promise<void> {
     const entry = cache.get(repo.name)
     const kept = entry?.events ?? { landings: [], deploys: [] }
+    const since = readSince(entry, at)
     try {
-      const fresh = await fetchEvents(repo.fullName, windowFor(entry, at), at)
+      const fresh = await fetchEvents(repo.fullName, since, at)
       cache.set(repo.name, {
         events: {
           landings: mergeById(kept.landings, fresh.landings),
-          deploys: mergeById(kept.deploys, fresh.deploys),
+          deploys: replaceFrom(kept.deploys, fresh.deploys, since),
         },
         fetchedAt: at,
         attemptedAt: at,
@@ -131,20 +156,22 @@ export function createTimelineSource({
 
   return {
     async refresh() {
-      const list = repos()
-      if (list === null || refreshing) return
+      const listing = repos()
+      if (listing.state === 'loading' || refreshing) return
+      listError = listing.state === 'unreachable' ? listing.error : null
+      if (listing.repos === null) return
       refreshing = true
       try {
-        await refreshDue(list)
+        await refreshDue(listing.repos)
       } finally {
         refreshing = false
       }
     },
     current() {
       const events = trimmed()
+      const [error = listError] = errors()
+      if (error !== null) return { state: 'unreachable', events, error, checkedAt: lastGoodAt }
       if (refreshedAt === null) return { state: 'loading', events }
-      const [error] = errors()
-      if (error !== undefined) return { state: 'unreachable', events, error, checkedAt: lastGoodAt }
       return { state: 'ok', events, checkedAt: refreshedAt }
     },
   }

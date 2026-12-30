@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Deploy, Landing } from '../../shared/timeline.js'
-import type { FetchWindow, RepoEvents } from './github-events.js'
-import { createTimelineSource, type RepoPush } from './source.js'
+import type { RepoEvents } from './github-events.js'
+import { createTimelineSource, repoListing, type RepoListing, type RepoPush } from './source.js'
 
 const MINUTE = 60 * 1000
 const DAY = 24 * 60 * MINUTE
@@ -25,14 +25,15 @@ function repo(name: string, pushedAt: number | null): RepoPush {
 
 function setup(initial: RepoPush[] | null) {
   let now = START
-  let repos = initial
-  const calls: [string, FetchWindow][] = []
+  let repos: RepoListing = initial === null ? { state: 'loading' } : { state: 'ok', repos: initial }
+  const calls: [string, 'month' | 'day' | number][] = []
   const answers = new Map<string, RepoEvents | Error>()
   const source = createTimelineSource({
     repos: () => repos,
     now: () => now,
-    fetchEvents: async (fullName, window) => {
-      calls.push([fullName, window])
+    fetchEvents: async (fullName, since) => {
+      const days = (now - since) / DAY
+      calls.push([fullName, days === 30 ? 'month' : days === 1 ? 'day' : days])
       const answer = answers.get(fullName) ?? { landings: [], deploys: [] }
       if (answer instanceof Error) throw answer
       return answer
@@ -46,7 +47,10 @@ function setup(initial: RepoPush[] | null) {
       now += ms
     },
     setRepos: (next: RepoPush[]) => {
-      repos = next
+      repos = { state: 'ok', repos: next }
+    },
+    failRepos: (error: string) => {
+      repos = { state: 'unreachable', error, repos: null }
     },
     eventsOf: (name: string) => {
       const reading = source.current()
@@ -104,7 +108,7 @@ describe('createTimelineSource', () => {
 
     expect(t.calls).toEqual([
       ['hokita/lynx', 'month'],
-      ['hokita/lynx', 'day'],
+      ['hokita/lynx', 49 / 48],
     ])
     expect(t.eventsOf('lynx')?.landings.map((l) => l.id)).toEqual(['2', '1'])
     expect(t.eventsOf('lynx')?.deploys).toEqual([deploy('7', START - DAY, 'success')])
@@ -134,9 +138,9 @@ describe('createTimelineSource', () => {
     expect(t.calls).toHaveLength(8)
   })
 
-  it('keeps fetching while a deploy is running', async () => {
+  it('keeps fetching while a deploy is running, back to when that deploy started', async () => {
     const t = setup([repo('lynx', START - DAY)])
-    t.answer('hokita/lynx', { landings: [], deploys: [deploy('7', START - DAY, 'running')] })
+    t.answer('hokita/lynx', { landings: [], deploys: [deploy('7', START - 3 * DAY, 'running')] })
     await t.source.refresh()
 
     t.advance(60 * MINUTE)
@@ -144,8 +148,38 @@ describe('createTimelineSource', () => {
 
     expect(t.calls).toEqual([
       ['hokita/lynx', 'month'],
-      ['hokita/lynx', 'day'],
+      ['hokita/lynx', 73 / 24],
     ])
+  })
+
+  it('drops a cached deploy that a newer read of its time no longer lists', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      landings: [],
+      deploys: [deploy('7', START - DAY / 2, 'running'), deploy('6', START - 5 * DAY)],
+    })
+    await t.source.refresh()
+
+    t.advance(60 * MINUTE)
+    t.answer('hokita/lynx', { landings: [], deploys: [] })
+    await t.source.refresh()
+
+    expect(t.eventsOf('lynx')?.deploys.map((d) => d.id)).toEqual(['6'])
+  })
+
+  it('reports GitHub unreachable when the repo list could not be read', async () => {
+    const t = setup(null)
+    t.failRepos('gh: not logged in')
+
+    await t.source.refresh()
+
+    expect(t.source.current()).toEqual({
+      state: 'unreachable',
+      events: new Map(),
+      error: 'gh: not logged in',
+      checkedAt: null,
+    })
+    expect(t.calls).toEqual([])
   })
 
   it('fetches 30 days again when the last fetch is a day old', async () => {
@@ -200,7 +234,7 @@ describe('createTimelineSource', () => {
     let release = (): void => {}
     let fetches = 0
     const source = createTimelineSource({
-      repos: () => [repo('lynx', START - DAY)],
+      repos: () => ({ state: 'ok', repos: [repo('lynx', START - DAY)] }),
       now: () => START,
       fetchEvents: () => {
         fetches += 1
@@ -216,5 +250,27 @@ describe('createTimelineSource', () => {
     await first
 
     expect(fetches).toBe(1)
+  })
+})
+
+describe('repoListing', () => {
+  const lynx = repo('lynx', START)
+
+  it('follows the GitHub reading, keeping the last repos when GitHub fails', () => {
+    expect(repoListing({ state: 'loading' })).toEqual({ state: 'loading' })
+    expect(repoListing({ state: 'ok', value: { repos: [lynx], pulls: [] }, checkedAt: 1 })).toEqual(
+      { state: 'ok', repos: [lynx] }
+    )
+    expect(
+      repoListing({ state: 'unreachable', error: 'HTTP 502', value: null, checkedAt: null })
+    ).toEqual({ state: 'unreachable', error: 'HTTP 502', repos: null })
+    expect(
+      repoListing({
+        state: 'unreachable',
+        error: 'HTTP 502',
+        value: { repos: [lynx], pulls: [] },
+        checkedAt: 1,
+      })
+    ).toEqual({ state: 'unreachable', error: 'HTTP 502', repos: [lynx] })
   })
 })

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createGhEvents, parseActivityPages, parseRunPages } from './github-events.js'
 
+const DAY = 24 * 60 * 60 * 1000
+
 function activity(id: number, kind: string, after: string, timestamp: string) {
   return { id, activity_type: kind, after, before: 'b0', timestamp, ref: 'refs/heads/main' }
 }
@@ -174,7 +176,7 @@ describe('createGhEvents', () => {
     return path
   }
 
-  it('asks gh for every page of main activity and push runs in the window', async () => {
+  it('asks gh for every page of main activity and push runs since the given time', async () => {
     const log = join(dir, 'calls')
     const gh = await fakeGh(`
 printf "%s|" "$@" >> '${log}'; echo >> '${log}'
@@ -184,14 +186,18 @@ case "$4" in
 esac`)
     const events = createGhEvents(gh)
 
-    await events('hokita/lynx', 'month', Date.parse('2026-12-30T12:00:00Z'))
-    await events('hokita/lynx', 'day', Date.parse('2026-12-30T12:00:00Z'))
+    const now = Date.parse('2026-12-30T12:00:00Z')
+    await events('hokita/lynx', now - 30 * DAY, now)
+    await events('hokita/lynx', now - DAY, now)
+    await events('hokita/lynx', now - 3 * DAY, now)
 
     expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual([
       'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=month&per_page=100|',
       'api|--paginate|--slurp|repos/hokita/lynx/actions/runs?branch=main&event=push&created=>=2026-11-30&per_page=100|',
       'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=day&per_page=100|',
       'api|--paginate|--slurp|repos/hokita/lynx/actions/runs?branch=main&event=push&created=>=2026-12-29&per_page=100|',
+      'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=week&per_page=100|',
+      'api|--paginate|--slurp|repos/hokita/lynx/actions/runs?branch=main&event=push&created=>=2026-12-27&per_page=100|',
     ])
   })
 
@@ -204,7 +210,7 @@ esac`)
 
     const result = await createGhEvents(gh)(
       'hokita/lynx',
-      'day',
+      Date.parse('2026-12-29T12:00:00Z'),
       Date.parse('2026-12-30T12:00:00Z')
     )
 
@@ -214,14 +220,10 @@ esac`)
 
   it('fails with gh error output or a parse error', async () => {
     await expect(
-      createGhEvents(await fakeGh('echo "HTTP 403: rate limit" >&2; exit 1'))(
-        'hokita/lynx',
-        'day',
-        0
-      )
+      createGhEvents(await fakeGh('echo "HTTP 403: rate limit" >&2; exit 1'))('hokita/lynx', 0, DAY)
     ).rejects.toThrow('HTTP 403: rate limit')
-    await expect(
-      createGhEvents(await fakeGh('echo "{}"'))('hokita/lynx', 'day', 0)
-    ).rejects.toThrow('activity pages are not a list')
+    await expect(createGhEvents(await fakeGh('echo "{}"'))('hokita/lynx', 0, DAY)).rejects.toThrow(
+      'activity pages are not a list'
+    )
   })
 })

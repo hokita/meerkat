@@ -9,21 +9,19 @@ import {
 } from '../../shared/timeline.js'
 import type { ParseResult } from '../projects/waiting.js'
 
-export type FetchWindow = 'month' | 'day'
-
 export interface RepoEvents {
   landings: Landing[]
   deploys: Deploy[]
 }
 
-export type FetchEvents = (
-  fullName: string,
-  window: FetchWindow,
-  now: number
-) => Promise<RepoEvents>
+export type FetchEvents = (fullName: string, since: number, now: number) => Promise<RepoEvents>
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const WINDOW_DAYS: Record<FetchWindow, number> = { month: 30, day: 1 }
+const ACTIVITY_PERIODS = [
+  { name: 'day', days: 1 },
+  { name: 'week', days: 7 },
+  { name: 'month', days: 30 },
+] as const
 const DEPLOY_WORKFLOW = /deploy/i
 const FAILED_CONCLUSIONS = new Set([
   'failure',
@@ -160,17 +158,21 @@ function utcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
+function activityPeriod(since: number, now: number): string {
+  const period = ACTIVITY_PERIODS.find(({ days }) => now - since <= days * DAY_MS)
+  return (period ?? ACTIVITY_PERIODS[ACTIVITY_PERIODS.length - 1]).name
+}
+
 export function createGhEvents(command: string): FetchEvents {
-  return async (fullName, window, now) => {
+  return async (fullName, since, now) => {
     const repo = `repos/${fullName}`
     const activity = await ghPages(
       command,
-      `${repo}/activity?ref=refs/heads/main&time_period=${window}&per_page=100`
+      `${repo}/activity?ref=refs/heads/main&time_period=${activityPeriod(since, now)}&per_page=100`
     )
-    const created = utcDate(now - WINDOW_DAYS[window] * DAY_MS)
     const runs = await ghPages(
       command,
-      `${repo}/actions/runs?branch=main&event=push&created=>=${created}&per_page=100`
+      `${repo}/actions/runs?branch=main&event=push&created=>=${utcDate(since)}&per_page=100`
     )
     return {
       landings: valueOf(parseActivityPages(activity, fullName)),

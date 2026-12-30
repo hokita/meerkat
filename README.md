@@ -39,6 +39,12 @@ core itself.
 | `gh api graphql`                      | every 60 s | open and recently merged PRs, CI, Codex review, deploy runs |
 | Herdr                                 | live       | the worker on each task and whether it is blocked           |
 
+`WAITING.json` looks like
+`{"items":[{"n":30,"text":"…","repo":"meerkat","task":"t7","pr":"https://…","plan":"https://…","since":"2026-12-30"}]}`;
+only `n` and `text` are required. A missing or broken file, or GitHub being unreachable, shows as a
+banner and the board keeps the last good data. The page polls `/api/projects` every 10 s. Merged and
+deployed cards fold after three per lane. A worker chip opens that session.
+
 ## Timeline
 
 One lane per repository with anything in range, newest activity first, plus General for tasks without a
@@ -56,16 +62,10 @@ list. Range and repo are kept in the URL as `?view=timeline&range=today&repo=lyn
 | `TASKS.md`                                                | tasks with their date, status and repo                         |
 
 GitHub is read for repos pushed in the last 30 days, and only when needed: 30 days the first time, then
-the last day when the repo was pushed since, was pushed in the last 15 minutes, or has a deploy still
-running, at most once every 2 minutes per repo. A quiet repo costs no calls. The cache is in memory, so a
-restart reads 30 days once again. A failed read keeps the last data and shows the GitHub banner. The
-page asks for `/api/timeline` every minute, or every 5 seconds while GitHub has not answered yet.
-
-`WAITING.json` looks like
-`{"items":[{"n":30,"text":"…","repo":"meerkat","task":"t7","pr":"https://…","plan":"https://…","since":"2026-12-30"}]}`;
-only `n` and `text` are required. A missing or broken file, or GitHub being unreachable, shows as a
-banner and the board keeps the last good data. The page polls `/api/projects` every 10 s. Merged and
-deployed cards fold after three per lane. A worker chip opens that session.
+the last day (or back to the oldest deploy still running) when the repo was pushed since, was pushed in
+the last 15 minutes, or has a deploy still running, at most once every 2 minutes per repo. A quiet repo
+costs no calls. The cache is in memory, so a restart reads 30 days once again. A failed read keeps the
+last data and shows the GitHub banner. The page asks for `/api/timeline` every minute, or every 5 seconds while GitHub has not answered yet.
 
 ## Sessions
 

@@ -9,7 +9,7 @@ import { createHttpServer, listen } from './http.js'
 import { createGithubSource, runGhGraphql } from './projects/github-source.js'
 import { createProjectsService } from './projects/service.js'
 import { createGhEvents } from './timeline/github-events.js'
-import { createTimelineSource } from './timeline/source.js'
+import { createTimelineSource, repoListing } from './timeline/source.js'
 import { createSupervisor } from './supervisor.js'
 
 export interface MeerkatConfig {
@@ -88,10 +88,7 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const supervisor = createSupervisor({ client, home })
   const github = createGithubSource({ fetch: () => runGhGraphql(config.ghCommand), now: Date.now })
   const timeline = createTimelineSource({
-    repos: () => {
-      const reading = github.current()
-      return reading.state === 'loading' ? null : (reading.value?.repos ?? null)
-    },
+    repos: () => repoListing(github.current()),
     fetchEvents: createGhEvents(config.ghCommand),
     now: Date.now,
   })
