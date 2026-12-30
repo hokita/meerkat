@@ -9,6 +9,12 @@ log="$HOME/Library/Logs/meerkat.log"
 node=$( (cd "$root" && volta which node 2>/dev/null) || command -v node)
 search_path=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 tailnet=$(tailscale ip -4 2>/dev/null | head -n 1 || true)
+tailnet_name=''
+if [ -n "$tailnet" ]; then
+  tailnet_name=$(tailscale status --json 2>/dev/null |
+    "$node" -e 'let s="";process.stdin.on("data",(c)=>(s+=c)).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).Self?.DNSName??"").replace(/\.$/,"").toLowerCase())}catch{}})' ||
+    true)
+fi
 
 xml() {
   printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
@@ -17,6 +23,9 @@ xml() {
 tailnet_entry=''
 if [ -n "$tailnet" ]; then
   tailnet_entry="<key>MEERKAT_TAILNET_HOST</key><string>$(xml "$tailnet")</string>"
+fi
+if [ -n "$tailnet_name" ]; then
+  tailnet_entry="$tailnet_entry<key>MEERKAT_TAILNET_NAME</key><string>$(xml "$tailnet_name")</string>"
 fi
 
 (cd "$root" && npm run build)
@@ -54,6 +63,9 @@ launchctl bootstrap "$domain" "$plist"
 echo "Meerkat starts at login: http://localhost:4321"
 if [ -n "$tailnet" ]; then
   echo "Read-only on the tailnet: http://$tailnet:4321"
+  if [ -n "$tailnet_name" ]; then
+    echo "Also at: http://$tailnet_name:4321"
+  fi
 else
   echo "Tailscale has no IPv4 address; phone access is off"
 fi

@@ -16,6 +16,7 @@ export interface MeerkatConfig {
   orchDir: string
   ghCommand: string
   tailnetHost: string | null
+  tailnetName: string | null
   staticDir: string
 }
 
@@ -26,6 +27,7 @@ const PLAIN_PORT = /^[1-9][0-9]{0,4}$/
 const IPV4 = /^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/
 const TAILSCALE_FIRST_OCTET = 100
 const TAILSCALE_SECOND_OCTETS = { from: 64, to: 127 }
+const MAGIC_DNS_NAME = /^([a-z0-9](-*[a-z0-9])*\.)+ts\.net$/
 
 function parsePort(value: string | undefined): number {
   if (value === undefined) return DEFAULT_PORT
@@ -54,7 +56,17 @@ function parseTailnetHost(value: string | undefined): string | null {
   return value
 }
 
+function parseTailnetName(value: string | undefined, host: string | null): string | null {
+  if (value === undefined) return null
+  if (!MAGIC_DNS_NAME.test(value)) {
+    throw new Error(`MEERKAT_TAILNET_NAME must be a Tailscale MagicDNS name (*.ts.net): ${value}`)
+  }
+  if (host === null) throw new Error('MEERKAT_TAILNET_NAME needs MEERKAT_TAILNET_HOST')
+  return value
+}
+
 export function readConfig(env: NodeJS.ProcessEnv, home: string): MeerkatConfig {
+  const tailnetHost = parseTailnetHost(env.MEERKAT_TAILNET_HOST)
   return {
     port: parsePort(env.MEERKAT_PORT),
     socketPath:
@@ -62,7 +74,8 @@ export function readConfig(env: NodeJS.ProcessEnv, home: string): MeerkatConfig 
       path.join(home, '.local', 'state', 'herdr-core', 'default', 'default.sock'),
     orchDir: env.MEERKAT_ORCH_DIR ?? path.join(home, 'ghq', 'github.com', 'hokita', 'orch'),
     ghCommand: env.MEERKAT_GH_COMMAND ?? 'gh',
-    tailnetHost: parseTailnetHost(env.MEERKAT_TAILNET_HOST),
+    tailnetHost,
+    tailnetName: parseTailnetName(env.MEERKAT_TAILNET_NAME, tailnetHost),
     staticDir: fileURLToPath(new URL('../web', import.meta.url)),
   }
 }
@@ -95,7 +108,11 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
       ? null
       : {
           host: tailnetHost,
-          server: createHttpServer({ ...serverOptions, remoteHost: tailnetHost }),
+          server: createHttpServer({
+            ...serverOptions,
+            remoteHost: tailnetHost,
+            remoteName: config.tailnetName ?? undefined,
+          }),
         }
   const servers = tailnet === null ? [server] : [server, tailnet.server]
 

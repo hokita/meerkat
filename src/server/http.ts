@@ -24,6 +24,7 @@ export interface HttpServerOptions {
   staticDir: string
   heartbeatMs?: number
   remoteHost?: string
+  remoteName?: string
 }
 
 export class PortInUseError extends Error {
@@ -244,11 +245,14 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
     memory: createReplyMemory(),
   }
 
-  const { remoteHost } = opts
+  const { remoteHost, remoteName } = opts
+  const remoteHosts = [remoteHost, remoteName]
+    .filter((name) => name !== undefined)
+    .map((name) => `${name}:${opts.port}`)
   const hostAllowed = (host: string | undefined): boolean =>
     remoteHost === undefined
       ? isAllowedHost(host, opts.port)
-      : host === `${remoteHost}:${opts.port}`
+      : host !== undefined && remoteHosts.includes(host)
 
   async function routeReadOnly(
     req: http.IncomingMessage,

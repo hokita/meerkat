@@ -55,6 +55,19 @@ describe('the read-only tailnet listener', () => {
     const { h } = await remote()
 
     expect((await get(h, '/')).status).toBe(421)
+    expect((await get(h, '/', { host: `undefined:${h.port}` })).status).toBe(421)
+  })
+
+  it('also answers to its MagicDNS name when it has one', async () => {
+    const h = await harness({ remoteHost: TAILNET, remoteName: 'mac-1.tail0abc.ts.net' })
+
+    expect(
+      (await get(h, '/api/projects', { host: `mac-1.tail0abc.ts.net:${h.port}` })).status
+    ).toBe(200)
+    expect(
+      (await get(h, '/api/projects', { host: `other.tail0abc.ts.net:${h.port}` })).status
+    ).toBe(421)
+    expect((await get(h, '/api/projects', { host: `${TAILNET}:${h.port}` })).status).toBe(200)
   })
 
   it('serves the projects view', async () => {

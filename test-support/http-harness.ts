@@ -138,6 +138,7 @@ export async function harness(
     heartbeatMs?: number
     projects?: ProjectsView
     remoteHost?: string
+    remoteName?: string
   } = {}
 ): Promise<Harness> {
   const fake = await startFakeHc({
@@ -169,6 +170,7 @@ export async function harness(
     staticDir,
     heartbeatMs: opts.heartbeatMs,
     remoteHost: opts.remoteHost,
+    remoteName: opts.remoteName,
   })
   await new Promise<void>((resolve) => real.listen(port, '127.0.0.1', () => resolve()))
   cleanups.push(async () => {

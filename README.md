@@ -20,13 +20,14 @@ Then open http://localhost:4321. Herdr's core must be running for the board to f
 reach it, the page shows `Herdr is not reachable — showing last known state`. Meerkat never starts the
 core itself.
 
-| Variable               | Default                                          | Meaning                                   |
-| ---------------------- | ------------------------------------------------ | ----------------------------------------- |
-| `MEERKAT_PORT`         | `4321`                                           | Port, an integer from 1-65535             |
-| `MEERKAT_HC_SOCKET`    | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket                     |
-| `MEERKAT_ORCH_DIR`     | `~/ghq/github.com/hokita/orch`                   | Folder holding `TASKS.md`, `WAITING.json` |
-| `MEERKAT_GH_COMMAND`   | `gh`                                             | GitHub CLI to run (tests use a fake)      |
-| `MEERKAT_TAILNET_HOST` | unset                                            | Tailscale IPv4 for read-only phone access |
+| Variable               | Default                                          | Meaning                                                         |
+| ---------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| `MEERKAT_PORT`         | `4321`                                           | Port, an integer from 1-65535                                   |
+| `MEERKAT_HC_SOCKET`    | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket                                           |
+| `MEERKAT_ORCH_DIR`     | `~/ghq/github.com/hokita/orch`                   | Folder holding `TASKS.md`, `WAITING.json`                       |
+| `MEERKAT_GH_COMMAND`   | `gh`                                             | GitHub CLI to run (tests use a fake)                            |
+| `MEERKAT_TAILNET_HOST` | unset                                            | Tailscale IPv4 for read-only phone access                       |
+| `MEERKAT_TAILNET_NAME` | unset                                            | MagicDNS name (`*.ts.net`) the tailnet listener also answers to |
 
 ## Projects
 
@@ -104,13 +105,14 @@ npm run install:agent
 installs a LaunchAgent (`~/Library/LaunchAgents/dev.meerkat.plist`) that builds Meerkat, starts it at
 login with the Volta-pinned Node, restarts it if it exits, and logs to `~/Library/Logs/meerkat.log`. If
 `tailscale ip -4` gives an address it also sets `MEERKAT_TAILNET_HOST`, and Meerkat listens there too:
-open `http://<that address>:4321` on a phone in the same tailnet.
+open `http://<that address>:4321` on a phone in the same tailnet. It also sets `MEERKAT_TAILNET_NAME` to
+the Mac's MagicDNS name from `tailscale status --json`, so `http://<name>.ts.net:4321` works as well.
 
 That second listener is read-only:
 
 - It binds only the Tailscale address; Meerkat refuses to start if `MEERKAT_TAILNET_HOST` is outside
   `100.64.0.0/10`.
-- It answers only to `Host: <that address>:<port>` (`421` otherwise).
+- It answers only to `Host: <that address>:<port>` or `<MEERKAT_TAILNET_NAME>:<port>` (`421` otherwise).
 - It serves the page and `/api/projects`, with each standalone worker card titled by the worker's name
   or address instead of its live session title. The session stream, output and replies get `403`, and the page
   carries no reply token, so the phone shows the Projects board without the Sessions tab.

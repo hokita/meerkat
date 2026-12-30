@@ -47,6 +47,31 @@ describe('readConfig', () => {
     )
   })
 
+  it('also answers to the MagicDNS name in MEERKAT_TAILNET_NAME', () => {
+    expect(readConfig({ MEERKAT_TAILNET_HOST: '100.64.0.1' }, '/Users/u').tailnetName).toBeNull()
+    expect(
+      readConfig(
+        { MEERKAT_TAILNET_HOST: '100.64.0.1', MEERKAT_TAILNET_NAME: 'mac-1.tail0abc.ts.net' },
+        '/Users/u'
+      ).tailnetName
+    ).toBe('mac-1.tail0abc.ts.net')
+  })
+
+  it.each(['mac.example.com', 'ts.net', '.ts.net', 'Mac.tail0abc.ts.net', 'mac..ts.net', ''])(
+    'refuses %j as a tailnet name',
+    (value) => {
+      expect(() =>
+        readConfig({ MEERKAT_TAILNET_HOST: '100.64.0.1', MEERKAT_TAILNET_NAME: value }, '/Users/u')
+      ).toThrow(`MEERKAT_TAILNET_NAME must be a Tailscale MagicDNS name (*.ts.net): ${value}`)
+    }
+  )
+
+  it('refuses a tailnet name without a tailnet address', () => {
+    expect(() => readConfig({ MEERKAT_TAILNET_NAME: 'mac-1.tail0abc.ts.net' }, '/Users/u')).toThrow(
+      'MEERKAT_TAILNET_NAME needs MEERKAT_TAILNET_HOST'
+    )
+  })
+
   it('runs gh from PATH unless MEERKAT_GH_COMMAND names another program', () => {
     expect(readConfig({}, '/Users/u').ghCommand).toBe('gh')
     expect(readConfig({ MEERKAT_GH_COMMAND: '/tmp/fake-gh' }, '/Users/u').ghCommand).toBe(
