@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 import type { Access } from './access'
 import { Banners } from './Banners'
+import { DeploysTab } from './Deploys'
 import { useNow } from './elapsed'
 import { Inbox } from './Inbox'
 import { ProjectsBoard } from './ProjectsBoard'
@@ -20,6 +21,7 @@ const FULL_TABS: Tab[] = [
   { view: 'projects', label: 'Projects' },
   { view: 'sessions', label: 'Sessions' },
   { view: 'timeline', label: 'Timeline' },
+  { view: 'deploys', label: 'Deploys' },
 ]
 
 const READ_ONLY_TABS: Tab[] = FULL_TABS.filter((tab) => tab.view !== 'sessions')
@@ -86,6 +88,7 @@ function FullApp() {
         <ProjectsBoard projects={projects} onOpenSession={openSession} clock={clock} />
       )}
       {view === 'timeline' && <TimelineTab clock={clock} />}
+      {view === 'deploys' && <DeploysTab clock={clock} />}
       {view === 'sessions' && (
         <Inbox
           board={shown}
@@ -106,7 +109,7 @@ function ReadOnlyApp() {
   const projects = useProjects()
   const { view, show } = useView()
   const herdr = projects.state === 'loading' ? null : (projects.view?.herdr ?? null)
-  const current = view === 'timeline' ? 'timeline' : 'projects'
+  const current = view === 'sessions' ? 'projects' : view
 
   function openTab(event: MouseEvent, next: View): void {
     event.preventDefault()
@@ -120,11 +123,9 @@ function ReadOnlyApp() {
         <Tabs tabs={READ_ONLY_TABS} current={current} onOpen={openTab} />
       </header>
       <Banners herdr={herdr} stream="open" />
-      {current === 'projects' ? (
-        <ProjectsBoard projects={projects} clock={clock} />
-      ) : (
-        <TimelineTab clock={clock} />
-      )}
+      {current === 'projects' && <ProjectsBoard projects={projects} clock={clock} />}
+      {current === 'timeline' && <TimelineTab clock={clock} />}
+      {current === 'deploys' && <DeploysTab clock={clock} />}
     </div>
   )
 }

@@ -24,13 +24,13 @@ interface Options {
   orchFiles: Record<string, string>
   githubBody: string
   activityBody: string
-  runsBody: string
+  historyBody: string
 }
 
 interface GithubBodies {
   graphql: string
   activity: string
-  runs: string
+  history: string
 }
 
 const STARTUP_TIMEOUT_MS = 15_000
@@ -52,9 +52,9 @@ async function fakeOrchestrator(files: Record<string, string>, github: GithubBod
     [
       '#!/bin/sh',
       'case "$*" in',
+      `  *graphql*owner=*) cat '${join(dir, 'history.json')}' ;;`,
       `  *graphql*) cat '${join(dir, 'graphql.json')}' ;;`,
       `  */activity*) cat '${join(dir, 'activity.json')}' ;;`,
-      `  */actions/runs*) cat '${join(dir, 'runs.json')}' ;;`,
       '  *) exit 1 ;;',
       'esac',
       '',
@@ -108,15 +108,23 @@ export const test = base.extend<Fixtures & Options>({
   orchFiles: [{}, { option: true }],
   githubBody: [EMPTY_GITHUB, { option: true }],
   activityBody: ['[[]]', { option: true }],
-  runsBody: ['[{"workflow_runs":[]}]', { option: true }],
+  historyBody: ['[{"data":{"repository":{"ref":null}}}]', { option: true }],
   meerkat: async (
-    { initialCore, initialReads, subscribeDelayMs, orchFiles, githubBody, activityBody, runsBody },
+    {
+      initialCore,
+      initialReads,
+      subscribeDelayMs,
+      orchFiles,
+      githubBody,
+      activityBody,
+      historyBody,
+    },
     use
   ) => {
     const orch = await fakeOrchestrator(orchFiles, {
       graphql: githubBody,
       activity: activityBody,
-      runs: runsBody,
+      history: historyBody,
     })
     const fake = await startFakeHc({
       terminals: initialCore.terminals,

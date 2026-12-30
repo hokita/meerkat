@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Deploy, Landing } from '../../shared/timeline.js'
 import type { RepoEvents } from './github-events.js'
+import type { Commit } from './github-history.js'
 import { createTimelineSource, repoListing, type RepoListing, type RepoPush } from './source.js'
 
 const MINUTE = 60 * 1000
@@ -12,8 +13,14 @@ function landing(id: string, at: number): Landing {
 }
 
 function deploy(id: string, at: number, result: Deploy['result'] = 'success'): Deploy {
-  return { id, at: new Date(at).toISOString(), workflow: 'Deploy', result, url: `r/${id}` }
+  return { id, at: new Date(at).toISOString(), workflow: 'Deploy', result, url: `r/${id}`, sha: id }
 }
+
+function commit(sha: string, at: number): Commit {
+  return { sha, parents: [], subject: sha, at: new Date(at).toISOString(), url: `c/${sha}` }
+}
+
+const NO_EVENTS: RepoEvents = { landings: [], deploys: [], commits: [], pending: false }
 
 function repo(name: string, pushedAt: number | null): RepoPush {
   return {
@@ -34,7 +41,7 @@ function setup(initial: RepoPush[] | null) {
     fetchEvents: async (fullName, since) => {
       const days = (now - since) / DAY
       calls.push([fullName, days === 30 ? 'month' : days === 1 ? 'day' : days])
-      const answer = answers.get(fullName) ?? { landings: [], deploys: [] }
+      const answer = answers.get(fullName) ?? NO_EVENTS
       if (answer instanceof Error) throw answer
       return answer
     },
@@ -42,7 +49,8 @@ function setup(initial: RepoPush[] | null) {
   return {
     source,
     calls,
-    answer: (fullName: string, events: RepoEvents | Error) => answers.set(fullName, events),
+    answer: (fullName: string, events: Partial<RepoEvents> | Error) =>
+      answers.set(fullName, events instanceof Error ? events : { ...NO_EVENTS, ...events }),
     advance: (ms: number) => {
       now += ms
     },
@@ -152,6 +160,38 @@ describe('createTimelineSource', () => {
     ])
   })
 
+  it('keeps fetching while a run on main is unfinished, and stops once it is done', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', { pending: true })
+    await t.source.refresh()
+
+    t.advance(60 * MINUTE)
+    t.answer('hokita/lynx', { pending: false })
+    await t.source.refresh()
+    t.advance(60 * MINUTE)
+    await t.source.refresh()
+
+    expect(t.calls).toEqual([
+      ['hokita/lynx', 'month'],
+      ['hokita/lynx', 'day'],
+    ])
+  })
+
+  it('merges commits by SHA and drops those older than 30 days', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      commits: [commit('b', START - 2 * DAY), commit('old', START - 31 * DAY)],
+    })
+    await t.source.refresh()
+
+    t.advance(30 * MINUTE)
+    t.setRepos([repo('lynx', START + 29 * MINUTE)])
+    t.answer('hokita/lynx', { commits: [commit('c', START + 29 * MINUTE)] })
+    await t.source.refresh()
+
+    expect(t.eventsOf('lynx')?.commits.map((c) => c.sha)).toEqual(['c', 'b'])
+  })
+
   it('drops a cached deploy that a newer read of its time no longer lists', async () => {
     const t = setup([repo('lynx', START - DAY)])
     t.answer('hokita/lynx', {
@@ -202,7 +242,7 @@ describe('createTimelineSource', () => {
 
     await t.source.refresh()
 
-    expect(t.eventsOf('lynx')).toEqual({ landings: [landing('new', START - DAY)], deploys: [] })
+    expect(t.eventsOf('lynx')).toEqual({ ...NO_EVENTS, landings: [landing('new', START - DAY)] })
   })
 
   it('keeps the last data of a repo whose fetch fails and retries it later', async () => {
@@ -268,7 +308,7 @@ describe('createTimelineSource', () => {
     await t.source.refresh()
 
     expect(t.calls).toHaveLength(1)
-    expect(t.eventsOf('lynx')).toEqual({ landings: [], deploys: [] })
+    expect(t.eventsOf('lynx')).toEqual(NO_EVENTS)
   })
 
   it('does not start a second refresh while one is running', async () => {
@@ -280,7 +320,7 @@ describe('createTimelineSource', () => {
       fetchEvents: () => {
         fetches += 1
         return new Promise((resolve) => {
-          release = () => resolve({ landings: [], deploys: [] })
+          release = () => resolve(NO_EVENTS)
         })
       },
     })

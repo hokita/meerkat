@@ -5,6 +5,7 @@ import net, { type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ProjectsView } from '../src/shared/projects.js'
+import type { DeploysView } from '../src/shared/deploys.js'
 import type { TimelineView } from '../src/shared/timeline.js'
 import type { BoardView, Card } from '../src/shared/types.js'
 import { createToken } from '../src/server/guard.js'
@@ -134,6 +135,7 @@ const emptyProjects: ProjectsView = {
 }
 
 const emptyTimeline: TimelineView = { since: '2026-11-30T00:00:00.000Z', lanes: [], sources: [] }
+const emptyDeploys: DeploysView = { deploys: [], sources: [] }
 
 export async function harness(
   opts: {
@@ -141,6 +143,7 @@ export async function harness(
     heartbeatMs?: number
     projects?: ProjectsView
     timeline?: TimelineView
+    deploys?: DeploysView
     remoteHost?: string
     remoteName?: string
   } = {}
@@ -171,6 +174,7 @@ export async function harness(
     projects: {
       view: () => opts.projects ?? emptyProjects,
       timeline: () => opts.timeline ?? emptyTimeline,
+      deploys: () => opts.deploys ?? emptyDeploys,
     },
     port,
     token,

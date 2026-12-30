@@ -4,8 +4,9 @@ import { useNow } from './elapsed'
 import { readTimes, SourceBanners } from './SourceBanners'
 import { binsFor, eventsIn, laneBins, type Bin, type LaneBins } from './timelineBins'
 import { TimelineDetail } from './TimelineDetail'
-import { RANGES, useTimelineFilters, type Range, type TimelineFilters } from './timelineFilters'
-import { axisLabel, emptyText, RANGE_LABELS, summaryHeading } from './timelineLabels'
+import { FilterControls } from './FilterControls'
+import { useTimelineFilters, type Range, type TimelineFilters } from './timelineFilters'
+import { axisLabel, emptyText, summaryHeading } from './timelineLabels'
 import { columnsFor, TimelineLaneView } from './TimelineLaneView'
 import { isReadingGithub, useTimeline, type TimelineState } from './useTimeline'
 
@@ -52,39 +53,6 @@ interface ContentProps {
   onFilters: (next: TimelineFilters) => void
   now: number
   clock: (ms: number) => string
-}
-
-function Controls({ view, filters, onFilters }: Omit<ContentProps, 'now' | 'clock'>) {
-  return (
-    <div className="timeline-controls">
-      <div className="segmented" role="group" aria-label="Range">
-        {RANGES.map((range) => (
-          <button
-            key={range}
-            type="button"
-            aria-pressed={range === filters.range}
-            onClick={() => onFilters({ ...filters, range })}
-          >
-            {RANGE_LABELS[range]}
-          </button>
-        ))}
-      </div>
-      <label className="timeline-repo">
-        <span className="visually-hidden">Repo</span>
-        <select
-          value={filters.repo ?? ''}
-          onChange={(event) => onFilters({ ...filters, repo: event.target.value || null })}
-        >
-          <option value="">All repos</option>
-          {view.lanes.map((lane) => (
-            <option key={laneName(lane)} value={laneName(lane)}>
-              {laneName(lane)}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  )
 }
 
 function Axis({ bins, range }: { bins: readonly Bin[]; range: Range }) {
@@ -136,7 +104,7 @@ function TimelineContent({ view, filters, onFilters, now, clock }: ContentProps)
 
   return (
     <>
-      <Controls view={view} filters={filters} onFilters={onFilters} />
+      <FilterControls repos={view.lanes.map(laneName)} filters={filters} onFilters={onFilters} />
       {isReadingGithub(view) && (
         <p className="projects-loading" role="status">
           Reading landings and deploys from GitHub

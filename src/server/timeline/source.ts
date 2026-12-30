@@ -1,6 +1,7 @@
 import type { Deploy, Landing } from '../../shared/timeline.js'
 import type { GithubReading } from '../projects/github-source.js'
 import type { FetchEvents, RepoEvents } from './github-events.js'
+import type { Commit } from './github-history.js'
 
 const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
@@ -57,25 +58,37 @@ interface CacheEntry {
 
 const newestFirst = (a: { at: string }, b: { at: string }): number => b.at.localeCompare(a.at)
 
-function mergeById<T extends Landing | Deploy>(kept: readonly T[], fresh: readonly T[]): T[] {
-  const byId = new Map(kept.map((event) => [event.id, event]))
-  for (const event of fresh) byId.set(event.id, event)
-  return [...byId.values()].sort(newestFirst)
+function mergeBy<T extends { at: string }>(
+  key: (event: T) => string,
+  kept: readonly T[],
+  fresh: readonly T[]
+): T[] {
+  const byKey = new Map(kept.map((event) => [key(event), event]))
+  for (const event of fresh) byKey.set(key(event), event)
+  return [...byKey.values()].sort(newestFirst)
 }
+
+const byId = (event: Landing | Deploy): string => event.id
+const bySha = (commit: Commit): string => commit.sha
 
 function within<T extends { at: string }>(events: readonly T[], since: number): T[] {
   return events.filter((event) => Date.parse(event.at) >= since)
 }
 
 function trimEvents(events: RepoEvents, since: number): RepoEvents {
-  return { landings: within(events.landings, since), deploys: within(events.deploys, since) }
+  return {
+    landings: within(events.landings, since),
+    deploys: within(events.deploys, since),
+    commits: within(events.commits, since),
+    pending: events.pending,
+  }
 }
 
 function isDue(entry: CacheEntry | undefined, pushedAt: number, now: number): boolean {
   if (entry === undefined) return true
   if (now - entry.attemptedAt < MIN_GAP_MS) return false
   if (entry.error !== null || entry.fetchedAt === null || pushedAt > entry.fetchedAt) return true
-  if (now - pushedAt < AFTER_PUSH_MS) return true
+  if (now - pushedAt < AFTER_PUSH_MS || entry.events.pending) return true
   return entry.events.deploys.some((deploy) => deploy.result === 'running')
 }
 
@@ -92,7 +105,7 @@ function readSince(entry: CacheEntry | undefined, now: number): number {
 
 function replaceFrom(kept: readonly Deploy[], fresh: readonly Deploy[], since: number): Deploy[] {
   const older = kept.filter((deploy) => Date.parse(deploy.at) < since)
-  return mergeById(older, fresh)
+  return mergeBy(byId, older, fresh)
 }
 
 export function createTimelineSource({
@@ -108,14 +121,16 @@ export function createTimelineSource({
 
   async function fetchRepo(repo: RepoPush, at: number): Promise<void> {
     const entry = cache.get(repo.name)
-    const kept = entry?.events ?? { landings: [], deploys: [] }
+    const kept = entry?.events ?? { landings: [], deploys: [], commits: [], pending: false }
     const since = readSince(entry, at)
     try {
       const fresh = await fetchEvents(repo.fullName, since, at)
       cache.set(repo.name, {
         events: {
-          landings: mergeById(kept.landings, fresh.landings),
+          landings: mergeBy(byId, kept.landings, fresh.landings),
           deploys: replaceFrom(kept.deploys, fresh.deploys, since),
+          commits: mergeBy(bySha, kept.commits, fresh.commits),
+          pending: fresh.pending,
         },
         fetchedAt: at,
         attemptedAt: at,

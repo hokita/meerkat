@@ -18,7 +18,7 @@ export interface HttpServerOptions {
   >
   client: HcClient
   sender: ReplySender
-  projects: Pick<ProjectsService, 'view' | 'timeline'>
+  projects: Pick<ProjectsService, 'view' | 'timeline' | 'deploys'>
   port: number
   token: string
   staticDir: string
@@ -257,6 +257,7 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
   const readOnlyApis: Partial<Record<string, () => unknown>> = {
     '/api/projects': () => remoteView(opts.projects.view()),
     '/api/timeline': () => opts.projects.timeline(),
+    '/api/deploys': () => opts.projects.deploys(),
   }
 
   async function routeReadOnly(
@@ -306,6 +307,10 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
     }
     if (pathname === '/api/timeline') {
       sendJson(res, 200, opts.projects.timeline())
+      return
+    }
+    if (pathname === '/api/deploys') {
+      sendJson(res, 200, opts.projects.deploys())
       return
     }
     const output = OUTPUT_ROUTE.exec(pathname)

@@ -223,6 +223,7 @@ describe('the timeline view', () => {
     workflow: 'Deploy',
     result: 'failed' as const,
     url: 'https://github.com/hokita/heron/actions/runs/3',
+    sha: 'c3',
   }
 
   it('is empty and loading before GitHub and the tasks file are read', () => {
@@ -240,7 +241,9 @@ describe('the timeline view', () => {
     await writeFile(join(dir, 'TASKS.md'), TASKS)
     const projects = service(emptyBoard, { state: 'loading' }, 'connected', {
       state: 'ok',
-      events: new Map([['heron', { landings: [], deploys: [deploy] }]]),
+      events: new Map([
+        ['heron', { landings: [], deploys: [deploy], commits: [], pending: false }],
+      ]),
       checkedAt: 99,
     })
 
@@ -262,7 +265,9 @@ describe('the timeline view', () => {
   it('keeps the last events and reports why GitHub is unreachable', () => {
     const timeline = service(emptyBoard, { state: 'loading' }, 'connected', {
       state: 'unreachable',
-      events: new Map([['heron', { landings: [], deploys: [deploy] }]]),
+      events: new Map([
+        ['heron', { landings: [], deploys: [deploy], commits: [], pending: false }],
+      ]),
       error: 'heron: HTTP 502',
       checkedAt: 55,
     }).timeline()
@@ -273,6 +278,64 @@ describe('the timeline view', () => {
       state: 'unreachable',
       error: 'heron: HTTP 502',
       checkedAt: 55,
+    })
+  })
+})
+
+describe('the deploys view', () => {
+  const commit = {
+    sha: 'c3',
+    parents: ['c2'],
+    subject: 'Add search',
+    at: '2026-12-21T09:00:00Z',
+    url: 'https://github.com/hokita/heron/commit/c3',
+  }
+  const deploy = {
+    id: '3',
+    at: '2026-12-21T10:00:00Z',
+    workflow: 'Deploy',
+    result: 'success' as const,
+    url: 'https://github.com/hokita/heron/actions/runs/3',
+    sha: 'c3',
+  }
+
+  it('is empty and loading before GitHub is read', () => {
+    expect(service().deploys()).toEqual({
+      deploys: [],
+      sources: [{ source: 'github', state: 'loading' }],
+    })
+  })
+
+  it('lists each deploy with the commits it shipped and says when GitHub was read', () => {
+    const view = service(emptyBoard, { state: 'loading' }, 'connected', {
+      state: 'ok',
+      events: new Map([
+        ['heron', { landings: [], deploys: [deploy], commits: [commit], pending: false }],
+      ]),
+      checkedAt: 99,
+    }).deploys()
+
+    expect(view).toEqual({
+      deploys: [
+        {
+          id: 'heron:3',
+          repo: 'heron',
+          target: 'Deploy',
+          at: '2026-12-21T10:00:00Z',
+          result: 'success',
+          url: 'https://github.com/hokita/heron/actions/runs/3',
+          commits: [
+            {
+              sha: 'c3',
+              subject: 'Add search',
+              at: '2026-12-21T09:00:00Z',
+              url: 'https://github.com/hokita/heron/commit/c3',
+            },
+          ],
+          gap: 'no-earlier-deploy',
+        },
+      ],
+      sources: [{ source: 'github', state: 'ok', checkedAt: 99 }],
     })
   })
 })

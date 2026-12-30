@@ -11,7 +11,7 @@ function landing(id: string, ms: number): Landing {
 }
 
 function deploy(id: string, ms: number, result: Deploy['result']): Deploy {
-  return { id, at: new Date(ms).toISOString(), workflow: 'Deploy', result, url: `r/${id}` }
+  return { id, at: new Date(ms).toISOString(), workflow: 'Deploy', result, url: `r/${id}`, sha: id }
 }
 
 function task(date: string, status: string, open: boolean, title = date): TaskMark {

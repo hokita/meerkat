@@ -12,7 +12,7 @@ export const RANGE_LABELS: Record<Range, string> = {
   '30d': '30 days',
 }
 
-const RANGE_PHRASES: Record<Range, string> = {
+export const RANGE_PHRASES: Record<Range, string> = {
   today: 'today',
   '7d': 'in 7 days',
   '30d': 'in 30 days',
@@ -25,7 +25,7 @@ const LANDING_LABELS: Record<LandingKind, string> = {
   pr_merge: 'PR merge',
 }
 
-const DEPLOY_WORDS: Record<Deploy['result'], string> = {
+export const DEPLOY_WORDS: Record<Deploy['result'], string> = {
   success: 'succeeded',
   failed: 'failed',
   running: 'running',
@@ -33,7 +33,7 @@ const DEPLOY_WORDS: Record<Deploy['result'], string> = {
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
-function plural(n: number, word: string): string {
+export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
@@ -42,10 +42,18 @@ export function clockTime(iso: string): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+export function shortDate(ms: number): string {
+  const date = new Date(ms)
+  return `${MONTHS[date.getMonth()]} ${date.getDate()}`
+}
+
+export function dayName(ms: number): string {
+  return `${WEEKDAYS[new Date(ms).getDay()]} ${shortDate(ms)}`
+}
+
 export function binName(bin: Bin): string {
   if (bin.hour !== null) return `${pad(bin.hour)}:00–${pad(bin.hour + 1)}:00`
-  const date = new Date(bin.start)
-  return `${WEEKDAYS[date.getDay()]} ${MONTHS[date.getMonth()]} ${date.getDate()}`
+  return dayName(bin.start)
 }
 
 export function axisLabel(bin: Bin, index: number, range: Range): string {

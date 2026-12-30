@@ -20,6 +20,7 @@ export interface Deploy {
   workflow: string
   result: DeployResult
   url: string
+  sha: string
 }
 
 export interface TaskMark {

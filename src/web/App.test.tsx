@@ -21,7 +21,7 @@ describe('App', () => {
     expect(await screen.findByText('No active tasks, pull requests or workers')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Meerkat' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Projects', 'Timeline'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Projects', 'Timeline', 'Deploys'])
     expect(fetch).toHaveBeenCalledWith('/api/projects')
     expect(eventSource).not.toHaveBeenCalled()
   })
@@ -52,5 +52,21 @@ describe('App', () => {
     ).toBeInTheDocument()
     expect(window.location.search).toBe('?view=timeline')
     expect(fetch).toHaveBeenCalledWith('/api/timeline')
+  })
+
+  it('opens deploys from its tab and fetches them', async () => {
+    const deploys = { deploys: [], sources: [] }
+    const projects = { waiting: [], lanes: [], quiet: [], herdr: 'connected', sources: [] }
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(new Response(JSON.stringify(url === '/api/deploys' ? deploys : projects)))
+    )
+    vi.stubGlobal('fetch', fetch)
+
+    render(<App access="read-only" />)
+    await userEvent.click(screen.getByRole('link', { name: 'Deploys' }))
+
+    expect(await screen.findByText('No deploys in 7 days')).toBeInTheDocument()
+    expect(window.location.search).toBe('?view=deploys')
+    expect(fetch).toHaveBeenCalledWith('/api/deploys')
   })
 })

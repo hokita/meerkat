@@ -31,6 +31,7 @@ const corgi: TimelineLane = {
       workflow: 'Deploy Frontend',
       result: 'failed',
       url: 'https://r/1',
+      sha: '4444444444',
     },
   ],
   tasks: [
@@ -43,7 +44,14 @@ const lynx: TimelineLane = {
   repo: 'lynx',
   landings: [{ id: 'x1', at: at(27, 9), sha: '1111111111', kind: 'push', url: 'https://l/1' }],
   deploys: [
-    { id: 'x2', at: at(27, 9, 5), workflow: 'Deploy', result: 'success', url: 'https://r/2' },
+    {
+      id: 'x2',
+      at: at(27, 9, 5),
+      workflow: 'Deploy',
+      result: 'success',
+      url: 'https://r/2',
+      sha: '1111111111',
+    },
   ],
   tasks: [],
 }

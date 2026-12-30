@@ -21,7 +21,7 @@ function isLanding(value: unknown): value is Landing {
 function isDeploy(value: unknown): value is Deploy {
   return (
     isRecord(value) &&
-    ['id', 'at', 'workflow', 'url'].every((key) => isText(value[key])) &&
+    ['id', 'at', 'workflow', 'url', 'sha'].every((key) => isText(value[key])) &&
     DEPLOY_RESULTS.some((result) => result === value.result)
   )
 }

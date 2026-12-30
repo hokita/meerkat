@@ -4,6 +4,7 @@ A small local web app that answers two questions at a glance: how is each projec
 my attention? It opens on a **Projects** board: one lane per repository with tasks and pull requests in
 Planned, In progress, In review, Merged, Deployed and Blocked, plus the numbered items waiting for me. The
 **Timeline** tab shows when things happened: landings on `main`, deploys and tasks per repository. The
+**Deploys** tab lists each deploy with the commits it shipped. The
 **Sessions** tab shows the agent sessions of desktop [Herdr](https://herdr.dev) (Herdr.app and its core,
 `hc`) grouped as Waiting for you, Done, Working and Idle, opens a session's last lines of output, and can
 reply to it.
@@ -55,17 +56,37 @@ dated that day that are finished. `TASKS.md` only has a start date, so finished 
 spans. Choosing a column lists its landings, deploys and tasks with links; choosing it again closes the
 list. Range and repo are kept in the URL as `?view=timeline&range=today&repo=lynx`.
 
-| Source                                                    | Gives                                                          |
-| --------------------------------------------------------- | -------------------------------------------------------------- |
-| `gh api repos/<repo>/activity?ref=refs/heads/main`        | landings: pushes, force pushes, merges and pull request merges |
-| `gh api repos/<repo>/actions/runs?branch=main&event=push` | deploys: runs of workflows whose name contains "deploy"        |
-| `TASKS.md`                                                | tasks with their date, status and repo                         |
+| Source                                             | Gives                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| `gh api repos/<repo>/activity?ref=refs/heads/main` | landings: pushes, force pushes, merges and pull request merges     |
+| `gh api graphql`, history of `main`                | commits (SHA, parents, first message line, time) and their deploys |
+| `TASKS.md`                                         | tasks with their date, status and repo                             |
+
+A deploy is a target of a push run on `main`: the workflow if its name contains "deploy", otherwise
+each job whose name before `/` contains "deploy" (`Deploy backend / deploy` is `Deploy backend`).
+Jobs that were all skipped are no deploy. Cancelled, timed out and failed count as failed.
 
 GitHub is read for repos pushed in the last 30 days, and only when needed: 30 days the first time, then
 the last day (or back to the oldest deploy still running) when the repo was pushed since, was pushed in
-the last 15 minutes, or has a deploy still running, at most once every 2 minutes per repo. A quiet repo
+the last 15 minutes, or has a push run or deploy still running, at most once every 2 minutes per repo. A
+history page of 100 commits costs 12 GraphQL points. A quiet repo
 costs no calls. The cache is in memory, so a restart reads 30 days once again. A failed read keeps the
 last data and shows the GitHub banner. The page asks for `/api/timeline` every minute, or every 5 seconds while GitHub has not answered yet.
+
+## Deploys
+
+Newest first, grouped by day, filtered by the Timeline's range and repo
+(`?view=deploys&range=30d&repo=corgi`). Each deploy shows its time, repo, target, result, a link to the
+run, and the commits it shipped: short SHA linked to GitHub, the first line of the message, and the
+commit time. Ranges longer than 5 commits fold.
+
+A deploy shipped the commits reachable from its commit and not from the commit of the target's previous
+successful deploy, worked out from the cached history without further calls. Targets match without
+regard to case. So a failed or running deploy lists what it tried, and the next success lists those
+commits again. A deploy of a target with no earlier successful deploy in 30 days lists only its own
+commit. A range that reaches a commit Meerkat does not hold (older than 30 days, or no longer on `main`)
+says so. A redeploy of the same commit says it shipped no new commits. Commit bodies and authors are
+not kept or served. The page asks for `/api/deploys` every minute while the tab is open.
 
 ## Sessions
 
@@ -136,10 +157,11 @@ That second listener is read-only:
 - It binds only the Tailscale address; Meerkat refuses to start if `MEERKAT_TAILNET_HOST` is outside
   `100.64.0.0/10`.
 - It answers only to `Host: <that address>:<port>` or `<MEERKAT_TAILNET_NAME>:<port>` (`421` otherwise).
-- It serves the page, `/api/projects` and `/api/timeline`, with each standalone worker card titled by the
-  worker's name or address instead of its live session title. The timeline carries no session data. The
-  session stream, output and replies get `403`, and the page carries no reply token, so the phone shows
-  the Projects and Timeline tabs without the Sessions tab.
+- It serves the page, `/api/projects`, `/api/timeline` and `/api/deploys`, with each standalone worker
+  card titled by the worker's name or address instead of its live session title. The timeline and
+  deploys carry no session data; deploys include commit subjects of private repos, as the board includes
+  their pull request titles. The session stream, output and replies get `403`, and the page carries no
+  reply token, so the phone shows the Projects, Timeline and Deploys tabs without the Sessions tab.
 - Any device in the tailnet can open it. Restrict that with a Tailscale ACL if other people or shared
   devices are in the tailnet.
 

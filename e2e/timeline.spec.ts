@@ -1,5 +1,6 @@
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
+import { historyBody } from './github-history.js'
 
 const NOW = Date.now()
 const iso = (ms: number): string => new Date(ms).toISOString()
@@ -39,25 +40,17 @@ const ACTIVITY = JSON.stringify([
   ],
 ])
 
-const RUNS = JSON.stringify([
+const HISTORY = historyBody([
   {
-    workflow_runs: [
-      {
-        id: 9,
-        name: 'Deploy Frontend',
-        status: 'completed',
-        conclusion: 'failure',
-        created_at: iso(NOW - 1500),
-        html_url: 'https://github.com/hokita/lynx/actions/runs/9',
-      },
-      {
-        id: 8,
-        name: 'CI',
-        status: 'completed',
-        conclusion: 'success',
-        created_at: iso(NOW - 1500),
-        html_url: 'https://github.com/hokita/lynx/actions/runs/8',
-      },
+    oid: 'abcdef1234',
+    parents: ['1234567890'],
+    message: 'Add search',
+    committedDate: iso(NOW - 1600),
+    runId: 9,
+    jobs: [
+      { name: 'Deploy Frontend / deploy', conclusion: 'FAILURE', startedAt: iso(NOW - 1500) },
+      { name: 'Deploy backend', conclusion: 'SKIPPED', startedAt: iso(NOW - 1500) },
+      { name: 'Frontend', conclusion: 'SUCCESS', startedAt: iso(NOW - 1550) },
     ],
   },
 ])
@@ -66,7 +59,7 @@ test.use({
   orchFiles: { 'TASKS.md': TASKS },
   githubBody: GITHUB,
   activityBody: ACTIVITY,
-  runsBody: RUNS,
+  historyBody: HISTORY,
 })
 
 async function githubRead(request: APIRequestContext, meerkat: Meerkat): Promise<void> {

@@ -2,29 +2,13 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createGhEvents, parseActivityPages, parseRunPages } from './github-events.js'
+import { createGhEvents, parseActivityPages } from './github-events.js'
+import { HISTORY_QUERY } from './github-history.js'
 
 const DAY = 24 * 60 * 60 * 1000
 
 function activity(id: number, kind: string, after: string, timestamp: string) {
   return { id, activity_type: kind, after, before: 'b0', timestamp, ref: 'refs/heads/main' }
-}
-
-function run(
-  id: number,
-  name: string,
-  status: string,
-  conclusion: string | null,
-  created = '2026-12-29T10:00:00Z'
-) {
-  return {
-    id,
-    name,
-    status,
-    conclusion,
-    created_at: created,
-    html_url: `https://github.com/hokita/lynx/actions/runs/${id}`,
-  }
 }
 
 describe('parseActivityPages', () => {
@@ -83,81 +67,6 @@ describe('parseActivityPages', () => {
   })
 })
 
-describe('parseRunPages', () => {
-  it('keeps only deploy workflows and maps their result', () => {
-    const body = JSON.stringify([
-      {
-        total_count: 5,
-        workflow_runs: [
-          run(1, 'Deploy Backend', 'completed', 'success'),
-          run(2, 'CI', 'completed', 'failure'),
-          run(3, 'Deploy Frontend', 'completed', 'failure'),
-        ],
-      },
-      {
-        total_count: 5,
-        workflow_runs: [
-          run(4, 'deploy-api', 'in_progress', null),
-          run(5, 'Deploy Frontend', 'completed', 'cancelled'),
-        ],
-      },
-    ])
-
-    const result = parseRunPages(body)
-
-    expect(result).toEqual({
-      ok: true,
-      value: [
-        {
-          id: '1',
-          at: '2026-12-29T10:00:00Z',
-          workflow: 'Deploy Backend',
-          result: 'success',
-          url: 'https://github.com/hokita/lynx/actions/runs/1',
-        },
-        {
-          id: '3',
-          at: '2026-12-29T10:00:00Z',
-          workflow: 'Deploy Frontend',
-          result: 'failed',
-          url: 'https://github.com/hokita/lynx/actions/runs/3',
-        },
-        {
-          id: '4',
-          at: '2026-12-29T10:00:00Z',
-          workflow: 'deploy-api',
-          result: 'running',
-          url: 'https://github.com/hokita/lynx/actions/runs/4',
-        },
-        {
-          id: '5',
-          at: '2026-12-29T10:00:00Z',
-          workflow: 'Deploy Frontend',
-          result: 'failed',
-          url: 'https://github.com/hokita/lynx/actions/runs/5',
-        },
-      ],
-    })
-  })
-
-  it('drops skipped and neutral deploy runs', () => {
-    const body = JSON.stringify([
-      {
-        workflow_runs: [
-          run(1, 'Deploy', 'completed', 'skipped'),
-          run(2, 'Deploy', 'completed', 'neutral'),
-        ],
-      },
-    ])
-
-    expect(parseRunPages(body)).toEqual({ ok: true, value: [] })
-  })
-
-  it('reports pages without workflow runs', () => {
-    expect(parseRunPages('[{"message":"Bad credentials"}]')).toMatchObject({ ok: false })
-  })
-})
-
 describe('createGhEvents', () => {
   let dir = ''
 
@@ -176,13 +85,13 @@ describe('createGhEvents', () => {
     return path
   }
 
-  it('asks gh for every page of main activity and push runs since the given time', async () => {
+  it('asks gh for every page of main activity and of main history since the given time', async () => {
     const log = join(dir, 'calls')
     const gh = await fakeGh(`
-printf "%s|" "$@" >> '${log}'; echo >> '${log}'
-case "$4" in
-  *activity*) echo '[[]]' ;;
-  *) echo '[{"workflow_runs":[]}]' ;;
+printf "%s|" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" "\${10}" >> '${log}'; echo >> '${log}'
+case "$2" in
+  graphql) echo '[{"data":{"repository":{"ref":null}}}]' ;;
+  *) echo '[[]]' ;;
 esac`)
     const events = createGhEvents(gh)
 
@@ -191,21 +100,82 @@ esac`)
     await events('hokita/lynx', now - DAY, now)
     await events('hokita/lynx', now - 3 * DAY, now)
 
+    const history = (since: string): string =>
+      `api|graphql|--paginate|--slurp|-f|owner=hokita|-f|name=lynx|-f|since=${since}|`
     expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual([
-      'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=month&per_page=100|',
-      'api|--paginate|--slurp|repos/hokita/lynx/actions/runs?branch=main&event=push&created=>=2026-11-30&per_page=100|',
-      'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=day&per_page=100|',
-      'api|--paginate|--slurp|repos/hokita/lynx/actions/runs?branch=main&event=push&created=>=2026-12-29&per_page=100|',
-      'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=week&per_page=100|',
-      'api|--paginate|--slurp|repos/hokita/lynx/actions/runs?branch=main&event=push&created=>=2026-12-27&per_page=100|',
+      'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=month&per_page=100|||||||',
+      history('2026-11-30T12:00:00.000Z'),
+      'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=day&per_page=100|||||||',
+      history('2026-12-29T12:00:00.000Z'),
+      'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=week&per_page=100|||||||',
+      history('2026-12-27T12:00:00.000Z'),
     ])
   })
 
-  it('returns parsed landings and deploys', async () => {
+  it('sends the history query last', async () => {
+    const out = join(dir, 'query')
     const gh = await fakeGh(`
-case "$4" in
-  *activity*) echo '[[{"id":9,"activity_type":"push","after":"abc","timestamp":"2026-12-30T01:00:00Z"}]]' ;;
-  *) echo '[{"workflow_runs":[{"id":3,"name":"Deploy","status":"completed","conclusion":"success","created_at":"2026-12-30T01:01:00Z","html_url":"https://x/3"}]}]' ;;
+case "$2" in
+  graphql) for arg; do last="$arg"; done; printf "%s" "$last" > '${out}'; echo '[{"data":{"repository":{"ref":null}}}]' ;;
+  *) echo '[[]]' ;;
+esac`)
+
+    await createGhEvents(gh)('hokita/lynx', 0, DAY)
+
+    expect(await readFile(out, 'utf8')).toBe(`query=${HISTORY_QUERY}`)
+  })
+
+  it('returns parsed landings, commits, deploys and whether a run is pending', async () => {
+    const history = {
+      data: {
+        repository: {
+          ref: {
+            target: {
+              history: {
+                nodes: [
+                  {
+                    oid: 'abc',
+                    message: 'Add search',
+                    committedDate: '2026-12-30T00:59:00Z',
+                    url: 'https://github.com/hokita/lynx/commit/abc',
+                    parents: { nodes: [] },
+                    checkSuites: {
+                      nodes: [
+                        {
+                          status: 'IN_PROGRESS',
+                          conclusion: null,
+                          workflowRun: {
+                            databaseId: 3,
+                            event: 'push',
+                            url: 'https://x/3',
+                            createdAt: '2026-12-30T01:00:00Z',
+                            workflow: { name: 'CI' },
+                          },
+                          checkRuns: {
+                            nodes: [
+                              {
+                                name: 'Deploy / deploy',
+                                status: 'COMPLETED',
+                                conclusion: 'SUCCESS',
+                                startedAt: '2026-12-30T01:01:00Z',
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    }
+    const gh = await fakeGh(`
+case "$2" in
+  graphql) echo '${JSON.stringify([history])}' ;;
+  *) echo '[[{"id":9,"activity_type":"push","after":"abc","timestamp":"2026-12-30T01:00:00Z"}]]' ;;
 esac`)
 
     const result = await createGhEvents(gh)(
@@ -215,7 +185,11 @@ esac`)
     )
 
     expect(result.landings.map((landing) => landing.id)).toEqual(['9'])
-    expect(result.deploys.map((deploy) => deploy.result)).toEqual(['success'])
+    expect(result.commits.map((commit) => commit.sha)).toEqual(['abc'])
+    expect(result.deploys.map((deploy) => [deploy.id, deploy.result])).toEqual([
+      ['3:deploy', 'success'],
+    ])
+    expect(result.pending).toBe(true)
   })
 
   it('fails with gh error output or a parse error', async () => {

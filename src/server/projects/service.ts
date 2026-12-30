@@ -1,8 +1,10 @@
 import { join } from 'node:path'
+import type { DeploysView } from '../../shared/deploys.js'
 import type { FileSourceName, ProjectsView, SourceState } from '../../shared/projects.js'
 import type { TimelineView } from '../../shared/timeline.js'
 import type { Card } from '../../shared/types.js'
 import type { SupervisorState } from '../supervisor.js'
+import { buildDeploys } from '../deploys/build.js'
 import { buildProjects } from './build.js'
 import { createFileSource, type FileReading } from './file-source.js'
 import type { GithubSource } from './github-source.js'
@@ -16,6 +18,7 @@ export interface ProjectsService {
   refresh(): Promise<void>
   view(): ProjectsView
   timeline(): TimelineView
+  deploys(): DeploysView
 }
 
 interface ProjectsServiceOptions {
@@ -113,6 +116,10 @@ export function createProjectsService({
         }),
         sources: [sourceState('tasks', tasks.current()), githubState(reading)],
       }
+    },
+    deploys() {
+      const reading = timeline.current()
+      return { deploys: buildDeploys(reading.events), sources: [githubState(reading)] }
     },
   }
 }

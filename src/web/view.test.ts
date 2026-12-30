@@ -10,6 +10,8 @@ describe('readView', () => {
     ['?view=other', 'projects'],
     ['?view=timeline', 'timeline'],
     ['?view=timeline&range=today&repo=lynx', 'timeline'],
+    ['?view=deploys', 'deploys'],
+    ['?view=deploys&range=30d&repo=lynx', 'deploys'],
   ])('reads %j as %s', (search, view) => {
     expect(readView(search)).toBe(view)
   })
@@ -30,6 +32,17 @@ describe('withView', () => {
 
   it('opens the timeline, dropping a session selection', () => {
     expect(withView('?view=sessions&s=t4', 'timeline')).toBe('?view=timeline')
+  })
+
+  it('keeps the period and repo between the timeline and deploys', () => {
+    expect(withView('?view=timeline&range=today&repo=lynx', 'deploys')).toBe(
+      '?view=deploys&range=today&repo=lynx'
+    )
+    expect(withView('?view=deploys&repo=lynx', 'timeline')).toBe('?view=timeline&repo=lynx')
+  })
+
+  it('drops the filters when leaving deploys for projects', () => {
+    expect(withView('?view=deploys&range=30d', 'projects')).toBe('')
   })
 
   it('drops the timeline filters when leaving the timeline', () => {

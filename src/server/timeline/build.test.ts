@@ -11,7 +11,7 @@ function landing(id: string, at: string): Landing {
 }
 
 function deploy(id: string, at: string): Deploy {
-  return { id, at, workflow: 'Deploy', result: 'success', url: `r/${id}` }
+  return { id, at, workflow: 'Deploy', result: 'success', url: `r/${id}`, sha: id }
 }
 
 function task(date: string, repos: string[], status: string, title = `${date} task`): TaskRow {
@@ -22,7 +22,7 @@ function events(entries: Record<string, Partial<RepoEvents>>): Map<string, RepoE
   return new Map(
     Object.entries(entries).map(([name, value]) => [
       name,
-      { landings: value.landings ?? [], deploys: value.deploys ?? [] },
+      { landings: [], deploys: [], commits: [], pending: false, ...value },
     ])
   )
 }

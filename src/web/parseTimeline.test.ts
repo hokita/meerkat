@@ -9,7 +9,14 @@ const view: TimelineView = {
       repo: 'lynx',
       landings: [{ id: '1', at: '2026-12-29T10:00:00Z', sha: 'abc', kind: 'pr_merge', url: 'u' }],
       deploys: [
-        { id: '2', at: '2026-12-29T10:01:00Z', workflow: 'Deploy', result: 'failed', url: 'r' },
+        {
+          id: '2',
+          at: '2026-12-29T10:01:00Z',
+          workflow: 'Deploy',
+          result: 'failed',
+          url: 'r',
+          sha: 'abc',
+        },
       ],
       tasks: [{ date: '2026-12-29', title: 'Add search', status: 'done', open: false }],
     },
@@ -31,6 +38,7 @@ describe('parseTimeline', () => {
     ['no since', { ...view, since: 3 }],
     ['an unknown landing kind', laneWith({ landings: [{ ...landing(), kind: 'tag' }] })],
     ['an unknown deploy result', laneWith({ deploys: [{ ...deploy(), result: 'meh' }] })],
+    ['a deploy without its commit', laneWith({ deploys: [{ ...deploy(), sha: null }] })],
     ['a task without open', laneWith({ tasks: [{ date: 'd', title: 't', status: 's' }] })],
     ['a bad source', { ...view, sources: [{ source: 'github', state: 'missing' }] }],
   ])('rejects %s', (_, body) => {
@@ -43,7 +51,14 @@ function landing() {
 }
 
 function deploy() {
-  return { id: '2', at: '2026-12-29T10:01:00Z', workflow: 'Deploy', result: 'success', url: 'r' }
+  return {
+    id: '2',
+    at: '2026-12-29T10:01:00Z',
+    workflow: 'Deploy',
+    result: 'success',
+    url: 'r',
+    sha: 'abc',
+  }
 }
 
 function laneWith(parts: Record<string, unknown>) {
