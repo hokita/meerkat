@@ -1,4 +1,4 @@
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Locator } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
 import { fakeTerminal } from '../test-support/fake-hc.js'
 
@@ -158,4 +158,37 @@ test('back from the projects tab returns to the open session', async ({ page, me
 
   await expect(page).toHaveURL(/\?view=sessions&s=t3$/)
   await expect(page.getByRole('region', { name: 'Session lynx-search' })).toBeVisible()
+})
+
+async function rightEdge(locator: Locator): Promise<number> {
+  const box = await locator.boundingBox()
+  if (box === null) throw new Error('element is not laid out')
+  return box.x + box.width
+}
+
+test.describe('a waiting item with a long URL', () => {
+  test.use({
+    orchFiles: {
+      'TASKS.md': TASKS,
+      'WAITING.json': JSON.stringify({
+        items: [
+          {
+            n: 52,
+            text: 'Add the token at https://console.cloud.google.com/security/secret-manager/secret/switchbot-token/versions?project=gecko-913c02 then say done',
+            repo: 'gecko',
+          },
+        ],
+      }),
+    },
+  })
+
+  test('wraps the URL inside its card on a phone', async ({ page, meerkat }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(meerkat.baseURL)
+
+    const card = page.getByRole('region', { name: '1 waiting for you' })
+    const text = card.getByText(/switchbot-token/)
+    await expect(text).toBeVisible()
+    expect(await rightEdge(text)).toBeLessThanOrEqual(await rightEdge(card))
+  })
 })

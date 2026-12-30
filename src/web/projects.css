@@ -93,6 +93,10 @@
   overflow-wrap: anywhere;
 }
 
+.waiting-text {
+  overflow-wrap: anywhere;
+}
+
 .project-column-heads,
 .project-columns {
   display: grid;
