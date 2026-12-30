@@ -241,9 +241,7 @@ describe('the timeline view', () => {
     await writeFile(join(dir, 'TASKS.md'), TASKS)
     const projects = service(emptyBoard, { state: 'loading' }, 'connected', {
       state: 'ok',
-      events: new Map([
-        ['heron', { landings: [], deploys: [deploy], commits: [], pending: false }],
-      ]),
+      events: new Map([['heron', { landings: [], deploys: [deploy], commits: [], pending: [] }]]),
       checkedAt: 99,
     })
 
@@ -265,9 +263,7 @@ describe('the timeline view', () => {
   it('keeps the last events and reports why GitHub is unreachable', () => {
     const timeline = service(emptyBoard, { state: 'loading' }, 'connected', {
       state: 'unreachable',
-      events: new Map([
-        ['heron', { landings: [], deploys: [deploy], commits: [], pending: false }],
-      ]),
+      events: new Map([['heron', { landings: [], deploys: [deploy], commits: [], pending: [] }]]),
       error: 'heron: HTTP 502',
       checkedAt: 55,
     }).timeline()
@@ -310,7 +306,7 @@ describe('the deploys view', () => {
     const view = service(emptyBoard, { state: 'loading' }, 'connected', {
       state: 'ok',
       events: new Map([
-        ['heron', { landings: [], deploys: [deploy], commits: [commit], pending: false }],
+        ['heron', { landings: [], deploys: [deploy], commits: [commit], pending: [] }],
       ]),
       checkedAt: 99,
     }).deploys()

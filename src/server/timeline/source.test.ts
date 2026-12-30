@@ -20,7 +20,7 @@ function commit(sha: string, at: number): Commit {
   return { sha, parents: [], subject: sha, at: new Date(at).toISOString(), url: `c/${sha}` }
 }
 
-const NO_EVENTS: RepoEvents = { landings: [], deploys: [], commits: [], pending: false }
+const NO_EVENTS: RepoEvents = { landings: [], deploys: [], commits: [], pending: [] }
 
 function repo(name: string, pushedAt: number | null): RepoPush {
   return {
@@ -161,11 +161,11 @@ describe('createTimelineSource', () => {
 
   it('keeps fetching while a run on main is unfinished, and stops once it is done', async () => {
     const t = setup([repo('lynx', START - DAY)])
-    t.answer('hokita/lynx', { pending: true })
+    t.answer('hokita/lynx', { commits: [commit('c1', START - DAY)], pending: ['c1'] })
     await t.source.refresh()
 
     t.advance(60 * MINUTE)
-    t.answer('hokita/lynx', { pending: false })
+    t.answer('hokita/lynx', { commits: [commit('c1', START - DAY)], pending: [] })
     await t.source.refresh()
     t.advance(60 * MINUTE)
     await t.source.refresh()
@@ -220,6 +220,25 @@ describe('createTimelineSource', () => {
     t.advance(2 * MINUTE)
     await t.source.refresh()
 
+    expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent', 'full'])
+  })
+
+  it('keeps a pending run that a recent read does not reach, and reads in full for it', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      commits: [commit('new', START - MINUTE), commit('old', START - 2 * DAY)],
+      pending: ['old'],
+    })
+    await t.source.refresh()
+
+    t.advance(2 * MINUTE)
+    t.answer('hokita/lynx', { commits: [commit('new', START - MINUTE)] })
+    await t.source.refresh()
+    const afterRecent = t.eventsOf('lynx')?.pending
+    t.advance(2 * MINUTE)
+    await t.source.refresh()
+
+    expect(afterRecent).toEqual(['old'])
     expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent', 'full'])
   })
 

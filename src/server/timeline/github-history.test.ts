@@ -234,7 +234,7 @@ describe('parseHistoryPages', () => {
       ]),
     ])
 
-    expect(history).toMatchObject({ deploys: [], pending: false })
+    expect(history).toMatchObject({ deploys: [], pending: [] })
   })
 
   it('refuses a run with more jobs than it read', () => {
@@ -248,7 +248,7 @@ describe('parseHistoryPages', () => {
     })
   })
 
-  it('marks the history pending while any push run is unfinished', () => {
+  it('lists the commits whose push run is unfinished', () => {
     const done = parse([page([commit('c1', ['c0'], 'One', [suite({ workflow: 'CI', jobs: [] })])])])
     const busy = parse([
       page([
@@ -258,15 +258,15 @@ describe('parseHistoryPages', () => {
       ]),
     ])
 
-    expect(done.pending).toBe(false)
-    expect(busy.pending).toBe(true)
+    expect(done.pending).toEqual([])
+    expect(busy.pending).toEqual(['c1'])
   })
 
   it('reads a repo without a main branch as empty', () => {
     expect(parse([{ data: { repository: { ref: null } } }])).toEqual({
       commits: [],
       deploys: [],
-      pending: false,
+      pending: [],
     })
   })
 

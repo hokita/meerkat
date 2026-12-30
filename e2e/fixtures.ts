@@ -39,6 +39,13 @@ const MAIN_PATH = fileURLToPath(new URL('../dist/server/main.js', import.meta.ur
 
 const EMPTY_GITHUB = JSON.stringify({ data: { viewer: { repositories: { nodes: [] } } } })
 
+function firstPage(pages: string): string {
+  const parsed: unknown = JSON.parse(pages)
+  if (!Array.isArray(parsed)) throw new Error('historyBody must be a list of pages')
+  const list: unknown[] = parsed
+  return JSON.stringify(list[0] ?? null)
+}
+
 async function fakeOrchestrator(files: Record<string, string>, github: GithubBodies) {
   const dir = await mkdtemp(join(tmpdir(), 'meerkat-e2e-orch-'))
   const orchDir = join(dir, 'orch')
@@ -46,13 +53,15 @@ async function fakeOrchestrator(files: Record<string, string>, github: GithubBod
   for (const [name, text] of Object.entries(files)) await writeFile(join(orchDir, name), text)
   for (const [name, body] of Object.entries(github))
     await writeFile(join(dir, `${name}.json`), body)
+  await writeFile(join(dir, 'newest.json'), firstPage(github.history))
   const gh = join(dir, 'gh')
   await writeFile(
     gh,
     [
       '#!/bin/sh',
       'case "$*" in',
-      `  *graphql*owner=*) cat '${join(dir, 'history.json')}' ;;`,
+      `  *graphql*--paginate*owner=*) cat '${join(dir, 'history.json')}' ;;`,
+      `  *graphql*owner=*) cat '${join(dir, 'newest.json')}' ;;`,
       `  *graphql*) cat '${join(dir, 'graphql.json')}' ;;`,
       `  */activity*) cat '${join(dir, 'activity.json')}' ;;`,
       '  *) exit 1 ;;',

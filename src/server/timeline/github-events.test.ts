@@ -85,7 +85,7 @@ describe('createGhEvents', () => {
     return path
   }
 
-  it('reads 30 days of activity and history in full, and the newest of each when recent', async () => {
+  it('reads 30 days plus the newest commits in full, and only the newest when recent', async () => {
     const log = join(dir, 'calls')
     const gh = await fakeGh(`
 printf "%s|" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" "\${10}" | tr '\\n' ' ' >> '${log}'
@@ -103,25 +103,54 @@ fi`)
     expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual([
       'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=month&per_page=100|||||||',
       'api|graphql|--paginate|--slurp|-f|owner=hokita|-f|name=lynx|-f|since=2026-11-30T12:00:00.000Z|',
+      expect.stringMatching(/^api\|graphql\|-f\|owner=hokita\|-f\|name=lynx\|-f\|query=/),
       'api|--paginate|--slurp|repos/hokita/lynx/activity?ref=refs/heads/main&time_period=day&per_page=100|||||||',
       expect.stringMatching(/^api\|graphql\|-f\|owner=hokita\|-f\|name=lynx\|-f\|query=/),
     ])
   })
 
+  it('merges the newest commits into a full read, so an old commit pushed now is read', async () => {
+    const node = (oid: string, committedDate: string) => ({
+      oid,
+      message: oid,
+      committedDate,
+      url: `https://github.com/hokita/lynx/commit/${oid}`,
+      parents: { nodes: [] },
+      checkSuites: { nodes: [] },
+    })
+    const page = (nodes: unknown[]) => ({
+      data: { repository: { ref: { target: { history: { nodes } } } } },
+    })
+    const windowed = JSON.stringify([page([node('new', '2026-12-30T01:00:00Z')])])
+    const newest = JSON.stringify(
+      page([node('old', '2026-10-01T00:00:00Z'), node('new', '2026-12-30T01:00:00Z')])
+    )
+    const gh = await fakeGh(`
+if [ "$2" != graphql ]; then echo '[[]]'
+elif [ "$3" = --paginate ]; then echo '${windowed}'
+else echo '${newest}'
+fi`)
+
+    const result = await createGhEvents(gh)('hokita/lynx', 'full', DAY)
+
+    expect(result.commits.map((commit) => commit.sha)).toEqual(['new', 'old'])
+  })
+
   it('sends the history query last', async () => {
     const out = join(dir, 'query')
     const gh = await fakeGh(`
-case "$2" in
-  graphql) for arg; do last="$arg"; done; printf "%s" "$last" > '${out}'; echo '[{"data":{"repository":{"ref":null}}}]' ;;
-  *) echo '[[]]' ;;
-esac`)
+if [ "$2" != graphql ]; then echo '[[]]'; exit; fi
+for arg; do last="$arg"; done; printf "%s" "$last" > '${out}'
+if [ "$3" = --paginate ]; then echo '[{"data":{"repository":{"ref":null}}}]'
+else echo '{"data":{"repository":{"ref":null}}}'
+fi`)
 
     await createGhEvents(gh)('hokita/lynx', 'full', DAY)
 
     expect(await readFile(out, 'utf8')).toBe(`query=${HISTORY_QUERY}`)
   })
 
-  it('returns parsed landings, commits, deploys and whether a run is pending', async () => {
+  it('returns parsed landings, commits, deploys and which commits have unfinished runs', async () => {
     const history = {
       data: {
         repository: {
@@ -171,8 +200,9 @@ esac`)
       },
     }
     const gh = await fakeGh(`
-case "$2" in
-  graphql) echo '${JSON.stringify([history])}' ;;
+case "$2$3" in
+  graphql--paginate) echo '${JSON.stringify([history])}' ;;
+  graphql*) echo '${JSON.stringify(history)}' ;;
   *) echo '[[{"id":9,"activity_type":"push","after":"abc","timestamp":"2026-12-30T01:00:00Z"}]]' ;;
 esac`)
 
@@ -187,7 +217,7 @@ esac`)
     expect(result.deploys.map((deploy) => [deploy.id, deploy.result])).toEqual([
       ['3:deploy', 'success'],
     ])
-    expect(result.pending).toBe(true)
+    expect(result.pending).toEqual(['abc'])
   })
 
   it('fails with gh error output or a parse error', async () => {

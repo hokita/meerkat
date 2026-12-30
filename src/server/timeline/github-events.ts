@@ -59,6 +59,33 @@ function asPages(body: string, read: Read): string {
   return read === 'recent' ? `[${body}]` : body
 }
 
+function unionBy<T>(key: (item: T) => string, first: readonly T[], second: readonly T[]): T[] {
+  const byKey = new Map(first.map((item) => [key(item), item]))
+  for (const item of second) if (!byKey.has(key(item))) byKey.set(key(item), item)
+  return [...byKey.values()]
+}
+
+function mergeHistories(windowed: RepoHistory, newest: RepoHistory): RepoHistory {
+  return {
+    commits: unionBy((commit) => commit.sha, windowed.commits, newest.commits),
+    deploys: unionBy((deploy) => deploy.id, windowed.deploys, newest.deploys),
+    pending: [...new Set([...windowed.pending, ...newest.pending])],
+  }
+}
+
+async function readHistory(
+  command: string,
+  fullName: string,
+  read: Read,
+  now: number
+): Promise<RepoHistory> {
+  const fetchPart = async (part: Read): Promise<RepoHistory> =>
+    valueOf(parseHistoryPages(asPages(await gh(command, historyArgs(fullName, part, now)), part)))
+  if (read === 'recent') return fetchPart('recent')
+  const windowed = await fetchPart('full')
+  return mergeHistories(windowed, await fetchPart('recent'))
+}
+
 export function createGhEvents(command: string): FetchEvents {
   return async (fullName, read, now) => {
     const activity = await gh(command, [
@@ -67,10 +94,7 @@ export function createGhEvents(command: string): FetchEvents {
       '--slurp',
       `repos/${fullName}/activity?ref=refs/heads/main&time_period=${ACTIVITY_PERIODS[read]}&per_page=100`,
     ])
-    const history = await gh(command, historyArgs(fullName, read, now))
-    return {
-      landings: valueOf(parseActivityPages(activity, fullName)),
-      ...valueOf(parseHistoryPages(asPages(history, read))),
-    }
+    const landings = valueOf(parseActivityPages(activity, fullName))
+    return { landings, ...(await readHistory(command, fullName, read, now)) }
   }
 }

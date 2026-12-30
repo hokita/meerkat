@@ -23,7 +23,7 @@ export interface Commit {
 export interface RepoHistory {
   commits: Commit[]
   deploys: Deploy[]
-  pending: boolean
+  pending: string[]
 }
 
 const GITHUB_ACTIONS_APP_ID = 15368
@@ -187,7 +187,7 @@ function historyNodes(page: unknown): unknown[] {
 }
 
 function historyOf(body: string): RepoHistory {
-  const history: RepoHistory = { commits: [], deploys: [], pending: false }
+  const history: RepoHistory = { commits: [], deploys: [], pending: [] }
   for (const page of pages(body, 'history pages')) {
     for (const value of historyNodes(page)) {
       const node = record(value, 'commit')
@@ -196,7 +196,9 @@ function historyOf(body: string): RepoHistory {
       for (const suite of nodes(node.checkSuites, 'check suites')) {
         const run = pushRunOf(suite)
         if (run === null) continue
-        if (run.status !== 'COMPLETED') history.pending = true
+        if (run.status !== 'COMPLETED' && !history.pending.includes(commit.sha)) {
+          history.pending.push(commit.sha)
+        }
         history.deploys.push(...deploysOf(run, commit.sha))
       }
     }
