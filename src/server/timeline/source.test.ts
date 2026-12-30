@@ -192,19 +192,50 @@ describe('createTimelineSource', () => {
     expect(t.eventsOf('lynx')?.commits.map((c) => c.sha)).toEqual(['c', 'b'])
   })
 
-  it('drops a cached deploy that a newer read of its time no longer lists', async () => {
+  it('drops a cached deploy of a commit that a newer read lists without it', async () => {
     const t = setup([repo('lynx', START - DAY)])
     t.answer('hokita/lynx', {
-      landings: [],
+      commits: [commit('7', START - DAY / 2), commit('6', START - 5 * DAY)],
       deploys: [deploy('7', START - DAY / 2, 'running'), deploy('6', START - 5 * DAY)],
     })
     await t.source.refresh()
 
     t.advance(60 * MINUTE)
-    t.answer('hokita/lynx', { landings: [], deploys: [] })
+    t.answer('hokita/lynx', { commits: [commit('7', START - DAY / 2)], deploys: [] })
     await t.source.refresh()
 
     expect(t.eventsOf('lynx')?.deploys.map((d) => d.id)).toEqual(['6'])
+  })
+
+  it('keeps a recent deploy of an older commit that a short read does not cover', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      commits: [commit('old', START - 2 * DAY)],
+      deploys: [{ ...deploy('9', START - 60 * MINUTE), sha: 'old' }],
+    })
+    await t.source.refresh()
+
+    t.advance(30 * MINUTE)
+    t.setRepos([repo('lynx', START + 29 * MINUTE)])
+    t.answer('hokita/lynx', {})
+    await t.source.refresh()
+
+    expect(t.calls[1]).toEqual(['hokita/lynx', 'day'])
+    expect(t.eventsOf('lynx')?.deploys.map((d) => d.id)).toEqual(['9'])
+  })
+
+  it('reads back to the commit of a running deploy', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      commits: [commit('old', START - 3 * DAY)],
+      deploys: [{ ...deploy('9', START - 2 * DAY, 'running'), sha: 'old' }],
+    })
+    await t.source.refresh()
+
+    t.advance(60 * MINUTE)
+    await t.source.refresh()
+
+    expect(t.calls[1]).toEqual(['hokita/lynx', 73 / 24])
   })
 
   it('reports GitHub unreachable when the repo list could not be read', async () => {

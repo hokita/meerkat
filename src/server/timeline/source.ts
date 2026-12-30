@@ -97,15 +97,17 @@ function readSince(entry: CacheEntry | undefined, now: number): number {
   if (entry === undefined || fetchedAt === null || now - fetchedAt >= SHORT_READ_MAX_AGE_MS) {
     return now - KEPT_MS
   }
+  const committedAt = new Map(entry.events.commits.map((commit) => [commit.sha, commit.at]))
   const running = entry.events.deploys
     .filter((deploy) => deploy.result === 'running')
-    .map((deploy) => Date.parse(deploy.at))
+    .map((deploy) => Date.parse(committedAt.get(deploy.sha) ?? deploy.at))
   return Math.min(now - DAY_MS, ...running)
 }
 
-function replaceFrom(kept: readonly Deploy[], fresh: readonly Deploy[], since: number): Deploy[] {
-  const older = kept.filter((deploy) => Date.parse(deploy.at) < since)
-  return mergeBy(byId, older, fresh)
+function replaceRead(kept: readonly Deploy[], fresh: RepoEvents): Deploy[] {
+  const read = new Set(fresh.commits.map((commit) => commit.sha))
+  const unread = kept.filter((deploy) => !read.has(deploy.sha))
+  return mergeBy(byId, unread, fresh.deploys)
 }
 
 export function createTimelineSource({
@@ -128,7 +130,7 @@ export function createTimelineSource({
       cache.set(repo.name, {
         events: {
           landings: mergeBy(byId, kept.landings, fresh.landings),
-          deploys: replaceFrom(kept.deploys, fresh.deploys, since),
+          deploys: replaceRead(kept.deploys, fresh),
           commits: mergeBy(bySha, kept.commits, fresh.commits),
           pending: fresh.pending,
         },

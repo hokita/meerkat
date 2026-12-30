@@ -17,6 +17,7 @@ function suiteOf(runId: number, jobs: Job[], createdAt: string) {
   return {
     status: 'COMPLETED',
     conclusion: 'SUCCESS',
+    branch: { name: 'main' },
     workflowRun: {
       databaseId: runId,
       event: 'push',
@@ -24,7 +25,10 @@ function suiteOf(runId: number, jobs: Job[], createdAt: string) {
       createdAt,
       workflow: { name: 'CI' },
     },
-    checkRuns: { nodes: jobs.map((job) => ({ ...job, status: 'COMPLETED' })) },
+    checkRuns: {
+      pageInfo: { hasNextPage: false },
+      nodes: jobs.map((job) => ({ ...job, status: 'COMPLETED' })),
+    },
   }
 }
 
@@ -36,6 +40,7 @@ export function historyBody(commits: HistoryCommit[]): string {
     url: `https://github.com/hokita/lynx/commit/${oid}`,
     parents: { nodes: parents.map((parent) => ({ oid: parent })) },
     checkSuites: {
+      pageInfo: { hasNextPage: false },
       nodes: runId === undefined ? [] : [suiteOf(runId, jobs ?? [], committedDate)],
     },
   }))

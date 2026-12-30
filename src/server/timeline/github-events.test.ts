@@ -140,10 +140,12 @@ esac`)
                     url: 'https://github.com/hokita/lynx/commit/abc',
                     parents: { nodes: [] },
                     checkSuites: {
+                      pageInfo: { hasNextPage: false },
                       nodes: [
                         {
                           status: 'IN_PROGRESS',
                           conclusion: null,
+                          branch: { name: 'main' },
                           workflowRun: {
                             databaseId: 3,
                             event: 'push',
@@ -152,6 +154,7 @@ esac`)
                             workflow: { name: 'CI' },
                           },
                           checkRuns: {
+                            pageInfo: { hasNextPage: false },
                             nodes: [
                               {
                                 name: 'Deploy / deploy',

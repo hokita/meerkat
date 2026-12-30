@@ -37,10 +37,12 @@ export const HISTORY_QUERY = `query($owner: String!, $name: String!, $since: Git
               oid message committedDate url
               parents(first: 5) { nodes { oid } }
               checkSuites(first: 10) {
+                pageInfo { hasNextPage }
                 nodes {
-                  status conclusion
+                  status conclusion branch { name }
                   workflowRun { databaseId event url createdAt workflow { name } }
-                  checkRuns(first: 50, filterBy: { checkType: LATEST }) {
+                  checkRuns(first: 100, filterBy: { checkType: LATEST }) {
+                    pageInfo { hasNextPage }
                     nodes { name status conclusion startedAt }
                   }
                 }
@@ -57,6 +59,7 @@ const DEPLOY = /deploy/i
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'STARTUP_FAILURE', 'ACTION_REQUIRED'])
 const IGNORED = new Set(['SKIPPED', 'NEUTRAL', 'STALE'])
 const JOB_STEP_SEPARATOR = ' / '
+const MAIN = 'main'
 
 interface Job {
   status: string
@@ -84,13 +87,26 @@ function jobOf(value: unknown): Job & { name: string } {
   }
 }
 
+function hasMore(connection: unknown, what: string): boolean {
+  const { hasNextPage } = record(record(connection, what).pageInfo, `${what} pageInfo`)
+  if (typeof hasNextPage !== 'boolean') throw invalid(`${what} hasNextPage is not a boolean`)
+  return hasNextPage
+}
+
+function branchOf(suite: Json): string | null {
+  return suite.branch === null ? null : text(record(suite.branch, 'branch').name, 'branch name')
+}
+
 function pushRunOf(value: unknown): PushRun | null {
   const suite = record(value, 'check suite')
-  if (suite.workflowRun === null) return null
+  if (suite.workflowRun === null || branchOf(suite) !== MAIN) return null
   const run = record(suite.workflowRun, 'workflow run')
   if (text(run.event, 'workflow run event') !== 'push') return null
+  const runId = id(run.databaseId, 'workflow run databaseId')
+  if (hasMore(suite.checkRuns, 'check runs'))
+    throw invalid(`run ${runId} has more jobs than Meerkat reads`)
   return {
-    runId: id(run.databaseId, 'workflow run databaseId'),
+    runId,
     url: text(run.url, 'workflow run url'),
     createdAt: text(run.createdAt, 'workflow run createdAt'),
     workflow: text(record(run.workflow, 'workflow').name, 'workflow name'),
@@ -175,6 +191,9 @@ function historyOf(body: string): RepoHistory {
     for (const value of historyNodes(page)) {
       const node = record(value, 'commit')
       const commit = commitOf(node)
+      if (hasMore(node.checkSuites, 'check suites')) {
+        throw invalid(`commit ${commit.sha} has more check suites than Meerkat reads`)
+      }
       history.commits.push(commit)
       for (const suite of nodes(node.checkSuites, 'check suites')) {
         const run = pushRunOf(suite)

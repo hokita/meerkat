@@ -65,9 +65,12 @@ list. Range and repo are kept in the URL as `?view=timeline&range=today&repo=lyn
 A deploy is a target of a push run on `main`: the workflow if its name contains "deploy", otherwise
 each job whose name before `/` contains "deploy" (`Deploy backend / deploy` is `Deploy backend`).
 Jobs that were all skipped are no deploy. Cancelled, timed out and failed count as failed.
+Only runs of pushes to `main` count, even on a commit that was first pushed to another branch. A
+commit with more than 10 check suites, or a run with more than 100 jobs, fails the read instead of
+showing a partial result.
 
 GitHub is read for repos pushed in the last 30 days, and only when needed: 30 days the first time, then
-the last day (or back to the oldest deploy still running) when the repo was pushed since, was pushed in
+the last day (or back to the commit of the oldest deploy still running) when the repo was pushed since, was pushed in
 the last 15 minutes, or has a push run or deploy still running, at most once every 2 minutes per repo. A
 history page of 100 commits costs 12 GraphQL points. A quiet repo
 costs no calls. The cache is in memory, so a restart reads 30 days once again. A failed read keeps the

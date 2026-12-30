@@ -15,6 +15,8 @@ interface Suite {
   status?: string
   conclusion?: string | null
   createdAt?: string
+  branch?: string | null
+  moreJobs?: boolean
   jobs: Job[]
 }
 
@@ -25,11 +27,14 @@ function suite({
   status = 'COMPLETED',
   conclusion = 'SUCCESS',
   createdAt = '2026-12-30T01:00:00Z',
+  branch = 'main',
+  moreJobs = false,
   jobs,
 }: Suite) {
   return {
     status,
     conclusion,
+    branch: branch === null ? null : { name: branch },
     workflowRun: {
       databaseId: runId,
       event,
@@ -38,6 +43,7 @@ function suite({
       workflow: { name: workflow },
     },
     checkRuns: {
+      pageInfo: { hasNextPage: moreJobs },
       nodes: jobs.map(
         ({ name, status: jobStatus = 'COMPLETED', conclusion: jobConclusion, startedAt }) => ({
           name,
@@ -50,14 +56,20 @@ function suite({
   }
 }
 
-function commit(oid: string, parents: string[], message: string, suites: unknown[] = []) {
+function commit(
+  oid: string,
+  parents: string[],
+  message: string,
+  suites: unknown[] = [],
+  moreSuites = false
+) {
   return {
     oid,
     message,
     committedDate: '2026-12-30T00:59:00Z',
     url: `https://github.com/hokita/lynx/commit/${oid}`,
     parents: { nodes: parents.map((parent) => ({ oid: parent })) },
-    checkSuites: { nodes: suites },
+    checkSuites: { pageInfo: { hasNextPage: moreSuites }, nodes: suites },
   }
 }
 
@@ -210,6 +222,41 @@ describe('parseHistoryPages', () => {
     ])
 
     expect(history.deploys).toEqual([])
+  })
+
+  it('ignores push runs of other branches, even on a commit that is now on main', () => {
+    const history = parse([
+      page([
+        commit('c2', ['c1'], 'Two', [
+          suite({ workflow: 'CI', branch: 'land/search', jobs: [{ name: 'Deploy api' }] }),
+          suite({
+            workflow: 'CI',
+            branch: null,
+            status: 'QUEUED',
+            conclusion: null,
+            jobs: [{ name: 'Deploy web' }],
+          }),
+        ]),
+      ]),
+    ])
+
+    expect(history).toMatchObject({ deploys: [], pending: false })
+  })
+
+  it('refuses a commit with more check suites or a run with more jobs than it read', () => {
+    const tooManySuites = [page([commit('c1', ['c0'], 'One', [], true)])]
+    const tooManyJobs = [
+      page([commit('c1', ['c0'], 'One', [suite({ workflow: 'CI', moreJobs: true, jobs: [] })])]),
+    ]
+
+    expect(parseHistoryPages(JSON.stringify(tooManySuites))).toEqual({
+      ok: false,
+      error: 'commit c1 has more check suites than Meerkat reads',
+    })
+    expect(parseHistoryPages(JSON.stringify(tooManyJobs))).toEqual({
+      ok: false,
+      error: 'run 7 has more jobs than Meerkat reads',
+    })
   })
 
   it('marks the history pending while any push run is unfinished', () => {
