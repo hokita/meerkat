@@ -27,13 +27,14 @@ export interface RepoHistory {
 }
 
 const GITHUB_ACTIONS_APP_ID = 15368
+const COMMITS_PER_PAGE = 50
 
 export const HISTORY_QUERY = `query($owner: String!, $name: String!, $since: GitTimestamp, $endCursor: String) {
   repository(owner: $owner, name: $name) {
     ref(qualifiedName: "refs/heads/main") {
       target {
         ... on Commit {
-          history(first: 100, since: $since, after: $endCursor) {
+          history(first: ${COMMITS_PER_PAGE}, since: $since, after: $endCursor) {
             pageInfo { hasNextPage endCursor }
             nodes {
               oid message committedDate url

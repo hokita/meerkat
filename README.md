@@ -71,14 +71,15 @@ GitHub Actions suites of a commit are read: its push run is created first, and l
 on the same head do not count.
 
 GitHub is read for repos pushed in the last 30 days, and only when needed: 30 days the first time or
-after a day without a read, otherwise the last day of activity and the newest 100 commits of `main`
+after a day without a read, otherwise the last day of activity and the newest 50 commits of `main`
 whatever their date (so a commit made earlier and pushed now is read), when the repo was pushed since,
 was pushed in the last 15 minutes, or has a push run or deploy still running, at most once every 2
-minutes per repo. If those 100 commits do not reach the commits already held, or miss the commit of a
+minutes per repo. If those 50 commits do not reach the commits already held, or miss the commit of a
 run or deploy still running, the next read takes 30 days again. A 30-day read replaces the commits, deploys and
 unfinished runs Meerkat holds, so ones a force push removed from `main` go; a recent read adds to them.
 Commits older than 30 days stay while a kept deploy or an unfinished run points at them. A history page
-of 100 commits costs about 12 GraphQL points; a 30-day read also takes the newest 100 commits, so a
+of 50 commits costs about 6 GraphQL points (100 commits on one page exceed GitHub's resource limits
+on hamster); a 30-day read also takes the newest 50 commits, so a
 commit older than 30 days that was pushed recently is read too. A quiet repo costs no calls. The cache
 is in memory, so a restart reads 30 days once again. A failed read keeps the last data and shows the
 GitHub banner. The page asks for `/api/timeline` every minute, or every 5 seconds while GitHub has not
