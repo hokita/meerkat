@@ -58,6 +58,15 @@ plutil -lint "$plist" >/dev/null
 
 domain="gui/$(id -u)"
 launchctl bootout "$domain/$label" 2>/dev/null || true
+waits=0
+while launchctl print "$domain/$label" >/dev/null 2>&1; do
+  waits=$((waits + 1))
+  if [ "$waits" -gt 50 ]; then
+    echo "The old $label agent did not unload; run npm run install:agent again" >&2
+    exit 1
+  fi
+  sleep 0.2
+done
 launchctl bootstrap "$domain" "$plist"
 
 echo "Meerkat starts at login: http://localhost:4321"
