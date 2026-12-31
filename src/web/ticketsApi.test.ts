@@ -50,7 +50,7 @@ describe('moveCard', () => {
     })
   })
 
-  it('pins a worker card by creating a ticket for its session', async () => {
+  it('pins a worker card under its worker name, since the session title stays off the tailnet', async () => {
     const e = env(201)
 
     expect(await moveCard(card(), 'test', e)).toBeNull()
@@ -58,12 +58,30 @@ describe('moveCard', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Meerkat-Token': 'tok' },
       body: JSON.stringify({
-        title: 'Fix the map',
+        title: 'lynx-fix',
         project: 'lynx',
         session: 'lynx-fix',
         status: 'test',
       }),
     })
+  })
+
+  it('pins a task card under its task title', async () => {
+    const e = env(201)
+
+    await moveCard(card({ id: 'task:0:lynx', title: 'Add search' }), 'review', e)
+
+    expect(e.fetch).toHaveBeenCalledWith(
+      '/api/tickets',
+      expect.objectContaining({
+        body: JSON.stringify({
+          title: 'Add search',
+          project: 'lynx',
+          session: 'lynx-fix',
+          status: 'review',
+        }),
+      })
+    )
   })
 
   it('says why a move failed', async () => {

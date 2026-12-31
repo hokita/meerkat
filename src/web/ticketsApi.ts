@@ -7,6 +7,7 @@ export interface TicketEnv {
 }
 
 const TITLE_MAX = 200
+const SESSION_CARD = 'session:'
 
 export function browserTicketEnv(): TicketEnv {
   return {
@@ -28,10 +29,11 @@ function requestFor(
     return { url: `/api/tickets/${card.ticket}`, method: 'PATCH', body: { status: stage } }
   }
   const session = card.worker?.name ?? card.worker?.address ?? null
+  const title = card.id.startsWith(SESSION_CARD) && session !== null ? session : card.title
   return {
     url: '/api/tickets',
     method: 'POST',
-    body: { title: card.title.slice(0, TITLE_MAX), project: card.repo, session, status: stage },
+    body: { title: title.slice(0, TITLE_MAX), project: card.repo, session, status: stage },
   }
 }
 

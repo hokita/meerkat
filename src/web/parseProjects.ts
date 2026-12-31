@@ -7,6 +7,7 @@ import {
   type ProjectCard,
   type ProjectsView,
   type PullChip,
+  type WaitingNote,
   type WorkerChip,
 } from '../shared/projects'
 
@@ -50,6 +51,10 @@ function isWorkerChip(value: unknown): value is WorkerChip {
   )
 }
 
+function isWaitingNote(value: unknown): value is WaitingNote {
+  return isRecord(value) && Number.isInteger(value.n) && isText(value.text)
+}
+
 function isCard(value: unknown): value is ProjectCard {
   return (
     isRecord(value) &&
@@ -58,7 +63,7 @@ function isCard(value: unknown): value is ProjectCard {
     isStage(value.stage) &&
     isNullableText(value.repo) &&
     (value.pill === null || isPill(value.pill)) &&
-    isListOf(value.waiting, (n): n is number => Number.isInteger(n)) &&
+    isListOf(value.waiting, isWaitingNote) &&
     isListOf(value.plans, isText) &&
     isListOf(value.pulls, isPullChip) &&
     (value.worker === null || isWorkerChip(value.worker)) &&

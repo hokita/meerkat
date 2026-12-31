@@ -196,6 +196,18 @@ describe('buildProjects', () => {
     expect(shipped.watched).toEqual([])
   })
 
+  it('keeps watching the repo of a pushed worker whose CI failed, so a retry is seen', () => {
+    const pushed = { ...CLEAN, git: { head: 's1', clean: true, pushed: 's1' } }
+    const failed = build({
+      sessions: [session('t3', 'done', { name: 'lynx-fix' })],
+      local: () => pushed,
+      events: new Map([['lynx', events({ failed: ['s1'] })]]),
+    })
+
+    expect(only(failed.cards)).toMatchObject({ stage: 'test', pill: { text: 'CI failed' } })
+    expect(failed.watched).toEqual(['lynx'])
+  })
+
   it('takes the stage label of a worker', () => {
     const workers = new Map<string, WorkerFacts>([
       ['t3', { address: 't3', cwd: '/w', pid: 1, stage: 'review' }],
@@ -228,7 +240,7 @@ describe('buildProjects', () => {
     expect(only(cards)).toMatchObject({
       stage: 'review',
       pill: null,
-      waiting: [12],
+      waiting: [{ n: 12, text: 'item 12' }],
       plans: ['https://claude.ai/artifact/H'],
     })
   })
@@ -240,7 +252,7 @@ describe('buildProjects', () => {
       title: 'run aws login',
       stage: 'todo',
       repo: 'sango',
-      waiting: [3],
+      waiting: [{ n: 3, text: 'run aws login' }],
     })
   })
 
@@ -258,7 +270,7 @@ describe('buildProjects', () => {
       stage: 'test',
       repo: 'meerkat',
       pill: { text: 'checks running', tone: 'plain' },
-      waiting: [5],
+      waiting: [{ n: 5, text: 'item 5' }],
       plans: [],
       pulls: [],
       worker: { address: 't9', name: 'lynx-search', status: 'working' },
@@ -300,7 +312,7 @@ describe('buildProjects', () => {
     })
     expect(only(cards)).toMatchObject({
       id: `pull:${PULL}`,
-      waiting: [7],
+      waiting: [{ n: 7, text: 'item 7' }],
       plans: ['https://claude.ai/artifact/P'],
     })
   })

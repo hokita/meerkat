@@ -99,7 +99,7 @@ describe('ProjectsBoard', () => {
       view: view([
         card({
           pill: { text: 'CI failed', tone: 'bad' },
-          waiting: [4],
+          waiting: [{ n: 4, text: 'Pick a map style' }],
           link: 'https://claude.ai/artifact/L',
           plans: ['https://claude.ai/artifact/P'],
         }),
@@ -110,6 +110,7 @@ describe('ProjectsBoard', () => {
     expect(within(item).getByText('lynx')).toBeInTheDocument()
     expect(within(item).getByText('CI failed')).toHaveClass('pill-bad')
     expect(within(item).getByText('needs you 4')).toHaveClass('pill-attention')
+    expect(within(item).getByText('Pick a map style')).toBeInTheDocument()
     expect(within(item).getByRole('link', { name: 'Link' })).toHaveAttribute(
       'href',
       'https://claude.ai/artifact/L'
@@ -118,6 +119,23 @@ describe('ProjectsBoard', () => {
       'href',
       'https://claude.ai/artifact/P'
     )
+  })
+
+  it('does not repeat the text of a waiting card under its title', () => {
+    show({
+      state: 'ok',
+      view: view([
+        card({
+          id: 'waiting:2',
+          title: 'Pick a name',
+          stage: 'todo',
+          waiting: [{ n: 2, text: 'Pick a name' }],
+        }),
+      ]),
+    })
+
+    expect(screen.getAllByText('Pick a name')).toHaveLength(1)
+    expect(screen.getByText('needs you 2')).toBeInTheDocument()
   })
 
   it('opens the session pane from a worker chip, and names the worker without a link read-only', async () => {

@@ -128,7 +128,12 @@ describe('createProjectsService', () => {
       { source: 'waiting', state: 'ok', checkedAt: Date.parse('2026-12-22T00:00:00Z') },
     ])
     expect(view.cards).toMatchObject([
-      { title: 'Add search', stage: 'review', waiting: [3], worker: { address: 't9' } },
+      {
+        title: 'Add search',
+        stage: 'review',
+        waiting: [{ n: 3, text: 'Pick one' }],
+        worker: { address: 't9' },
+      },
     ])
   })
 

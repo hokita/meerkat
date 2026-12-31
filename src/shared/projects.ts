@@ -51,13 +51,18 @@ export interface ProjectCard {
   stage: Stage
   repo: string | null
   pill: Pill | null
-  waiting: number[]
+  waiting: WaitingNote[]
   plans: string[]
   pulls: PullChip[]
   worker: WorkerChip | null
   ticket: string | null
   link: string | null
   date: string | null
+}
+
+export interface WaitingNote {
+  n: number
+  text: string
 }
 
 export type FileSourceName = 'tasks' | 'waiting' | 'tickets'

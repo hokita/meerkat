@@ -8,7 +8,7 @@ const card: ProjectCard = {
   stage: 'review',
   repo: 'lynx',
   pill: { text: 'Codex review', tone: 'plain' },
-  waiting: [3],
+  waiting: [{ n: 3, text: 'Pick one' }],
   plans: ['https://claude.ai/artifact/P'],
   pulls: [
     {
@@ -61,6 +61,7 @@ describe('parseProjects', () => {
     ['an unknown stage', { ...view, cards: [{ ...card, stage: 'shipped' }] }],
     ['an unknown pill tone', { ...view, cards: [{ ...card, pill: { text: 'x', tone: 'loud' } }] }],
     ['a ticket id that is not text', { ...view, cards: [{ ...card, ticket: 1 }] }],
+    ['a waiting item without its text', { ...view, cards: [{ ...card, waiting: [{ n: 3 }] }] }],
     ['an unknown source state', { ...view, sources: [{ source: 'tasks', state: 'weird' }] }],
     [
       'a pull with an unknown deploy state',

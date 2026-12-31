@@ -123,6 +123,7 @@ test('opens on five stage lanes with each card where its work is', async ({
   const review = lane(page, REVIEW)
   await expect(review.getByText('Plan the heron map')).toBeVisible()
   await expect(review.getByText('needs you 12')).toBeVisible()
+  await expect(review.getByText('Pick a map style')).toBeVisible()
   await expect(lane(page, TODO)).toBeVisible()
   await expect(lane(page, TEST)).toBeVisible()
   await expect(lane(page, DONE)).toBeVisible()

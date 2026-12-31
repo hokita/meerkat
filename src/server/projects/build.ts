@@ -2,6 +2,7 @@ import {
   STAGES,
   type ProjectCard,
   type WaitingItem,
+  type WaitingNote,
   type WorkerChip,
 } from '../../shared/projects.js'
 import type { Ticket } from '../../shared/tickets.js'
@@ -34,7 +35,13 @@ export interface BuiltProjects {
 const ACTIVE_TASK = new Set(['running', 'blocked', 'waiting for user', 'planned', 'queued'])
 const DONE_SHOWN_MS = 7 * 24 * 60 * 60 * 1000
 const STUCK_WORKER = new Set(['blocked', 'error'])
-const WATCHED_CI: ReadonlySet<ShaCi> = new Set(['unseen', 'running', 'deploying'])
+const WATCHED_CI: ReadonlySet<ShaCi> = new Set([
+  'unseen',
+  'running',
+  'deploying',
+  'failed',
+  'deploy_failed',
+])
 
 interface Context {
   input: ProjectsInput
@@ -77,6 +84,10 @@ function isLinked(item: WaitingItem, links: Links): boolean {
 
 function linkedItems(links: Links, ctx: Context): WaitingItem[] {
   return ctx.input.waiting.filter((item) => isLinked(item, links))
+}
+
+function waitingNote({ n, text }: WaitingItem): WaitingNote {
+  return { n, text }
 }
 
 function planLinks(items: readonly WaitingItem[]): string[] {
@@ -169,7 +180,7 @@ function ticketCard(ticket: Ticket, ctx: Context): Placed {
       stage: ticket.status,
       repo: ticket.project ?? session?.repo ?? null,
       pill: placement?.pill ?? null,
-      waiting: linked.map((item) => item.n),
+      waiting: linked.map(waitingNote),
       plans: [...new Set([...links.plans, ...planLinks(linked)])],
       pulls: links.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
       worker: session === undefined ? null : workerChip(session),
@@ -217,7 +228,7 @@ function taskCards(row: TaskRow, index: number, session: Card | undefined, ctx: 
       title: row.task,
       ...placement,
       repo,
-      waiting: linked.map((item) => item.n),
+      waiting: linked.map(waitingNote),
       plans: [...new Set([...row.plans, ...planLinks(linked)])],
       pulls: row.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
       worker: session === undefined ? null : workerChip(session),
@@ -240,7 +251,7 @@ function sessionCard(session: Card, ctx: Context): Placed {
       title: session.title ?? session.name ?? session.address,
       ...workerPlacement(session, null, linked.length > 0, ctx),
       repo: session.repo,
-      waiting: linked.map((item) => item.n),
+      waiting: linked.map(waitingNote),
       plans: planLinks(linked),
       worker: workerChip(session),
     }),
@@ -257,7 +268,7 @@ function pullCard(pull: GithubPull, ctx: Context): Placed {
       title: pull.title,
       ...pullPlacement(pull),
       repo: pull.repo,
-      waiting: linked.map((item) => item.n),
+      waiting: linked.map(waitingNote),
       plans: planLinks(linked),
       pulls: [pullChip(pull.url, pull)],
       date: pull.mergedAt?.slice(0, 10) ?? null,
@@ -271,7 +282,7 @@ function waitingCard(item: WaitingItem): ProjectCard {
     title: item.text,
     stage: 'todo',
     repo: item.repo,
-    waiting: [item.n],
+    waiting: [waitingNote(item)],
     plans: planLinks([item]),
     date: item.since,
   })
