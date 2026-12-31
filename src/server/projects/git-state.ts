@@ -18,7 +18,7 @@ export interface GitStatus {
 
 const GIT_TIMEOUT_MS = 5000
 const MAIN_BRANCHES = new Set(['main', 'master'])
-const MAIN_UPSTREAMS = new Set(['origin/main', 'origin/master'])
+const MAIN_UPSTREAM = 'origin/main'
 const HEADER = /^# branch\.(\S+) (.*)$/
 const AHEAD = /^\+(\d+) -\d+$/
 const DETACHED = '(detached)'
@@ -48,8 +48,7 @@ export function pushedCandidate(status: GitStatus): boolean {
   return (
     status.branch !== null &&
     !MAIN_BRANCHES.has(status.branch) &&
-    status.upstream !== null &&
-    MAIN_UPSTREAMS.has(status.upstream) &&
+    status.upstream === MAIN_UPSTREAM &&
     status.ahead === 0 &&
     !status.dirty
   )

@@ -53,7 +53,10 @@ describe('pushedCandidate', () => {
 
   it('accepts a clean task branch with nothing ahead of origin/main', () => {
     expect(pushedCandidate(base)).toBe(true)
-    expect(pushedCandidate({ ...base, upstream: 'origin/master' })).toBe(true)
+  })
+
+  it('ignores a branch tracking origin/master, since CI history is read for main only', () => {
+    expect(pushedCandidate({ ...base, upstream: 'origin/master' })).toBe(false)
   })
 
   it.each([
