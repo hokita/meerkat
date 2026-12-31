@@ -11,6 +11,7 @@ const QUIET: WorkerSignals = {
   waitingForUser: false,
   linkedWaiting: false,
   taskDone: false,
+  status: 'working',
 }
 
 function deploy(sha: string, result: Deploy['result'], id = `${sha}-${result}`): Deploy {
@@ -59,6 +60,11 @@ describe('workerStage', () => {
     [{ waitingForUser: true, linkedWaiting: true }, 'review', null, null],
     [{ linkedWaiting: true }, 'review', null, null],
     [{ taskDone: true }, 'done', null, null],
+    [{ status: 'blocked' }, 'review', 'waiting for you', 'attention'],
+    [{ status: 'done' }, 'review', 'worker done', 'plain'],
+    [{ status: 'done', taskDone: true }, 'done', null, null],
+    [{ status: 'done', linkedWaiting: true }, 'review', null, null],
+    [{ status: 'idle' }, 'dev', null, null],
     [{}, 'dev', null, null],
   ] as const)('%j is %s', (signals, stage, text, tone) => {
     expect(workerStage({ ...QUIET, ...signals })).toEqual({

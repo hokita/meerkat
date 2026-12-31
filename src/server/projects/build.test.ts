@@ -108,6 +108,7 @@ function build(input: Partial<ProjectsInput>) {
     events: new Map(),
     github: null,
     tickets: [],
+    herdrConnected: true,
     now: NOW,
     ...input,
   })
@@ -377,5 +378,102 @@ describe('buildProjects', () => {
       ],
     })
     expect(cards.map((card) => card.title)).toEqual(['new', 'old', 'asks', 'busy'])
+  })
+
+  it('adds a card for each day of commits on main and watches a repo whose run is going', () => {
+    const { cards, watched } = build({
+      events: new Map([
+        [
+          'lynx',
+          events({
+            commits: [
+              {
+                sha: 's1',
+                parents: [],
+                subject: 'Fix the map',
+                at: '2026-12-21T12:00:00Z',
+                url: 'https://github.com/hokita/lynx/commit/s1',
+              },
+            ],
+            pending: ['s1'],
+          }),
+        ],
+      ]),
+    })
+    expect(only(cards)).toMatchObject({ id: 'landing:lynx:2026-12-21', stage: 'test' })
+    expect(watched).toEqual(['lynx'])
+  })
+
+  it.each(['running', 'waiting for user'])(
+    'calls a %s task finished once its worker is gone and nothing waits on it',
+    (status) => {
+      const { cards } = build({ tasks: [task({ status })] })
+      expect(only(cards)).toMatchObject({
+        stage: 'done',
+        pill: { text: 'worker closed', tone: 'plain' },
+      })
+    }
+  )
+
+  it('keeps a task without a worker where it was while Herdr is not connected', () => {
+    const { cards } = build({ tasks: [task({ status: 'running' })], herdrConnected: false })
+    expect(only(cards)).toMatchObject({ stage: 'dev', pill: { text: 'no worker' } })
+  })
+
+  it('keeps a task without a worker open while a waiting item names it, and a blocked one as it is', () => {
+    const { cards } = build({
+      tasks: [
+        task({ status: 'waiting for user', task: 'asks' }),
+        task({ status: 'blocked', task: 'stuck', workers: ['t8'] }),
+      ],
+      waiting: [waiting(4, { task: 'lynx-search' })],
+    })
+    expect(cards.map((card) => [card.title, card.stage, card.pill?.text ?? null])).toEqual([
+      ['stuck', 'dev', 'blocked'],
+      ['asks', 'review', null],
+    ])
+  })
+
+  it.each([
+    ['done', 'worker done', 'plain'],
+    ['blocked', 'waiting for you', 'attention'],
+  ] as const)('puts a worker Herdr calls %s in Review', (status, text, tone) => {
+    const { cards } = build({ sessions: [session('t3', status, { name: 'lynx-plan' })] })
+    expect(only(cards)).toMatchObject({ stage: 'review', pill: { text, tone } })
+  })
+
+  it('gives a worker and its waiting items only to its unfinished tickets', () => {
+    const { cards } = build({
+      tickets: [
+        ticket({ id: 'k1', status: 'done', session: 't9' }),
+        ticket({ id: 'k2', status: 'dev', session: 't9' }),
+      ],
+      sessions: [session('t9', 'working', { name: 'lynx-search' })],
+      local: () => ({ ...CLEAN, activity: 'checks' }),
+      waiting: [waiting(5, { task: 't9' })],
+    })
+    expect(
+      cards.map((card) => [card.id, card.worker?.address ?? null, card.waiting.length, card.pill])
+    ).toEqual([
+      ['ticket:k2', 't9', 1, { text: 'checks running', tone: 'plain' }],
+      ['ticket:k1', null, 0, null],
+    ])
+  })
+
+  it('gives a worker whose tickets are all done to the newest of them', () => {
+    const { cards } = build({
+      tickets: [
+        ticket({ id: 'k1', status: 'done', session: 't9', updatedAt: '2026-12-21T09:00:00Z' }),
+        ticket({ id: 'k2', status: 'done', session: 't9', updatedAt: '2026-12-21T10:00:00Z' }),
+      ],
+      sessions: [session('t9', 'done', { name: 'lynx-search' })],
+      waiting: [waiting(5, { task: 't9' })],
+    })
+    expect(
+      cards.map((card) => [card.id, card.worker?.address ?? null, card.waiting.length])
+    ).toEqual([
+      ['ticket:k2', 't9', 1],
+      ['ticket:k1', null, 0],
+    ])
   })
 })

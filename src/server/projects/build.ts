@@ -11,8 +11,10 @@ import type { WorkerFacts } from '../supervisor.js'
 import type { RepoEvents } from '../timeline/github-events.js'
 import type { GithubPull, GithubSnapshot } from './github-parse.js'
 import type { LocalFacts } from './local-work.js'
+import { card } from './card.js'
 import { isRecent, pullChip, pullPlacement, unfinishedPulls } from './pulls.js'
-import { shaCi, taskStage, workerStage, type Placement, type ShaCi } from './stages.js'
+import { landingCards } from './landings.js'
+import { shaCi, taskStage, WATCHED_CI, workerStage, type Placement, type ShaCi } from './stages.js'
 import type { TaskRow } from './tasks.js'
 
 export interface ProjectsInput {
@@ -24,6 +26,7 @@ export interface ProjectsInput {
   events: ReadonlyMap<string, RepoEvents>
   github: GithubSnapshot | null
   tickets: readonly Ticket[]
+  herdrConnected: boolean
   now: number
 }
 
@@ -35,18 +38,14 @@ export interface BuiltProjects {
 const ACTIVE_TASK = new Set(['running', 'blocked', 'waiting for user', 'planned', 'queued'])
 const DONE_SHOWN_MS = 7 * 24 * 60 * 60 * 1000
 const STUCK_WORKER = new Set(['blocked', 'error'])
-const WATCHED_CI: ReadonlySet<ShaCi> = new Set([
-  'unseen',
-  'running',
-  'deploying',
-  'failed',
-  'deploy_failed',
-])
+const NEEDS_WORKER = new Set(['running', 'waiting for user'])
+const WORKER_CLOSED: Placement = { stage: 'done', pill: { text: 'worker closed', tone: 'plain' } }
 
 interface Context {
   input: ProjectsInput
   pulls: ReadonlyMap<string, GithubPull>
   watched: Set<string>
+  holders: ReadonlySet<string>
 }
 
 interface Links {
@@ -68,10 +67,12 @@ function sessionNames(session: Card): string[] {
   return session.name === null ? [session.address] : [session.address, session.name]
 }
 
+function sessionIn(sessions: readonly Card[], names: readonly string[]): Card | undefined {
+  return sessions.find((session) => sessionNames(session).some((name) => names.includes(name)))
+}
+
 function findSession(names: readonly string[], ctx: Context): Card | undefined {
-  return ctx.input.sessions.find((session) =>
-    sessionNames(session).some((name) => names.includes(name))
-  )
+  return sessionIn(ctx.input.sessions, names)
 }
 
 function isLinked(item: WaitingItem, links: Links): boolean {
@@ -117,6 +118,7 @@ function workerPlacement(
     waitingForUser: status === 'waiting for user',
     linkedWaiting: linked,
     taskDone: status === 'done',
+    status: session.status,
   })
 }
 
@@ -134,22 +136,6 @@ function compareCards(a: ProjectCard, b: ProjectCard): number {
   )
 }
 
-function card(fields: Partial<ProjectCard> & Pick<ProjectCard, 'id' | 'title'>): ProjectCard {
-  return {
-    stage: 'dev',
-    repo: null,
-    pill: null,
-    waiting: [],
-    plans: [],
-    pulls: [],
-    worker: null,
-    ticket: null,
-    link: null,
-    date: null,
-    ...fields,
-  }
-}
-
 function absorbedTasks(session: Card, ctx: Context): TaskRow[] {
   return ctx.input.tasks.filter(
     (row) =>
@@ -157,10 +143,31 @@ function absorbedTasks(session: Card, ctx: Context): TaskRow[] {
   )
 }
 
+function liveSession(ticket: Ticket, sessions: readonly Card[]): Card | undefined {
+  return ticket.session === null ? undefined : sessionIn(sessions, [ticket.session])
+}
+
+function sessionHolders(tickets: readonly Ticket[], sessions: readonly Card[]): Set<string> {
+  const bySession = new Map<string, Ticket[]>()
+  for (const ticket of tickets) {
+    const address = liveSession(ticket, sessions)?.address
+    if (address !== undefined) bySession.set(address, [...(bySession.get(address) ?? []), ticket])
+  }
+  return new Set(
+    [...bySession.values()].flatMap((held) => {
+      const open = held.filter((ticket) => ticket.status !== 'done')
+      if (open.length > 0) return open.map((ticket) => ticket.id)
+      const newest = held.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a))
+      return [newest.id]
+    })
+  )
+}
+
 function ticketCard(ticket: Ticket, ctx: Context): Placed {
-  const session = ticket.session === null ? undefined : findSession([ticket.session], ctx)
+  const holds = ctx.holders.has(ticket.id)
+  const session = holds ? liveSession(ticket, ctx.input.sessions) : undefined
   const names = [
-    ...(ticket.session === null ? [] : [ticket.session]),
+    ...(ticket.session === null || !holds ? [] : [ticket.session]),
     ...(session === undefined ? [] : sessionNames(session)),
   ]
   const rows = session === undefined ? [] : absorbedTasks(session, ctx)
@@ -210,7 +217,10 @@ function taskPlacement(
   ctx: Context
 ): Placement {
   if (session !== undefined) return workerPlacement(session, row.status, linked, ctx)
-  return unfinishedPulls(knownPulls(row.pulls, ctx)) ?? taskStage(row.status, linked)
+  const pulls = unfinishedPulls(knownPulls(row.pulls, ctx))
+  if (pulls !== null) return pulls
+  const closed = ctx.input.herdrConnected && NEEDS_WORKER.has(row.status) && !linked
+  return closed ? WORKER_CLOSED : taskStage(row.status, linked)
 }
 
 function taskCards(row: TaskRow, index: number, session: Card | undefined, ctx: Context): Placed[] {
@@ -311,6 +321,7 @@ export function buildProjects(input: ProjectsInput): BuiltProjects {
     input,
     pulls: new Map((input.github?.pulls ?? []).map((pull) => [pull.url, pull])),
     watched: new Set(),
+    holders: sessionHolders(input.tickets, input.sessions),
   }
   const tickets = input.tickets.map((ticket) => ticketCard(ticket, ctx))
   const claimed = new Set(tickets.flatMap(({ card: each }) => each.worker?.address ?? []))
@@ -321,6 +332,12 @@ export function buildProjects(input: ProjectsInput): BuiltProjects {
     .map((session) => sessionCard(session, ctx))
   const placed = withUnlinkedPulls([...tickets, ...tasks, ...sessions], ctx)
   const loose = input.waiting.filter((item) => !placed.some(({ links }) => isLinked(item, links)))
-  const cards = [...placed.map(({ card: each }) => each), ...loose.map(waitingCard)]
+  const landings = landingCards(input.events, input.now)
+  for (const repo of landings.watched) ctx.watched.add(repo)
+  const cards = [
+    ...placed.map(({ card: each }) => each),
+    ...loose.map(waitingCard),
+    ...landings.cards,
+  ]
   return { cards: cards.sort(compareCards), watched: [...ctx.watched].sort() }
 }

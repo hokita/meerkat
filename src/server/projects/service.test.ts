@@ -93,6 +93,19 @@ describe('createProjectsService', () => {
     )
   })
 
+  it('keeps a running task without a worker open while Herdr is not connected', async () => {
+    await writeFile(join(dir, 'TASKS.md'), TASKS)
+    const connected = service()
+    const disconnected = service(emptyBoard, { state: 'loading' }, 'disconnected')
+
+    await Promise.all([connected.refresh(), disconnected.refresh()])
+
+    expect(connected.view().cards).toMatchObject([
+      { stage: 'done', pill: { text: 'worker closed' } },
+    ])
+    expect(disconnected.view().cards).toMatchObject([{ stage: 'dev', pill: { text: 'no worker' } }])
+  })
+
   it('reports both files as missing before they exist', async () => {
     const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW })
     await tickets.load()

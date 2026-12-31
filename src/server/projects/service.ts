@@ -97,7 +97,7 @@ export function createProjectsService({
 
   function build() {
     const snapshot = github.current()
-    const { workers } = herdr()
+    const { workers, herdr: connection } = herdr()
     return buildProjects({
       tasks: valueOf(tasks.current(), []),
       waiting: valueOf(waiting.current(), []),
@@ -107,6 +107,7 @@ export function createProjectsService({
       events: timeline.current().events,
       github: snapshot.state === 'loading' ? null : snapshot.value,
       tickets: tickets.current().tickets,
+      herdrConnected: connection === 'connected',
       now: now(),
     })
   }

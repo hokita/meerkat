@@ -1,4 +1,5 @@
 import type { Pill, Stage } from '../../shared/projects.js'
+import type { AgentStatus } from '../../shared/types.js'
 import type { RepoEvents } from '../timeline/github-events.js'
 import type { Activity } from './processes.js'
 
@@ -13,6 +14,7 @@ export interface WorkerSignals {
   waitingForUser: boolean
   linkedWaiting: boolean
   taskDone: boolean
+  status: AgentStatus
 }
 
 export interface Placement {
@@ -34,6 +36,14 @@ const CI_PLACEMENTS: Record<ShaCi, Placement> = {
   passed: { stage: 'done', pill: plain('no deploy') },
 }
 
+export const WATCHED_CI: ReadonlySet<ShaCi> = new Set([
+  'unseen',
+  'running',
+  'deploying',
+  'failed',
+  'deploy_failed',
+])
+
 export function shaCi(events: RepoEvents | undefined, sha: string): ShaCi {
   if (events === undefined) return 'unseen'
   const deploys = events.deploys.filter((deploy) => deploy.sha === sha)
@@ -45,8 +55,12 @@ export function shaCi(events: RepoEvents | undefined, sha: string): ShaCi {
   return events.passed.includes(sha) ? 'passed' : 'unseen'
 }
 
+export function ciPlacement(ci: ShaCi): Placement {
+  return CI_PLACEMENTS[ci]
+}
+
 export function workerStage(signals: WorkerSignals): Placement {
-  if (signals.ci !== null) return CI_PLACEMENTS[signals.ci]
+  if (signals.ci !== null) return ciPlacement(signals.ci)
   if (signals.label !== null) return { stage: signals.label, pill: plain('set by label') }
   if (signals.activity === 'codex') {
     return { stage: 'review', pill: plain(signals.kept ? 'Codex reviewed' : 'Codex review') }
@@ -55,8 +69,12 @@ export function workerStage(signals: WorkerSignals): Placement {
     return { stage: 'test', pill: plain(signals.kept ? 'checks ran' : 'checks running') }
   }
   if (signals.linkedWaiting) return { stage: 'review', pill: null }
-  if (signals.waitingForUser) return { stage: 'review', pill: attention('waiting for you') }
-  return { stage: signals.taskDone ? 'done' : 'dev', pill: null }
+  if (signals.waitingForUser || signals.status === 'blocked') {
+    return { stage: 'review', pill: attention('waiting for you') }
+  }
+  if (signals.taskDone) return { stage: 'done', pill: null }
+  if (signals.status === 'done') return { stage: 'review', pill: plain('worker done') }
+  return { stage: 'dev', pill: null }
 }
 
 const TASK_PLACEMENTS: Record<string, Placement> = {
