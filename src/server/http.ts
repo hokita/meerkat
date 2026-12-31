@@ -7,7 +7,7 @@ import type { HcClient } from './hc/client.js'
 import { remoteView } from './projects/remote-view.js'
 import type { ProjectsService } from './projects/service.js'
 import type { Subscribe } from './changes.js'
-import { streamProjects } from './projects-stream.js'
+import { PING, streamProjects } from './projects-stream.js'
 import type { TicketStore } from './tickets/store.js'
 import { listTickets, writeTicket, type TicketAnswer } from './tickets/routes.js'
 import type { ReplySender } from './hc/reply-sender.js'
@@ -134,7 +134,7 @@ function serveEvents(
     }
     writeState(state)
   })
-  const heartbeat = setInterval(() => res.write(': ping\n\n'), heartbeatMs)
+  const heartbeat = setInterval(() => res.write(PING), heartbeatMs)
   res.on('close', () => {
     unsubscribe()
     clearInterval(heartbeat)

@@ -43,9 +43,9 @@ describe('GET /api/events', () => {
     expect(await stream.until('event: board')).toContain('data: {"herdr":"connecting"}')
   })
 
-  it('sends heartbeat comments', async () => {
+  it('sends a ping event the page can see', async () => {
     const h = await harness({ heartbeatMs: 20 })
     const stream = await openStream(h)
-    await stream.until(': ping\n\n')
+    await stream.until('event: ping\ndata: {}\n\n')
   })
 })

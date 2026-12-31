@@ -1,6 +1,8 @@
 import type http from 'node:http'
 import type { Subscribe } from './changes.js'
 
+export const PING = 'event: ping\ndata: {}\n\n'
+
 export interface ProjectsStreamOptions {
   view: () => unknown
   onChange: Subscribe
@@ -20,7 +22,7 @@ export function streamProjects(res: http.ServerResponse, opts: ProjectsStreamOpt
   send()
   const unsubscribe = opts.onChange(send)
   const tick = setInterval(send, opts.tickMs)
-  const heartbeat = setInterval(() => res.write('event: ping\ndata: {}\n\n'), opts.heartbeatMs)
+  const heartbeat = setInterval(() => res.write(PING), opts.heartbeatMs)
   res.on('close', () => {
     unsubscribe()
     clearInterval(tick)

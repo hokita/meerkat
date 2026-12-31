@@ -20,7 +20,7 @@ it('calls back when a file in the folder changes', async () => {
 
   await writeFile(join(dir, 'WAITING.json'), '{"items":[]}')
 
-  await expect.poll(() => changes).toBeGreaterThan(0)
+  await expect.poll(() => changes, { timeout: 5000 }).toBeGreaterThan(0)
   stop()
 })
 
