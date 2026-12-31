@@ -7,6 +7,7 @@ import {
   type WorkerChip,
 } from '../shared/projects'
 import { useNow } from './elapsed'
+import { waitingId } from './WaitingSection'
 import { pullLabel, pullNeedsAttention, stageLabel, workerLabel } from './projectLabels'
 
 export interface CardMoves {
@@ -107,20 +108,13 @@ export function ProjectCardView({ card, onOpenSession, moves }: ProjectCardViewP
         <p className="project-card-title">{card.title}</p>
         {moves !== null && <MoveMenu card={card} moves={moves} />}
       </div>
-      {card.waiting
-        .filter(({ text }) => text !== card.title)
-        .map(({ n, text }) => (
-          <p key={n} className="project-waiting">
-            {text}
-          </p>
-        ))}
       <div className="project-chips">
         {card.repo !== null && <span className="project-repo">{card.repo}</span>}
         {pill !== null && <span className={PILL_CLASSES[pill.tone]}>{pill.text}</span>}
-        {card.waiting.map(({ n }) => (
-          <span key={n} className="pill pill-attention">
+        {card.waiting.map((n) => (
+          <a key={n} className="pill pill-attention" href={`#${waitingId(n)}`}>
             needs you {n}
-          </span>
+          </a>
         ))}
         {card.pulls.map((pull) => (
           <a

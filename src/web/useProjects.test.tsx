@@ -4,7 +4,7 @@ import type { ProjectsView } from '../shared/projects'
 import { StubEventSource } from './stubEventSource'
 import { useProjects } from './useProjects'
 
-const view: ProjectsView = { cards: [], herdr: 'connected', sources: [] }
+const view: ProjectsView = { waiting: [], cards: [], herdr: 'connected', sources: [] }
 const original = globalThis.EventSource
 
 beforeEach(() => {

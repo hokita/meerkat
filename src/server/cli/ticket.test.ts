@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { harness, runCleanups, type Harness } from '../../../test-support/http-harness.js'
-import { runCli } from './ticket.js'
+import { runCli } from './run.js'
 
 afterEach(runCleanups)
 

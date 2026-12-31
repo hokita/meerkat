@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ProjectCard, ProjectsView, Stage } from '../shared/projects'
+import type { WaitingCard } from '../shared/waiting'
 import { ProjectsBoard } from './ProjectsBoard'
 import type { ProjectsState } from './useProjects'
 
@@ -23,8 +24,25 @@ function card(overrides: Partial<ProjectCard> = {}): ProjectCard {
   }
 }
 
+function item(overrides: Partial<WaitingCard> = {}): WaitingCard {
+  return {
+    n: 52,
+    title: 'Add the SwitchBot secrets',
+    project: 'gecko',
+    options: null,
+    recommendation: null,
+    impact: null,
+    detail: null,
+    ticket: null,
+    link: null,
+    since: '2026-12-30',
+    ...overrides,
+  }
+}
+
 function view(cards: ProjectCard[], overrides: Partial<ProjectsView> = {}): ProjectsView {
   return {
+    waiting: [],
     cards,
     herdr: 'connected',
     sources: [
@@ -88,7 +106,7 @@ describe('ProjectsBoard', () => {
       view: view([
         worker,
         card(),
-        card({ id: 'waiting:2', title: 'Pick a name', stage: 'todo', repo: null }),
+        card({ id: 'ticket:k2', title: 'Pick a name', stage: 'todo', repo: null }),
       ]),
     })
 
@@ -105,7 +123,7 @@ describe('ProjectsBoard', () => {
       view: view([
         card({
           pill: { text: 'CI failed', tone: 'bad' },
-          waiting: [{ n: 4, text: 'Pick a map style' }],
+          waiting: [4],
           link: 'https://claude.ai/artifact/L',
           plans: ['https://claude.ai/artifact/P'],
         }),
@@ -115,8 +133,10 @@ describe('ProjectsBoard', () => {
 
     expect(within(item).getByText('lynx')).toBeInTheDocument()
     expect(within(item).getByText('CI failed')).toHaveClass('pill-bad')
-    expect(within(item).getByText('needs you 4')).toHaveClass('pill-attention')
-    expect(within(item).getByText('Pick a map style')).toBeInTheDocument()
+    expect(within(item).getByRole('link', { name: 'needs you 4' })).toHaveAttribute(
+      'href',
+      '#waiting-4'
+    )
     expect(within(item).getByRole('link', { name: 'Link' })).toHaveAttribute(
       'href',
       'https://claude.ai/artifact/L'
@@ -127,21 +147,73 @@ describe('ProjectsBoard', () => {
     )
   })
 
-  it('does not repeat the text of a waiting card under its title', () => {
+  it('lists everything waiting for the user above the lanes, by number', () => {
     show({
       state: 'ok',
-      view: view([
-        card({
-          id: 'waiting:2',
-          title: 'Pick a name',
-          stage: 'todo',
-          waiting: [{ n: 2, text: 'Pick a name' }],
-        }),
-      ]),
+      view: view([], {
+        waiting: [
+          item({
+            n: 82,
+            title: 'Switch the source of truth?',
+            project: 'meerkat',
+            options: ['Switch now', 'Keep WAITING.json'],
+            recommendation: '1: one writer',
+            impact: 'The orchestrator changes commands',
+            ticket: 'k32',
+            link: 'https://claude.ai/artifact/Q',
+            detail: 'Run the migration',
+          }),
+        ],
+      }),
     })
+    const section = screen.getByRole('region', { name: 'Waiting for your reply 1' })
+    const entry = within(section).getAllByRole('listitem')[0]
+    if (entry === undefined) throw new Error('no card')
 
-    expect(screen.getAllByText('Pick a name')).toHaveLength(1)
-    expect(screen.getByText('needs you 2')).toBeInTheDocument()
+    expect(entry).toHaveAttribute('id', 'waiting-82')
+    expect(within(entry).getByText('82')).toBeInTheDocument()
+    expect(within(entry).getByText('meerkat')).toBeInTheDocument()
+    expect(within(entry).getByText('since Dec 30')).toBeInTheDocument()
+    expect(within(entry).getByText('Switch the source of truth?')).toBeInTheDocument()
+    expect(
+      within(entry)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual(['Switch now', 'Keep WAITING.json'])
+    expect(within(entry).getByText('1: one writer')).toBeInTheDocument()
+    expect(within(entry).getByText('The orchestrator changes commands')).toBeInTheDocument()
+    expect(within(entry).getByText('Run the migration')).not.toBeVisible()
+    expect(within(entry).getByText('Ticket k32')).toBeInTheDocument()
+    expect(within(entry).getByRole('link', { name: 'Plan' })).toHaveAttribute(
+      'href',
+      'https://claude.ai/artifact/Q'
+    )
+  })
+
+  it('marks fields nobody recorded, and drops Recommended for an action', () => {
+    show({
+      state: 'ok',
+      view: view([], {
+        waiting: [item({ n: 3, since: null }), item({ n: 30, options: [], impact: 'TV waits' })],
+      }),
+    })
+    const section = screen.getByRole('region', { name: 'Waiting for your reply 2' })
+    const [unknown, action] = section.querySelectorAll('.waiting-card')
+    if (!(unknown instanceof HTMLElement) || !(action instanceof HTMLElement)) {
+      throw new Error('two cards expected')
+    }
+
+    expect(within(unknown).getAllByText('Not recorded')).toHaveLength(3)
+    expect(within(unknown).queryByText(/^since/)).toBeNull()
+    expect(within(action).getByText('None: one action to do')).toBeInTheDocument()
+    expect(within(action).queryByText('Recommended')).toBeNull()
+    expect(within(action).queryByText('Not recorded')).toBeNull()
+  })
+
+  it('keeps the waiting section when nothing waits', () => {
+    show({ state: 'ok', view: view([]) })
+    const section = screen.getByRole('region', { name: 'Waiting for your reply 0' })
+    expect(section).toHaveTextContent('Nothing is waiting for your reply.')
   })
 
   it('opens the session pane from a worker chip, and names the worker without a link read-only', async () => {

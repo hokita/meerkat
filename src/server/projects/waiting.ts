@@ -1,4 +1,4 @@
-import type { WaitingItem } from '../../shared/projects.js'
+import type { WaitingFileItem } from '../../shared/projects.js'
 import { isRecord } from '../../shared/guards.js'
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -12,7 +12,7 @@ function optionalText(item: Record<string, unknown>, key: string, position: numb
   return value
 }
 
-function parseItem(value: unknown, position: number): WaitingItem {
+function parseItem(value: unknown, position: number): WaitingFileItem {
   if (!isRecord(value)) throw new InvalidWaiting(`item ${position} must be an object`)
   const { n, text } = value
   if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) {
@@ -33,7 +33,7 @@ function parseItem(value: unknown, position: number): WaitingItem {
   }
 }
 
-function parseItems(body: unknown): WaitingItem[] {
+function parseItems(body: unknown): WaitingFileItem[] {
   if (!isRecord(body) || !Array.isArray(body.items))
     throw new InvalidWaiting('items must be a list')
   const items = body.items.map((value: unknown, i: number) => parseItem(value, i + 1))
@@ -45,7 +45,7 @@ function parseItems(body: unknown): WaitingItem[] {
   return items.sort((a, b) => a.n - b.n)
 }
 
-export function parseWaiting(text: string): ParseResult<WaitingItem[]> {
+export function parseWaiting(text: string): ParseResult<WaitingFileItem[]> {
   let body: unknown
   try {
     body = JSON.parse(text)

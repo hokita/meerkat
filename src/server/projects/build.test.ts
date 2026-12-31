@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ProjectCard, WaitingItem } from '../../shared/projects.js'
+import type { ProjectCard, WaitingFileItem } from '../../shared/projects.js'
+import type { WaitingItem } from '../../shared/waiting.js'
 import type { Deploy } from '../../shared/timeline.js'
 import type { Ticket } from '../../shared/tickets.js'
 import type { AgentStatus, Card } from '../../shared/types.js'
@@ -45,7 +46,7 @@ function session(address: string, status: AgentStatus, overrides: Partial<Card> 
   }
 }
 
-function waiting(n: number, overrides: Partial<WaitingItem> = {}): WaitingItem {
+function fileItem(n: number, overrides: Partial<WaitingFileItem> = {}): WaitingFileItem {
   return {
     n,
     text: `item ${n}`,
@@ -54,6 +55,26 @@ function waiting(n: number, overrides: Partial<WaitingItem> = {}): WaitingItem {
     pr: null,
     plan: null,
     since: null,
+    ...overrides,
+  }
+}
+
+function item(n: number, overrides: Partial<WaitingItem> = {}): WaitingItem {
+  return {
+    n,
+    title: `ask ${n}`,
+    project: null,
+    options: null,
+    recommendation: null,
+    impact: null,
+    detail: null,
+    ticket: null,
+    link: null,
+    since: '2026-12-21',
+    status: 'open',
+    closedAt: null,
+    createdAt: '2026-12-21T00:00:00Z',
+    updatedAt: '2026-12-21T00:00:00Z',
     ...overrides,
   }
 }
@@ -102,6 +123,7 @@ function build(input: Partial<ProjectsInput>) {
   return buildProjects({
     tasks: [],
     waiting: [],
+    waitingFile: [],
     sessions: [],
     workers: new Map(),
     local: () => null,
@@ -195,27 +217,60 @@ describe('buildProjects', () => {
       tasks: [
         task({ workers: ['lynx-ws', 'lynx-search'], plans: ['https://claude.ai/artifact/P'] }),
       ],
-      waiting: [waiting(12, { task: 'lynx-ws', plan: 'https://claude.ai/artifact/H' })],
+      waitingFile: [fileItem(12, { task: 'lynx-ws', plan: 'https://claude.ai/artifact/H' })],
     })
     expect(only(cards)).toMatchObject({
       stage: 'review',
-      waiting: [{ n: 12, text: 'item 12' }],
+      waiting: [12],
       plans: ['https://claude.ai/artifact/P', 'https://claude.ai/artifact/H'],
     })
   })
 
-  it('turns a waiting item no card in scope names into a To do card', () => {
-    const { cards } = build({
-      sessions: [session('t5', 'done', { name: 'remo-plan', repo: 'gecko' })],
+  it('lists open waiting items by number, with the project of their ticket', () => {
+    const view = build({
+      tickets: [ticket({ id: 'k4', project: 'lynx', status: 'dev' })],
       waiting: [
-        waiting(3, { text: 'run aws login', repo: 'sango' }),
-        waiting(30, { text: 'add the Remo token', repo: 'gecko', task: 'remo-plan' }),
+        item(52, { ticket: 'k4', options: [] }),
+        item(3, { project: 'sango' }),
+        item(9, { status: 'closed', closedAt: '2026-12-21T01:00:00Z' }),
       ],
     })
-    expect(cards.map((each) => [each.id, each.stage, each.title])).toEqual([
-      ['waiting:30', 'todo', 'add the Remo token'],
-      ['waiting:3', 'todo', 'run aws login'],
+    expect(view.waiting).toEqual([
+      {
+        n: 3,
+        title: 'ask 3',
+        project: 'sango',
+        options: null,
+        recommendation: null,
+        impact: null,
+        detail: null,
+        ticket: null,
+        link: null,
+        since: '2026-12-21',
+      },
+      expect.objectContaining({ n: 52, project: 'lynx', ticket: 'k4', options: [] }),
     ])
+    expect(only(view.cards)).toMatchObject({ id: 'ticket:k4', waiting: [52] })
+  })
+
+  it('lists WAITING.json items whose number Meerkat does not hold, and makes no card for them', () => {
+    const view = build({
+      sessions: [session('t5', 'done', { name: 'remo-plan', repo: 'gecko' })],
+      waiting: [item(30, { title: 'Add the Remo token' })],
+      waitingFile: [
+        fileItem(3, { text: 'run aws login', repo: 'sango', since: '2026-12-29', pr: '' }),
+        fileItem(30, { text: 'old text', task: 'remo-plan' }),
+        fileItem(52, { text: 'add secrets', plan: 'https://claude.ai/artifact/S', pr: '' }),
+      ],
+    })
+    expect(
+      view.waiting.map(({ n, title, project, link, since }) => [n, title, project, link, since])
+    ).toEqual([
+      [3, 'run aws login', 'sango', null, '2026-12-29'],
+      [30, 'Add the Remo token', null, null, '2026-12-21'],
+      [52, 'add secrets', null, 'https://claude.ai/artifact/S', null],
+    ])
+    expect(view.cards.map((each) => each.id)).toEqual([])
   })
 
   it('places a ticket by its status and lets it absorb the worker and task it names', () => {
@@ -224,7 +279,7 @@ describe('buildProjects', () => {
       tasks: [task()],
       sessions: [session('t9', 'working', { name: 'lynx-search' })],
       local: () => ({ ...CLEAN, activity: 'checks' }),
-      waiting: [waiting(5, { task: 'lynx-search' })],
+      waitingFile: [fileItem(5, { task: 'lynx-search' })],
     })
     expect(only(cards)).toEqual({
       id: 'ticket:k1',
@@ -232,7 +287,7 @@ describe('buildProjects', () => {
       stage: 'test',
       repo: 'meerkat',
       pill: { text: 'checks running', tone: 'plain' },
-      waiting: [{ n: 5, text: 'item 5' }],
+      waiting: [5],
       plans: [],
       pulls: [],
       worker: {
@@ -253,9 +308,9 @@ describe('buildProjects', () => {
       tickets: [ticket({ session: 'lynx-search' })],
       tasks: [task({ workers: ['lynx-ws', 'lynx-search'] })],
       sessions: [session('t9', 'working', { name: 'lynx-search' })],
-      waiting: [waiting(5, { task: 'lynx-ws' })],
+      waitingFile: [fileItem(5, { task: 'lynx-ws' })],
     })
-    expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [{ n: 5, text: 'item 5' }] })
+    expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [5] })
   })
 
   it('gives a ticket the pull requests and plans of the task it absorbs', () => {
@@ -323,7 +378,7 @@ describe('buildProjects', () => {
       ],
       sessions: [session('t9', 'working', { name: 'lynx-search' })],
       local: () => ({ ...CLEAN, activity: 'checks' }),
-      waiting: [waiting(5, { task: 't9' })],
+      waitingFile: [fileItem(5, { task: 't9' })],
     })
     expect(
       cards.map((each) => [each.id, each.worker?.address ?? null, each.waiting.length, each.pill])
@@ -340,7 +395,7 @@ describe('buildProjects', () => {
         ticket({ id: 'k2', status: 'done', session: 't9', updatedAt: '2026-12-21T10:00:00Z' }),
       ],
       sessions: [session('t9', 'done', { name: 'lynx-search' })],
-      waiting: [waiting(5, { task: 't9' })],
+      waitingFile: [fileItem(5, { task: 't9' })],
     })
     expect(
       cards.map((each) => [each.id, each.worker?.address ?? null, each.waiting.length])
@@ -353,9 +408,18 @@ describe('buildProjects', () => {
   it('keeps a waiting item on the open ticket of a session that has closed', () => {
     const { cards } = build({
       tickets: [ticket({ session: 'gone', status: 'review' })],
-      waiting: [waiting(5, { task: 'gone' })],
+      waitingFile: [fileItem(5, { task: 'gone' })],
     })
-    expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [{ n: 5 }], worker: null })
+    expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [5], worker: null })
+  })
+
+  it('lets a number Meerkat holds replace the WAITING.json item of that number', () => {
+    const { cards } = build({
+      tickets: [ticket({ session: 'gone', status: 'review' })],
+      waiting: [item(5)],
+      waitingFile: [fileItem(5, { task: 'gone' })],
+    })
+    expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [] })
   })
 
   it('orders cards by lane, then those that need you, then the newest', () => {
@@ -366,7 +430,7 @@ describe('buildProjects', () => {
         ticket({ id: 'k3', title: 'asks', status: 'dev', session: 'gone' }),
         ticket({ id: 'k4', title: 'busy', status: 'dev', updatedAt: '2026-12-22T00:00:00Z' }),
       ],
-      waiting: [waiting(1, { task: 'gone' })],
+      waitingFile: [fileItem(1, { task: 'gone' })],
     })
     expect(cards.map((each) => each.title)).toEqual(['new', 'old', 'asks', 'busy'])
   })

@@ -37,7 +37,7 @@ function card(overrides: Partial<ProjectCard> = {}): ProjectCard {
 }
 
 function view(cards: ProjectCard[]): ProjectsView {
-  return { cards, herdr: 'connected', sources: [] }
+  return { waiting: [], cards, herdr: 'connected', sources: [] }
 }
 
 function event(projects: ProjectsView): string {

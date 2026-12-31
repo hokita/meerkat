@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { StubEventSource } from './stubEventSource'
 
-const projects = { cards: [], herdr: 'connected', sources: [] }
+const projects = { waiting: [], cards: [], herdr: 'connected', sources: [] }
 
 beforeEach(() => {
   StubEventSource.instances = []

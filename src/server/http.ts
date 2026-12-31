@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
-import { checkReplyRequest, checkTicketRequest } from './guard.js'
+import { checkReplyRequest } from './guard.js'
 import { addressFromSegment, decodeSegment } from './address.js'
 import type { HcClient } from './hc/client.js'
 import { remoteView } from './projects/remote-view.js'
@@ -9,7 +9,9 @@ import type { ProjectsService } from './projects/service.js'
 import type { Subscribe } from './changes.js'
 import { PING, streamProjects } from './projects-stream.js'
 import type { TicketStore } from './tickets/store.js'
-import { listTickets, writeTicket, type TicketAnswer } from './tickets/routes.js'
+import { guardRefusal, type ApiAnswer } from './api-answer.js'
+import { storeAnswer } from './http-stores.js'
+import type { WaitingStore } from './waiting/store.js'
 import type { ReplySender } from './hc/reply-sender.js'
 import { readPrompt } from './read-prompt.js'
 import { createReplyMemory, serveReply, type ReplyDeps } from './reply.js'
@@ -24,6 +26,7 @@ export interface HttpServerOptions {
   sender: ReplySender
   projects: Pick<ProjectsService, 'view' | 'timeline' | 'deploys'>
   tickets: Pick<TicketStore, 'current' | 'add' | 'update' | 'remove'>
+  waiting: Pick<WaitingStore, 'current' | 'add' | 'update' | 'moveNext'>
   projectsChanged: Subscribe
   port: number
   token: string
@@ -46,8 +49,6 @@ export class PortInUseError extends Error {
 const DEFAULT_HEARTBEAT_MS = 15000
 const DEFAULT_PROJECTS_TICK_MS = 1000
 const PROJECTS_EVENTS = '/api/projects/events'
-const TICKETS = '/api/tickets'
-const TICKET_ROUTE = /^\/api\/tickets\/([^/]+)$/
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 const TOKEN_META = /<meta name="meerkat-token" content="[^"]*"/
 const ACCESS_META = /<meta name="meerkat-access" content="[^"]*"/
@@ -225,33 +226,13 @@ async function serveStatic(
   res.end(pageFor(index, token))
 }
 
-const GUARD_REFUSALS = {
-  forbidden: { status: 403, error: 'forbidden' },
-  unsupported_media: { status: 415, error: 'unsupported_media' },
-} as const
-
-function sendAnswer(res: http.ServerResponse, answer: TicketAnswer): void {
+function sendAnswer(res: http.ServerResponse, answer: ApiAnswer): void {
   if (answer.body === null) {
     res.writeHead(answer.status, baseHeaders('text/plain; charset=utf-8'))
     res.end()
     return
   }
   sendJson(res, answer.status, answer.body)
-}
-
-async function serveTicketWrite(
-  req: http.IncomingMessage,
-  res: http.ServerResponse,
-  id: string | null,
-  opts: HttpServerOptions
-): Promise<void> {
-  const guard = checkTicketRequest(req, opts.token, opts.port)
-  if (guard !== 'ok') {
-    const refusal = GUARD_REFUSALS[guard]
-    sendJson(res, refusal.status, { error: refusal.error })
-    return
-  }
-  sendAnswer(res, await writeTicket(opts.tickets, req.method ?? 'GET', id, req))
 }
 
 async function postReply(
@@ -263,8 +244,7 @@ async function postReply(
 ): Promise<void> {
   const guard = checkReplyRequest(req, opts.token, opts.port)
   if (guard !== 'ok') {
-    const refusal = GUARD_REFUSALS[guard]
-    sendJson(res, refusal.status, { error: refusal.error })
+    sendAnswer(res, guardRefusal(guard))
     return
   }
   const result = await serveReply(deps, req, segment)
@@ -335,13 +315,9 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
       await routeReadOnly(req, res, pathname)
       return
     }
-    const ticket = TICKET_ROUTE.exec(pathname)
-    if (pathname === TICKETS && req.method === 'GET') {
-      sendAnswer(res, listTickets(opts.tickets))
-      return
-    }
-    if (pathname === TICKETS || ticket !== null) {
-      await serveTicketWrite(req, res, ticket === null ? null : (ticket[1] ?? ''), opts)
+    const stored = await storeAnswer(req, pathname, opts)
+    if (stored !== null) {
+      sendAnswer(res, stored)
       return
     }
     const reply = REPLY_ROUTE.exec(pathname)

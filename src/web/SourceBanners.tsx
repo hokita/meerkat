@@ -5,6 +5,7 @@ const SOURCE_NAMES = {
   tasks: 'TASKS.md',
   waiting: 'WAITING.json',
   tickets: 'tickets.json',
+  waitingStore: 'waiting-items.json',
   github: 'GitHub',
 } as const
 

@@ -5,6 +5,7 @@ import { stageLabel } from './projectLabels'
 import { readTimes, SourceBanners } from './SourceBanners'
 import { laneId, StageLane } from './StageLane'
 import { canMove } from './ticketsApi'
+import { WaitingSection } from './WaitingSection'
 import type { ProjectsState } from './useProjects'
 
 type MoveCard = (card: ProjectCard, stage: Stage) => Promise<string | null>
@@ -86,6 +87,7 @@ function Board({
           {problem}
         </p>
       )}
+      <WaitingSection items={view.waiting} />
       <LaneBar lanes={lanes} />
       <div className="stage-lanes">
         {STAGES.map((stage) => (

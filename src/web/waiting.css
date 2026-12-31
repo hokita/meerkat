@@ -1,0 +1,94 @@
+.waiting {
+  display: grid;
+  gap: 8px;
+}
+
+.waiting-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiting-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  scroll-margin-top: 56px;
+}
+
+.waiting-card:target {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.waiting-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.waiting-number {
+  color: var(--attention-fg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting-since {
+  margin-left: auto;
+}
+
+.waiting-title {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.waiting-facts {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.waiting-facts dt {
+  color: var(--muted);
+}
+
+.waiting-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.waiting-facts ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.unrecorded {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.waiting-detail summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.waiting-detail p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.waiting-detail summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

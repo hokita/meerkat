@@ -23,8 +23,18 @@ const DEPLOY_LABELS = {
   none: 'merged',
 } as const
 
-const FILE_NAMES = { tasks: 'TASKS.md', waiting: 'WAITING.json', tickets: 'tickets.json' } as const
-const KEPT = { tasks: 'tasks', waiting: 'list', tickets: 'tickets' } as const
+const FILE_NAMES = {
+  tasks: 'TASKS.md',
+  waiting: 'WAITING.json',
+  tickets: 'tickets.json',
+  waitingStore: 'waiting-items.json',
+} as const
+const KEPT = {
+  tasks: 'tasks',
+  waiting: 'list',
+  tickets: 'tickets',
+  waitingStore: 'waiting items',
+} as const
 
 export function stageLabel(stage: Stage): string {
   return STAGE_LABELS[stage]

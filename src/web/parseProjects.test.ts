@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectCard, ProjectsView } from '../shared/projects'
+import type { WaitingCard } from '../shared/waiting'
 import { parseProjects } from './parseProjects'
 
 const card: ProjectCard = {
@@ -8,7 +9,7 @@ const card: ProjectCard = {
   stage: 'review',
   repo: 'lynx',
   pill: { text: 'Codex review', tone: 'plain' },
-  waiting: [{ n: 3, text: 'Pick one' }],
+  waiting: [3],
   plans: ['https://claude.ai/artifact/P'],
   pulls: [
     {
@@ -33,7 +34,34 @@ const card: ProjectCard = {
   date: '2026-12-20',
 }
 
+const item: WaitingCard = {
+  n: 52,
+  title: 'Add the SwitchBot secrets',
+  project: 'gecko',
+  options: ['Now', 'Later'],
+  recommendation: 'Now',
+  impact: 'Plug tools wait',
+  detail: 'Steps',
+  ticket: 'k4',
+  link: 'https://claude.ai/artifact/S',
+  since: '2026-12-30',
+}
+
 const view: ProjectsView = {
+  waiting: [
+    item,
+    {
+      ...item,
+      n: 3,
+      options: null,
+      recommendation: null,
+      impact: null,
+      detail: null,
+      ticket: null,
+      link: null,
+      since: null,
+    },
+  ],
   cards: [
     card,
     {
@@ -71,7 +99,10 @@ describe('parseProjects', () => {
       'a worker without the time its status changed',
       { ...view, cards: [{ ...card, worker: { address: 't4', name: null, status: 'working' } }] },
     ],
-    ['a waiting item without its text', { ...view, cards: [{ ...card, waiting: [{ n: 3 }] }] }],
+    ['a waiting number that is not a number', { ...view, cards: [{ ...card, waiting: ['3'] }] }],
+    ['a missing waiting list', { ...view, waiting: undefined }],
+    ['a waiting item without a title', { ...view, waiting: [{ ...item, title: undefined }] }],
+    ['options that are not text', { ...view, waiting: [{ ...item, options: [1] }] }],
     ['an unknown source state', { ...view, sources: [{ source: 'tasks', state: 'weird' }] }],
     [
       'a pull with an unknown deploy state',

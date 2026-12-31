@@ -15,6 +15,7 @@ import { createLocalWork } from './projects/local-work.js'
 import { readProcesses } from './projects/processes.js'
 import { createProjectsService } from './projects/service.js'
 import { createTicketStore } from './tickets/store.js'
+import { createWaitingStore } from './waiting/store.js'
 import { createGhEvents } from './timeline/github-events.js'
 import { createTimelineSource, repoListing } from './timeline/source.js'
 import { createSupervisor } from './supervisor.js'
@@ -131,6 +132,11 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
     now: Date.now,
   })
   await tickets.load()
+  const waiting = createWaitingStore({
+    path: path.join(config.stateDir, 'waiting-items.json'),
+    now: Date.now,
+  })
+  await waiting.load()
   const projects = createProjectsService({
     orchDir: config.orchDir,
     reposRoot: path.dirname(config.orchDir),
@@ -139,6 +145,7 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
     github,
     timeline,
     tickets,
+    waiting,
     local: createLocalWork({ readProcesses, readGit: readGitFacts }),
     now: Date.now,
   })
@@ -150,9 +157,11 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
     sender: createReplySender({ socketPath: config.socketPath }),
     projects,
     tickets,
+    waiting,
     projectsChanged: anyOf(
       (listener) => supervisor.onChange(listener),
       tickets.onChange,
+      waiting.onChange,
       changes.subscribe
     ),
     port: config.port,

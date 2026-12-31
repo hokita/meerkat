@@ -140,12 +140,6 @@
   font-size: 12px;
 }
 
-.project-waiting {
-  margin: 0;
-  color: var(--attention-fg);
-  overflow-wrap: anywhere;
-}
-
 .project-chips {
   display: flex;
   flex-wrap: wrap;

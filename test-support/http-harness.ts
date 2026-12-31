@@ -15,6 +15,7 @@ import { createHttpServer } from '../src/server/http.js'
 import type { SupervisorState } from '../src/server/supervisor.js'
 import { anyOf } from '../src/server/changes.js'
 import { createTicketStore, type TicketStore } from '../src/server/tickets/store.js'
+import { createWaitingStore, type WaitingStore } from '../src/server/waiting/store.js'
 import { startFakeHc, type FakeHc } from './fake-hc.js'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -127,9 +128,10 @@ export interface Harness {
   staticParent: string
   token: string
   tickets: TicketStore
+  waiting: WaitingStore
 }
 
-const emptyProjects: ProjectsView = { cards: [], herdr: 'connected', sources: [] }
+const emptyProjects: ProjectsView = { waiting: [], cards: [], herdr: 'connected', sources: [] }
 
 const emptyTimeline: TimelineView = { since: '2026-11-30T00:00:00.000Z', lanes: [], sources: [] }
 const emptyDeploys: DeploysView = { deploys: [], sources: [] }
@@ -164,6 +166,11 @@ export async function harness(
     now: () => Date.parse('2026-12-31T00:00:00Z'),
   })
   await tickets.load()
+  const waiting = createWaitingStore({
+    path: join(staticParent, 'state', 'waiting-items.json'),
+    now: () => Date.parse('2026-12-31T00:00:00Z'),
+  })
+  await waiting.load()
   const { projects } = opts
   const view = typeof projects === 'function' ? projects : () => projects ?? emptyProjects
   const stub = stubSupervisor(opts.state ?? { herdr: 'connected', board: emptyBoard, workers: [] })
@@ -182,7 +189,12 @@ export async function harness(
       deploys: () => opts.deploys ?? emptyDeploys,
     },
     tickets,
-    projectsChanged: anyOf((listener) => stub.onChange(listener), tickets.onChange),
+    waiting,
+    projectsChanged: anyOf(
+      (listener) => stub.onChange(listener),
+      tickets.onChange,
+      waiting.onChange
+    ),
     port,
     token,
     staticDir,
@@ -198,7 +210,7 @@ export async function harness(
     await fake.stop()
     await rm(staticParent, { recursive: true, force: true })
   })
-  return { port, fake, stub, staticParent, token, tickets }
+  return { port, fake, stub, staticParent, token, tickets, waiting }
 }
 
 export interface Reply {

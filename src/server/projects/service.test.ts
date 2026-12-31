@@ -8,6 +8,7 @@ import type { BoardView, Card, HerdrConnection } from '../../shared/types.js'
 import type { WorkerFacts } from '../supervisor.js'
 import { createTicketStore, type TicketStore } from '../tickets/store.js'
 import type { TimelineReading } from '../timeline/source.js'
+import { createWaitingStore, type WaitingStore } from '../waiting/store.js'
 import type { GithubReading } from './github-source.js'
 import type { LocalFacts } from './local-work.js'
 import { createProjectsService } from './service.js'
@@ -32,9 +33,19 @@ afterEach(async () => {
 })
 
 const NOW = Date.parse('2026-12-22T00:00:00Z')
+const NO_FIELDS = {
+  project: null,
+  options: null,
+  recommendation: null,
+  impact: null,
+  detail: null,
+  ticket: null,
+  link: null,
+}
 
 interface Extras {
   tickets?: TicketStore
+  waiting?: WaitingStore
   workers?: WorkerFacts[]
   local?: (address: string) => LocalFacts | null
 }
@@ -56,6 +67,9 @@ function service(
     timeline: { current: () => timeline },
     tickets:
       extras.tickets ?? createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW }),
+    waiting:
+      extras.waiting ??
+      createWaitingStore({ path: join(dir, 'waiting-items.json'), now: () => NOW }),
     local: {
       refresh: async (workers) => {
         refreshed.push([...workers])
@@ -96,12 +110,15 @@ describe('createProjectsService', () => {
 
   it('reports both files as missing before they exist', async () => {
     const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW })
+    const waiting = createWaitingStore({ path: join(dir, 'waiting-items.json'), now: () => NOW })
     await tickets.load()
-    const projects = service(emptyBoard, undefined, undefined, undefined, { tickets })
+    await waiting.load()
+    const projects = service(emptyBoard, undefined, undefined, undefined, { tickets, waiting })
 
     await projects.refresh()
 
     expect(projects.view()).toEqual({
+      waiting: [],
       cards: [],
       herdr: 'connected',
       sources: [
@@ -109,8 +126,32 @@ describe('createProjectsService', () => {
         { source: 'waiting', state: 'missing', path: join(dir, 'WAITING.json') },
         { source: 'tickets', state: 'ok', changedAt: NOW },
         { source: 'github', state: 'loading' },
+        { source: 'waitingStore', state: 'ok', changedAt: NOW },
       ],
     })
+  })
+
+  it('lists the open items of the waiting store with WAITING.json items it does not hold', async () => {
+    await writeFile(
+      join(dir, 'WAITING.json'),
+      JSON.stringify({
+        items: [
+          { n: 3, text: 'Sign in' },
+          { n: 30, text: 'old' },
+        ],
+      })
+    )
+    const waiting = createWaitingStore({ path: join(dir, 'waiting-items.json'), now: () => NOW })
+    await waiting.load()
+    await waiting.add({ fields: { ...NO_FIELDS, title: 'Add the token' }, n: 30, since: null })
+    const projects = service(emptyBoard, undefined, undefined, undefined, { waiting })
+
+    await projects.refresh()
+
+    expect(projects.view().waiting.map(({ n, title }) => [n, title])).toEqual([
+      [3, 'Sign in'],
+      [30, 'Add the token'],
+    ])
   })
 
   it('builds cards from tickets, WAITING.json and the live sessions, with TASKS.md aliases', async () => {
@@ -135,7 +176,7 @@ describe('createProjectsService', () => {
         id: 'session:t9',
         stage: 'review',
         pill: { text: 'no ticket' },
-        waiting: [{ n: 3, text: 'Pick one' }],
+        waiting: [3],
         worker: { address: 't9' },
       },
     ])
@@ -249,7 +290,7 @@ describe('createProjectsService', () => {
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.cards.map((card) => card.id)).toEqual(['waiting:3'])
+    expect(view.waiting.map((item) => item.n)).toEqual([3])
     expect(view.sources[1]).toEqual({
       source: 'waiting',
       state: 'invalid',

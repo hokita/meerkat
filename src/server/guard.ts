@@ -45,7 +45,7 @@ export function checkReplyRequest(
   return isJson(headers['content-type']) ? 'ok' : 'unsupported_media'
 }
 
-export function checkTicketRequest(
+export function checkWriteRequest(
   req: Pick<http.IncomingMessage, 'headers'>,
   token: string,
   port: number

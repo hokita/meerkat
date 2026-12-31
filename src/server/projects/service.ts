@@ -4,7 +4,8 @@ import type { FileSourceName, ProjectsView, SourceState } from '../../shared/pro
 import type { TimelineView } from '../../shared/timeline.js'
 import type { Card } from '../../shared/types.js'
 import type { SupervisorState } from '../supervisor.js'
-import type { TicketReading, TicketStore } from '../tickets/store.js'
+import type { TicketStore } from '../tickets/store.js'
+import type { WaitingStore } from '../waiting/store.js'
 import { buildDeploys } from '../deploys/build.js'
 import { buildProjects } from './build.js'
 import { createFileSource, type FileReading } from './file-source.js'
@@ -32,6 +33,7 @@ interface ProjectsServiceOptions {
   github: Pick<GithubSource, 'current'>
   timeline: Pick<TimelineSource, 'current'>
   tickets: Pick<TicketStore, 'current' | 'reloadIfInvalid'>
+  waiting: Pick<WaitingStore, 'current' | 'reloadIfInvalid'>
   local: LocalWork
   now: () => number
 }
@@ -58,10 +60,12 @@ function githubState(reading: GithubLikeReading): SourceState {
   }
 }
 
-function ticketsState(reading: TicketReading): SourceState {
+type StoreReading = { state: 'ok'; changedAt: number } | { state: 'invalid'; error: string }
+
+function storeState(source: FileSourceName, reading: StoreReading): SourceState {
   return reading.state === 'ok'
-    ? { source: 'tickets', state: 'ok', changedAt: reading.changedAt }
-    : { source: 'tickets', state: 'invalid', error: reading.error }
+    ? { source, state: 'ok', changedAt: reading.changedAt }
+    : { source, state: 'invalid', error: reading.error }
 }
 
 function valueOf<T>(reading: FileReading<T>, fallback: T): T {
@@ -77,6 +81,7 @@ export function createProjectsService({
   github,
   timeline,
   tickets,
+  waiting,
   local,
   now,
 }: ProjectsServiceOptions): ProjectsService {
@@ -84,7 +89,7 @@ export function createProjectsService({
     path: join(orchDir, 'TASKS.md'),
     parse: parseTasks,
   })
-  const waiting = createFileSource({
+  const waitingFile = createFileSource({
     path: join(orchDir, 'WAITING.json'),
     parse: parseWaiting,
   })
@@ -100,7 +105,8 @@ export function createProjectsService({
     const { workers } = herdr()
     return buildProjects({
       tasks: valueOf(tasks.current(), []),
-      waiting: valueOf(waiting.current(), []),
+      waiting: waiting.current().items,
+      waitingFile: valueOf(waitingFile.current(), []),
       sessions: sessions().map((session) => ({ ...session, repo: repos.repoOf(session.repo) })),
       workers: new Map(workers.map((worker) => [worker.address, worker])),
       local: (address) => local.current(address),
@@ -117,22 +123,26 @@ export function createProjectsService({
       const folders = sessions().map((session) => session.repo)
       await Promise.all([
         tasks.refresh(),
-        waiting.refresh(),
+        waitingFile.refresh(),
         repos.refresh(folders),
         local.refresh(herdr().workers),
         tickets.reloadIfInvalid(),
+        waiting.reloadIfInvalid(),
       ])
     },
     view() {
       const snapshot = github.current()
+      const built = build()
       return {
-        cards: build().cards,
+        waiting: built.waiting,
+        cards: built.cards,
         herdr: herdr().herdr,
         sources: [
           sourceState('tasks', tasks.current()),
-          sourceState('waiting', waiting.current()),
-          ticketsState(tickets.current()),
+          sourceState('waiting', waitingFile.current()),
+          storeState('tickets', tickets.current()),
           githubState(snapshot),
+          storeState('waitingStore', waiting.current()),
         ],
       }
     },

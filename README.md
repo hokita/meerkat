@@ -35,13 +35,17 @@ core itself.
 
 ## Projects
 
-Five lanes: To do, In development, Test, Review, Done. The board shows exactly three kinds of card:
+Above the lanes, "Waiting for your reply" lists every open waiting item by number (see
+[Waiting items](#waiting-items)); it stays when empty. Five lanes follow: To do, In development, Test,
+Review, Done. The lanes show exactly two kinds of card:
 
-| Card                    | Shown when                                                                                               |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| Ticket                  | Its project, or with none its live worker's repo, is in `MEERKAT_PROJECTS`                               |
-| Worker without a ticket | A named live session in a project in scope that no ticket names; pill `no ticket`                        |
-| Waiting item            | Always: a `needs you N` pill on the card it names by task, PR or plan, otherwise a To do card of its own |
+| Card                    | Shown when                                                                        |
+| ----------------------- | --------------------------------------------------------------------------------- |
+| Ticket                  | Its project, or with none its live worker's repo, is in `MEERKAT_PROJECTS`        |
+| Worker without a ticket | A named live session in a project in scope that no ticket names; pill `no ticket` |
+
+A card gets a `needs you N` pill, linking to item N in the section, for each open item that names its
+ticket, and for each `WAITING.json` item that names its task, PR or plan.
 
 TASKS.md rows and pull requests never become cards: a row only lends a ticket or worker the aliases,
 PRs and plans of its task, and a PR shows as a chip there. Cards move without a reload: the page holds
@@ -56,6 +60,7 @@ The tailnet view gets the same stream with session titles removed; `/api/events`
 | Herdr                                    | pushed, under 1 s                                            | live workers, their status and the `stage` label             |
 | `TASKS.md`, `WAITING.json` (orch folder) | on change (folder watch), and every 2 s                      | task aliases and the numbered items waiting for me           |
 | Tickets (`tickets.json`)                 | on each write                                                | cards set by hand or by workers                              |
+| Waiting items (`waiting-items.json`)     | on each write                                                | the numbered items waiting for me                            |
 | git and `ps` in each worker's folder     | every 2 s                                                    | pushed HEAD; Codex review or checks running under the worker |
 | GitHub history                           | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA                         |
 | `gh api graphql`                         | every 60 s                                                   | state of the PRs a card links                                |
@@ -99,15 +104,47 @@ The CLI calls `POST /api/tickets`, `PATCH /api/tickets/:id`, `DELETE /api/ticket
 with an `Origin` must come from Meerkat's own page. On the local page, drag a card or use its Move to
 menu: a ticket moves; a worker card becomes a ticket for its session. The tailnet view cannot write.
 
+### Waiting items
+
+```sh
+M=~/ghq/github.com/hokita/meerkat/scripts/meerkat
+$M waiting add "Pick a host" --project gecko --ticket k12 --option "Cloud Run" --option "Fly" \
+  --recommendation "Cloud Run: same as pigeon" --impact "Deploy waits"   # prints 82
+$M waiting add "Sign in to AWS" --project sango --no-options --detail "aws login …"
+$M waiting update 82 --impact "Deploy and DNS wait"    # "" clears a field; --option replaces the list
+$M waiting close 82
+$M waiting list            # n  project  ticket  title, open items by number; --all adds closed ones
+$M waiting next 82         # moves the next number up, never down
+```
+
+Fields: `title` (what is being decided or done, up to 300 characters), `project`, `ticket` (an existing
+ticket id), `options` (up to 6; `--no-options` means one action to do), `recommendation`, `impact`,
+`detail` (steps, folded under "Steps" on the card), `link` (https), `since` (yyyy-mm-dd, today by
+default). An empty field shows as "Not recorded". Never put secret values, tokens or passwords in an
+item; name the secret slot or its console URL.
+
+Meerkat assigns numbers: a new item takes the next number, numbers only go up, and a closed item keeps
+its number, so none is reused. `--n N` (migration) is accepted only when N is the next number or above.
+Items live in `~/.local/state/meerkat/waiting-items.json`, written only by the server; the API is
+`GET /api/waiting[?status=open|closed|all]`, `POST /api/waiting`, `PATCH /api/waiting/:n` (fields, or
+`{"status":"closed"}`) and `POST /api/waiting/next`, with the same token rules as tickets. Ticket lists
+(`GET /api/tickets`, `ticket list`, `ticket_list`) add `needsYou` and `waiting`, the open item numbers
+that name the ticket. Until the orchestrator stops writing `WAITING.json`, its items also show in the
+section, unless Meerkat holds an item with the same number.
+
 ### MCP server
 
-`scripts/meerkat-mcp` is an MCP server on stdio with three tools, calling the same API as the CLI:
+`scripts/meerkat-mcp` is an MCP server on stdio with seven tools, calling the same API as the CLI:
 
-| Tool            | Input                                                         | Returns       |
-| --------------- | ------------------------------------------------------------- | ------------- |
-| `ticket_create` | `title`, optional `project`, `status`, `session`, `link`      | `{ ticket }`  |
-| `ticket_move`   | `id`, `status`                                                | `{ ticket }`  |
-| `ticket_list`   | optional `project`, `status`, `session`; all given must match | `{ tickets }` |
+| Tool             | Input                                                                                                        | Returns       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ | ------------- |
+| `ticket_create`  | `title`, optional `project`, `status`, `session`, `link`                                                     | `{ ticket }`  |
+| `ticket_move`    | `id`, `status`                                                                                               | `{ ticket }`  |
+| `ticket_list`    | optional `project`, `status`, `session`; all given must match                                                | `{ tickets }` |
+| `waiting_create` | `title`, optional `project`, `ticket`, `options`, `recommendation`, `impact`, `detail`, `link`, `since`, `n` | `{ item }`    |
+| `waiting_update` | `n` and the fields to change; `null` clears one                                                              | `{ item }`    |
+| `waiting_close`  | `n`                                                                                                          | `{ item }`    |
+| `waiting_list`   | optional `status` (`open` by default, `closed`, `all`), `project`, `ticket`                                  | `{ items }`   |
 
 It reads the token file on each write and only talks to localhost, so it opens no port. A refusal comes
 back as a tool error with the CLI's message (`no ticket k9`, `Meerkat is not running on localhost:4321`).
@@ -241,7 +278,10 @@ That second listener is read-only:
   `100.64.0.0/10`.
 - It answers only to `Host: <that address>:<port>` or `<MEERKAT_TAILNET_NAME>:<port>` (`421` otherwise).
 - It serves the page, `/api/projects`, `/api/timeline` and `/api/deploys`, with each standalone worker
-  card titled by the worker's name or address instead of its live session title. The timeline and
+  card titled by the worker's name or address instead of its live session title. The waiting section
+  shows each open item's number, project, title, options, recommendation, impact, steps, ticket, link
+  and since date; closed items and their timestamps are not sent. `/api/tickets` and `/api/waiting`
+  answer `403`. The timeline and
   deploys carry no session data; deploys include commit subjects of private repos, as the board includes
   their pull request titles. The session stream, output and replies get `403`, and the page carries no
   reply token, so the phone shows the Projects, Timeline and Deploys tabs without the Sessions tab.

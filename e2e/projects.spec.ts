@@ -97,6 +97,7 @@ function lane(page: Page, name: RegExp): Locator {
 }
 
 const TODO = /^To do \d+$/
+const WAITING_SECTION = /^Waiting for your reply \d+$/
 const DEV = /^In development \d+$/
 const TEST = /^Test \d+$/
 const REVIEW = /^Review \d+$/
@@ -110,7 +111,7 @@ async function stillSamePage(page: Page): Promise<void> {
   expect(await page.evaluate('window.meerkatNoReload === true')).toBe(true)
 }
 
-test('opens on five stage lanes with only workers in scope and waiting items, not tasks or pull requests', async ({
+test('opens on the waiting section and five stage lanes with only workers in scope, not tasks or pull requests', async ({
   page,
   request,
   meerkat,
@@ -123,9 +124,9 @@ test('opens on five stage lanes with only workers in scope and waiting items, no
   await expect(dev.getByText('Add search')).toBeVisible()
   await expect(dev.getByRole('button', { name: 't3 working' })).toBeVisible()
   await expect(dev.getByText('no ticket')).toBeVisible()
-  const todo = lane(page, TODO)
-  await expect(todo.getByText('Pick a map style')).toBeVisible()
-  await expect(todo.getByText('needs you 12')).toBeVisible()
+  const waiting = lane(page, WAITING_SECTION)
+  await expect(waiting.getByText('Pick a map style')).toBeVisible()
+  await expect(lane(page, TODO).getByText('Nothing here')).toBeVisible()
   await expect(page.getByText('Plan the heron map')).toHaveCount(0)
   await expect(page.getByRole('listitem')).toHaveCount(2)
   await expect(dev.getByText('#7')).toBeVisible()
@@ -146,18 +147,18 @@ test('moves a card when its worker is labelled, without a reload', async ({ page
   await stillSamePage(page)
 })
 
-test('shows a new waiting item as soon as WAITING.json changes, without a reload', async ({
+test('shows a new WAITING.json item in the waiting section without a reload', async ({
   page,
   meerkat,
 }) => {
   await page.goto(meerkat.baseURL)
-  await expect(lane(page, TODO).getByText('Pick a map style')).toBeVisible()
+  await expect(lane(page, WAITING_SECTION).getByText('Pick a map style')).toBeVisible()
   await markPage(page)
 
   const items = [...JSON.parse(WAITING).items, { n: 13, text: 'Rotate the lynx key', repo: 'lynx' }]
   await writeFile(join(meerkat.orchDir, 'WAITING.json'), JSON.stringify({ items }))
 
-  await expect(lane(page, TODO).getByText('Rotate the lynx key')).toBeVisible()
+  await expect(lane(page, WAITING_SECTION).getByText('Rotate the lynx key')).toBeVisible()
   await stillSamePage(page)
 })
 
@@ -267,7 +268,7 @@ test('stacks the lanes on a phone, with a bar that jumps to each', async ({ page
 
   const bar = page.getByRole('navigation', { name: 'Lanes' })
   await expect(bar.getByRole('button')).toHaveText([
-    'To do 1',
+    'To do 0',
     'In development 1',
     'Test 0',
     'Review 0',
@@ -346,7 +347,7 @@ test.describe('a waiting item with a long URL', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(meerkat.baseURL)
 
-    const card = lane(page, TODO).getByRole('listitem')
+    const card = lane(page, WAITING_SECTION).getByRole('listitem')
     const text = card.getByText(/switchbot-token/)
     await expect(text).toBeVisible()
     expect(await rightEdge(text)).toBeLessThanOrEqual(await rightEdge(card))
@@ -376,7 +377,7 @@ test.describe('with a board taller than the phone', () => {
     await page.goto(meerkat.baseURL)
 
     const bar = page.getByRole('navigation', { name: 'Lanes' })
-    const button = bar.getByRole('button', { name: 'To do 30' })
+    const button = bar.getByRole('button', { name: 'To do 0' })
     await expect(button).toBeVisible()
     const barBox = await bar.boundingBox()
     const buttonBox = await button.boundingBox()

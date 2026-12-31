@@ -18,3 +18,8 @@ export interface TicketFields {
   session: string | null
   link: string | null
 }
+
+export interface ListedTicket extends Ticket {
+  needsYou: boolean
+  waiting: number[]
+}

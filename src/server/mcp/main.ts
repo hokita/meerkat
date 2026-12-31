@@ -1,5 +1,5 @@
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
-import { localClientDeps } from '../tickets/client.js'
+import { localApiDeps } from '../local-api.js'
 import { createMeerkatMcpServer } from './tools.js'
 
-await createMeerkatMcpServer(localClientDeps(process.env)).connect(new StdioServerTransport())
+await createMeerkatMcpServer(localApiDeps(process.env)).connect(new StdioServerTransport())

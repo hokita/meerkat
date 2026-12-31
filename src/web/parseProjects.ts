@@ -7,9 +7,9 @@ import {
   type ProjectCard,
   type ProjectsView,
   type PullChip,
-  type WaitingNote,
   type WorkerChip,
 } from '../shared/projects'
+import type { WaitingCard } from '../shared/waiting'
 
 const AGENT_STATUSES: readonly unknown[] = [
   'idle',
@@ -53,8 +53,24 @@ function isWorkerChip(value: unknown): value is WorkerChip {
   )
 }
 
-function isWaitingNote(value: unknown): value is WaitingNote {
-  return isRecord(value) && Number.isInteger(value.n) && isText(value.text)
+function isWholeNumber(value: unknown): value is number {
+  return Number.isInteger(value)
+}
+
+function isWaitingCard(value: unknown): value is WaitingCard {
+  return (
+    isRecord(value) &&
+    isWholeNumber(value.n) &&
+    isText(value.title) &&
+    isNullableText(value.project) &&
+    (value.options === null || isListOf(value.options, isText)) &&
+    isNullableText(value.recommendation) &&
+    isNullableText(value.impact) &&
+    isNullableText(value.detail) &&
+    isNullableText(value.ticket) &&
+    isNullableText(value.link) &&
+    isNullableText(value.since)
+  )
 }
 
 function isCard(value: unknown): value is ProjectCard {
@@ -65,7 +81,7 @@ function isCard(value: unknown): value is ProjectCard {
     isStage(value.stage) &&
     isNullableText(value.repo) &&
     (value.pill === null || isPill(value.pill)) &&
-    isListOf(value.waiting, isWaitingNote) &&
+    isListOf(value.waiting, isWholeNumber) &&
     isListOf(value.plans, isText) &&
     isListOf(value.pulls, isPullChip) &&
     (value.worker === null || isWorkerChip(value.worker)) &&
@@ -83,7 +99,8 @@ function isHerdr(value: unknown): value is HerdrConnection {
 
 export function parseProjects(body: unknown): ProjectsView | null {
   if (!isRecord(body)) return null
-  const { cards, herdr, sources } = body
+  const { waiting, cards, herdr, sources } = body
   if (!isHerdr(herdr) || !isListOf(cards, isCard) || !isListOf(sources, isSource)) return null
-  return { cards, herdr, sources }
+  if (!isListOf(waiting, isWaitingCard)) return null
+  return { waiting, cards, herdr, sources }
 }

@@ -29,12 +29,20 @@ function failure(text: string) {
 }
 
 describe('meerkat MCP tools', () => {
-  it('offers exactly create, move and list with typed schemas', async () => {
+  it('offers exactly the ticket and waiting tools with typed schemas', async () => {
     const client = await connect(null)
 
     const { tools } = await client.listTools()
 
-    expect(tools.map((tool) => tool.name)).toEqual(['ticket_create', 'ticket_move', 'ticket_list'])
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'ticket_create',
+      'ticket_move',
+      'ticket_list',
+      'waiting_create',
+      'waiting_update',
+      'waiting_close',
+      'waiting_list',
+    ])
     const move = tools.find((tool) => tool.name === 'ticket_move')
     expect(move?.inputSchema).toMatchObject({
       required: ['id', 'status'],

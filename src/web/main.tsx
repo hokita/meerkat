@@ -7,6 +7,7 @@ import './list.css'
 import './pane.css'
 import './reply.css'
 import './projects.css'
+import './waiting.css'
 import './timeline.css'
 import './deploys.css'
 

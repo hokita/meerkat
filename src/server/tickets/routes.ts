@@ -1,38 +1,23 @@
 import type { Readable } from 'node:stream'
-import { readBody } from '../reply.js'
+import type { ListedTicket } from '../../shared/tickets.js'
+import type { WaitingItem } from '../../shared/waiting.js'
+import {
+  invalid,
+  jsonBody,
+  METHOD_NOT_ALLOWED,
+  NOT_FOUND,
+  STORE_INVALID,
+  type ApiAnswer,
+} from '../api-answer.js'
+import { TICKET_ID } from '../field-readers.js'
 import { parseNewTicket, parseTicketChange } from './fields.js'
 import type { TicketStore } from './store.js'
 
-export interface TicketAnswer {
-  status: number
-  body: unknown
-}
-
-const MAX_TICKET_BODY_BYTES = 16 * 1024
-const TICKET_ID = /^k[1-9][0-9]{0,8}$/
-const WRITE_ERRORS = {
-  not_found: { status: 404, body: { error: 'not_found' } },
-  store_invalid: { status: 503, body: { error: 'store_invalid' } },
-} as const
+const WRITE_ERRORS = { not_found: NOT_FOUND, store_invalid: STORE_INVALID } as const
 
 type Store = Pick<TicketStore, 'current' | 'add' | 'update' | 'remove'>
 
-async function jsonBody(req: Readable): Promise<{ value: unknown } | TicketAnswer> {
-  const body = await readBody(req, MAX_TICKET_BODY_BYTES)
-  if (body.kind === 'too_large') return { status: 413, body: { error: 'body_too_large' } }
-  try {
-    const value: unknown = JSON.parse(body.text)
-    return { value }
-  } catch {
-    return { status: 400, body: { error: 'invalid_body' } }
-  }
-}
-
-function invalid(message: string): TicketAnswer {
-  return { status: 400, body: { error: 'invalid', message } }
-}
-
-async function create(store: Store, req: Readable): Promise<TicketAnswer> {
+async function create(store: Store, req: Readable): Promise<ApiAnswer> {
   const body = await jsonBody(req)
   if (!('value' in body)) return body
   const fields = parseNewTicket(body.value)
@@ -43,7 +28,7 @@ async function create(store: Store, req: Readable): Promise<TicketAnswer> {
     : WRITE_ERRORS[written.error]
 }
 
-async function change(store: Store, id: string, req: Readable): Promise<TicketAnswer> {
+async function change(store: Store, id: string, req: Readable): Promise<ApiAnswer> {
   const body = await jsonBody(req)
   if (!('value' in body)) return body
   const fields = parseTicketChange(body.value)
@@ -54,13 +39,18 @@ async function change(store: Store, id: string, req: Readable): Promise<TicketAn
     : WRITE_ERRORS[written.error]
 }
 
-async function remove(store: Store, id: string): Promise<TicketAnswer> {
+async function remove(store: Store, id: string): Promise<ApiAnswer> {
   const removed = await store.remove(id)
   return removed.ok ? { status: 204, body: null } : WRITE_ERRORS[removed.error]
 }
 
-export function listTickets(store: Store): TicketAnswer {
-  return { status: 200, body: { tickets: store.current().tickets } }
+export function listTickets(store: Store, waiting: readonly WaitingItem[]): ApiAnswer {
+  const open = waiting.filter((item) => item.status === 'open')
+  const tickets: ListedTicket[] = store.current().tickets.map((ticket) => {
+    const numbers = open.filter((item) => item.ticket === ticket.id).map((item) => item.n)
+    return { ...ticket, needsYou: numbers.length > 0, waiting: numbers }
+  })
+  return { status: 200, body: { tickets } }
 }
 
 export async function writeTicket(
@@ -68,12 +58,10 @@ export async function writeTicket(
   method: string,
   id: string | null,
   req: Readable
-): Promise<TicketAnswer> {
-  if (id === null) {
-    return method === 'POST' ? create(store, req) : { status: 405, body: { error: 'method' } }
-  }
-  if (!TICKET_ID.test(id)) return { status: 404, body: { error: 'not_found' } }
+): Promise<ApiAnswer> {
+  if (id === null) return method === 'POST' ? create(store, req) : METHOD_NOT_ALLOWED
+  if (!TICKET_ID.test(id)) return NOT_FOUND
   if (method === 'PATCH') return change(store, id, req)
   if (method === 'DELETE') return remove(store, id)
-  return { status: 405, body: { error: 'method' } }
+  return METHOD_NOT_ALLOWED
 }

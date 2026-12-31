@@ -1,4 +1,5 @@
 import type { AgentStatus, HerdrConnection } from './types.js'
+import type { WaitingCard } from './waiting.js'
 
 export const STAGES = ['todo', 'dev', 'test', 'review', 'done'] as const
 
@@ -15,7 +16,7 @@ export interface Pill {
   tone: PillTone
 }
 
-export interface WaitingItem {
+export interface WaitingFileItem {
   n: number
   text: string
   repo: string | null
@@ -53,7 +54,7 @@ export interface ProjectCard {
   stage: Stage
   repo: string | null
   pill: Pill | null
-  waiting: WaitingNote[]
+  waiting: number[]
   plans: string[]
   pulls: PullChip[]
   worker: WorkerChip | null
@@ -62,12 +63,7 @@ export interface ProjectCard {
   date: string | null
 }
 
-export interface WaitingNote {
-  n: number
-  text: string
-}
-
-export type FileSourceName = 'tasks' | 'waiting' | 'tickets'
+export type FileSourceName = 'tasks' | 'waiting' | 'tickets' | 'waitingStore'
 
 export type SourceState =
   | { source: FileSourceName; state: 'ok'; changedAt: number }
@@ -78,6 +74,7 @@ export type SourceState =
   | { source: 'github'; state: 'unreachable'; error: string; checkedAt: number | null }
 
 export interface ProjectsView {
+  waiting: WaitingCard[]
   cards: ProjectCard[]
   herdr: HerdrConnection
   sources: SourceState[]
