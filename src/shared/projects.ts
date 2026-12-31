@@ -29,6 +29,8 @@ export interface WorkerChip {
   address: string
   name: string | null
   status: AgentStatus
+  since: number
+  sinceIsLowerBound: boolean
 }
 
 export type CodexState = 'waiting' | 'approved' | 'commented'

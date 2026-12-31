@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAGES, type PullChip, type SourceState } from '../shared/projects'
+import type { AgentStatus } from '../shared/types'
 import {
   pullLabel,
   pullNeedsAttention,
@@ -55,10 +56,28 @@ describe('stageLabel', () => {
 })
 
 describe('workerLabel', () => {
-  it('names the worker address and status', () => {
-    expect(workerLabel({ address: 't4', name: 'lynx-search', status: 'working' })).toBe(
-      't4 working'
-    )
+  const NOW = 10_000_000
+  const chip = (status: AgentStatus, since: number, sinceIsLowerBound = false) => ({
+    address: 't4',
+    name: 'lynx-search',
+    status,
+    since,
+    sinceIsLowerBound,
+  })
+
+  it.each<[AgentStatus, number, string]>([
+    ['working', 4 * 60_000, 't4 working · 4m'],
+    ['blocked', 2 * 60_000, 't4 waiting for input · 2m'],
+    ['error', 30_000, 't4 error · 30s'],
+    ['done', 12 * 60_000, 't4 done · 12m ago'],
+    ['idle', 65 * 60_000, 't4 idle · 1h 05m ago'],
+    ['unknown', 0, 't4 unknown'],
+  ])('says a %s worker and how long since its status changed', (status, ago, label) => {
+    expect(workerLabel(chip(status, NOW - ago), NOW)).toBe(label)
+  })
+
+  it('marks a time Herdr only bounds from below', () => {
+    expect(workerLabel(chip('working', NOW - 5 * 60_000, true), NOW)).toBe('t4 working · ≥ 5m')
   })
 })
 

@@ -5,7 +5,8 @@ const FILE_SOURCES: readonly unknown[] = ['tasks', 'waiting', 'tickets']
 
 export const isText = (value: unknown): value is string => typeof value === 'string'
 export const isNullableText = (value: unknown): boolean => value === null || isText(value)
-const isTime = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value)
+export const isTime = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isFinite(value)
 
 export function isListOf<T>(value: unknown, check: (item: unknown) => item is T): value is T[] {
   return Array.isArray(value) && value.every(check)

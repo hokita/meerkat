@@ -66,7 +66,13 @@ const worker = card({
   id: 'session:t3',
   title: 'lynx-fix',
   stage: 'dev',
-  worker: { address: 't3', name: 'lynx-fix', status: 'working' },
+  worker: {
+    address: 't3',
+    name: 'lynx-fix',
+    status: 'working',
+    since: Date.now() - 2 * 60_000,
+    sinceIsLowerBound: false,
+  },
   pill: { text: 'checks running', tone: 'plain' },
 })
 
@@ -140,14 +146,33 @@ describe('ProjectsBoard', () => {
 
   it('opens the session pane from a worker chip, and names the worker without a link read-only', async () => {
     const { onOpenSession } = show({ state: 'ok', view: view([worker]) })
-    await userEvent.click(screen.getByRole('button', { name: 't3 working' }))
+    await userEvent.click(screen.getByRole('button', { name: 't3 working · 2m' }))
     expect(onOpenSession).toHaveBeenCalledWith('t3')
+  })
+
+  it('animates the mark only on a worker that is working now', () => {
+    const asking = card({
+      id: 'session:t4',
+      title: 'Asks',
+      worker: {
+        address: 't4',
+        name: 'ask',
+        status: 'blocked',
+        since: Date.now(),
+        sinceIsLowerBound: false,
+      },
+    })
+    show({ state: 'ok', view: view([worker, asking]) }, { readOnly: true })
+
+    const marks = [...document.querySelectorAll('.activity')].map((mark) => mark.className)
+    expect(marks).toEqual(['activity activity-working', 'activity activity-blocked'])
+    expect(screen.getByText('t4 waiting for input · 0s')).toBeInTheDocument()
   })
 
   it('offers no moves on the read-only view', () => {
     show({ state: 'ok', view: view([worker]) }, { readOnly: true })
 
-    expect(screen.getByText('t3 working').tagName).toBe('SPAN')
+    expect(screen.getByText('t3 working · 2m').closest('.worker-chip')?.tagName).toBe('SPAN')
     expect(screen.queryByRole('combobox')).toBeNull()
     expect(screen.getByRole('listitem')).not.toHaveAttribute('draggable', 'true')
   })

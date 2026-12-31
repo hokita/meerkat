@@ -21,7 +21,13 @@ const card: ProjectCard = {
       deploy: null,
     },
   ],
-  worker: { address: 't4', name: 'lynx-search', status: 'working' },
+  worker: {
+    address: 't4',
+    name: 'lynx-search',
+    status: 'working',
+    since: 5,
+    sinceIsLowerBound: false,
+  },
   ticket: 'k1',
   link: 'https://claude.ai/artifact/L',
   date: '2026-12-20',
@@ -61,6 +67,10 @@ describe('parseProjects', () => {
     ['an unknown stage', { ...view, cards: [{ ...card, stage: 'shipped' }] }],
     ['an unknown pill tone', { ...view, cards: [{ ...card, pill: { text: 'x', tone: 'loud' } }] }],
     ['a ticket id that is not text', { ...view, cards: [{ ...card, ticket: 1 }] }],
+    [
+      'a worker without the time its status changed',
+      { ...view, cards: [{ ...card, worker: { address: 't4', name: null, status: 'working' } }] },
+    ],
     ['a waiting item without its text', { ...view, cards: [{ ...card, waiting: [{ n: 3 }] }] }],
     ['an unknown source state', { ...view, sources: [{ source: 'tasks', state: 'weird' }] }],
     [

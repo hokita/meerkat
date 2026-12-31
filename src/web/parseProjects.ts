@@ -1,5 +1,5 @@
 import { isRecord } from '../shared/guards'
-import { isListOf, isNullableText, isSource, isText } from './parseShared'
+import { isListOf, isNullableText, isSource, isText, isTime } from './parseShared'
 import type { HerdrConnection } from '../shared/types'
 import {
   isStage,
@@ -47,7 +47,9 @@ function isWorkerChip(value: unknown): value is WorkerChip {
     isRecord(value) &&
     isText(value.address) &&
     isNullableText(value.name) &&
-    AGENT_STATUSES.includes(value.status)
+    AGENT_STATUSES.includes(value.status) &&
+    isTime(value.since) &&
+    typeof value.sinceIsLowerBound === 'boolean'
   )
 }
 

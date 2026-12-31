@@ -60,7 +60,13 @@ interface Placed {
 }
 
 function workerChip(session: Card): WorkerChip {
-  return { address: session.address, name: session.name, status: session.status }
+  return {
+    address: session.address,
+    name: session.name,
+    status: session.status,
+    since: session.since,
+    sinceIsLowerBound: session.sinceIsLowerBound,
+  }
 }
 
 function sessionNames(session: Card): string[] {

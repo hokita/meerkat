@@ -1,4 +1,6 @@
 import type { PullChip, SourceState, Stage, WorkerChip } from '../shared/projects'
+import type { AgentStatus } from '../shared/types'
+import { formatElapsed } from './elapsed'
 
 const STAGE_LABELS: Record<Stage, string> = {
   todo: 'To do',
@@ -45,8 +47,21 @@ export function pullNeedsAttention(pull: PullChip): boolean {
   return pull.deploy === 'failed' || (pull.state === 'open' && pull.ci === 'failing')
 }
 
-export function workerLabel(worker: WorkerChip): string {
-  return `${worker.address} ${worker.status}`
+const STATUS_WORDS: Record<AgentStatus, string> = {
+  working: 'working',
+  blocked: 'waiting for input',
+  error: 'error',
+  done: 'done',
+  idle: 'idle',
+  unknown: 'unknown',
+}
+const SINCE_ENDED: ReadonlySet<AgentStatus> = new Set(['done', 'idle'])
+
+export function workerLabel(worker: WorkerChip, now: number): string {
+  const name = `${worker.address} ${STATUS_WORDS[worker.status]}`
+  if (worker.status === 'unknown') return name
+  const elapsed = formatElapsed(now - worker.since, worker.sinceIsLowerBound)
+  return SINCE_ENDED.has(worker.status) ? `${name} · ${elapsed} ago` : `${name} · ${elapsed}`
 }
 
 export function sourceProblem(source: SourceState, clock: (ms: number) => string): string | null {

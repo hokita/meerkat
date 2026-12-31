@@ -15,7 +15,13 @@ const sessionCard: ProjectCard = {
   waiting: [],
   plans: [],
   pulls: [],
-  worker: { address: 't7', name: 'lynx-search', status: 'working' },
+  worker: {
+    address: 't7',
+    name: 'lynx-search',
+    status: 'working',
+    since: 0,
+    sinceIsLowerBound: false,
+  },
   ticket: null,
   link: null,
   date: null,
@@ -25,7 +31,7 @@ const unnamedCard: ProjectCard = {
   ...sessionCard,
   id: 'session:t8',
   title: 'Another live title',
-  worker: { address: 't8', name: null, status: 'blocked' },
+  worker: { address: 't8', name: null, status: 'blocked', since: 0, sinceIsLowerBound: false },
 }
 
 const taskCard: ProjectCard = { ...sessionCard, id: 'task:0:lynx', title: 'Add search' }

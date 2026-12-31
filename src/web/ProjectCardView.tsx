@@ -6,6 +6,7 @@ import {
   type Stage,
   type WorkerChip,
 } from '../shared/projects'
+import { useNow } from './elapsed'
 import { pullLabel, pullNeedsAttention, stageLabel, workerLabel } from './projectLabels'
 
 export interface CardMoves {
@@ -20,6 +21,15 @@ interface ProjectCardViewProps {
 }
 
 const STUCK: ReadonlySet<WorkerChip['status']> = new Set(['blocked', 'error'])
+const CLOCK_MS = 15_000
+const ACTIVITY_CLASSES: Record<WorkerChip['status'], string> = {
+  working: 'activity activity-working',
+  blocked: 'activity activity-blocked',
+  error: 'activity activity-blocked',
+  done: 'activity activity-done',
+  idle: 'activity activity-idle',
+  unknown: 'activity activity-idle',
+}
 const PILL_CLASSES: Record<Pill['tone'], string> = {
   plain: 'pill pill-idle',
   attention: 'pill pill-attention',
@@ -33,11 +43,22 @@ function WorkerView({
   worker: WorkerChip
   onOpenSession?: (address: string) => void
 }) {
-  const className = `pill ${STUCK.has(worker.status) ? 'pill-error' : 'pill-idle'}`
-  if (onOpenSession === undefined) return <span className={className}>{workerLabel(worker)}</span>
+  const now = useNow(CLOCK_MS)
+  const className = `pill worker-chip ${STUCK.has(worker.status) ? 'pill-error' : 'pill-idle'}`
+  const content = (
+    <>
+      <span className={ACTIVITY_CLASSES[worker.status]} aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      {workerLabel(worker, now)}
+    </>
+  )
+  if (onOpenSession === undefined) return <span className={className}>{content}</span>
   return (
     <button type="button" className={className} onClick={() => onOpenSession(worker.address)}>
-      {workerLabel(worker)}
+      {content}
     </button>
   )
 }
