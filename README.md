@@ -36,23 +36,41 @@ core itself.
 
 Five lanes: To do, In development, Test, Review, Done. Cards move without a reload: the page holds
 `GET /api/projects/events` (server-sent events, `event: projects`, the whole view, sent only when it
-changes). The tailnet view gets the same stream with session titles removed; `/api/events` stays 403
-there.
+changes: on a Herdr event, a ticket write, a change in the orch folder, or a source read). Both streams
+send a visible `event: ping` every 15 s; the page reopens a stream that has been silent for 35 s, or on
+wake (tab shown, `online`, `pageshow`) after 20 s of silence, and the first message is the whole view.
+The tailnet view gets the same stream with session titles removed; `/api/events` stays 403 there.
 
 | Source                                   | Read                                                         | Gives                                                        |
 | ---------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
 | Herdr                                    | pushed, under 1 s                                            | live workers, their status and the `stage` label             |
-| `TASKS.md`, `WAITING.json` (orch folder) | every 2 s                                                    | tasks and the numbered items waiting for me                  |
+| `TASKS.md`, `WAITING.json` (orch folder) | on change (folder watch), and every 2 s                      | tasks and the numbered items waiting for me                  |
 | Tickets (`tickets.json`)                 | on each write                                                | cards set by hand or by workers                              |
 | git and `ps` in each worker's folder     | every 2 s                                                    | pushed HEAD; Codex review or checks running under the worker |
-| GitHub history                           | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA                         |
+| GitHub history                           | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA; landings on `main`     |
 | `gh api graphql`                         | every 60 s                                                   | open and recently merged PRs                                 |
 
 A worker's card takes the first lane that matches: its HEAD is on `origin/main` (Test while CI or the
 deploy runs or failed, Done once deployed or passed with no deploy), then `hc label <worker>
 stage=todo|dev|test|review|done`, then Codex review running (Review), then checks running (Test),
-then a linked waiting item (Review), else In development. A review or check that ran stays shown until
-HEAD moves or the tree changes. Process command lines and folders never leave the server.
+then a linked waiting item (Review), then Herdr status `blocked` (Review, waiting for you), then a
+task marked done (Done), then Herdr status `done` (Review, worker done), else In development. A review
+or check that ran stays shown until HEAD moves or the tree changes. Process command lines and folders
+never leave the server.
+
+A worker chip shows the status and the time since it last changed (`t6b working · 4m`,
+`t79 done · 12m ago`); three dots pulse only while the session is working (still under
+`prefers-reduced-motion`).
+
+A TASKS.md row marked running or waiting for user whose workers are not live and that no waiting item
+names counts as finished (Done, worker closed), but only while Herdr is connected. A session's pill,
+waiting items and chip go to its unfinished tickets, or to its newest ticket when all are done.
+
+Commits on `main` of one repo and day in the last 7 days get a landing card (`main: <newest subject>
+(+N more)`), placed by the newest commit's CI and deploy; squash merges of a pull request (subject
+ending `(#N)`) are left to the pull request's card. A commit GitHub shows no run for counts as waiting
+for CI for 15 minutes, then as done with no CI run. The footer says when each file last changed and
+when GitHub was last read.
 
 ### Tickets
 
