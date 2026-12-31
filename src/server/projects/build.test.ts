@@ -370,4 +370,12 @@ describe('buildProjects', () => {
     })
     expect(cards.map((each) => each.title)).toEqual(['new', 'old', 'asks', 'busy'])
   })
+
+  it('shows no card for a worker in scope whose ticket belongs to another project', () => {
+    const { cards } = build({
+      tickets: [ticket({ project: 'corgi', session: 't3' })],
+      sessions: [session('t3', 'working', { name: 'lynx-fix' })],
+    })
+    expect(cards).toEqual([])
+  })
 })

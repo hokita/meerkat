@@ -14,10 +14,9 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-function numberSource(path: string, reads: string[] = [], now = () => 42) {
+function numberSource(path: string, reads: string[] = []) {
   return createFileSource({
     path,
-    now,
     parse: (text: string) => {
       reads.push(text)
       const value = Number(text)
@@ -43,14 +42,14 @@ describe('createFileSource', () => {
     expect(source.current()).toEqual({ state: 'missing', path })
   })
 
-  it('reads and parses the file', async () => {
+  it('reads and parses the file, dated by when it was last written', async () => {
     const path = join(dir, 'n.txt')
-    await writeFile(path, '7')
+    await writeAt(path, '7', 1000)
     const source = numberSource(path)
 
     await source.refresh()
 
-    expect(source.current()).toEqual({ state: 'ok', value: 7, changedAt: 42 })
+    expect(source.current()).toEqual({ state: 'ok', value: 7, changedAt: 1_000_000 })
   })
 
   it('does not read again while the file is unchanged', async () => {
@@ -68,14 +67,12 @@ describe('createFileSource', () => {
   it('keeps the time the file last changed while it stays the same', async () => {
     const path = join(dir, 'n.txt')
     await writeAt(path, '7', 1000)
-    let clock = 42
-    const source = numberSource(path, [], () => clock)
+    const source = numberSource(path)
     await source.refresh()
 
-    clock = 99
     await source.refresh()
 
-    expect(source.current()).toEqual({ state: 'ok', value: 7, changedAt: 42 })
+    expect(source.current()).toEqual({ state: 'ok', value: 7, changedAt: 1_000_000 })
   })
 
   it('reads again after the file changes', async () => {

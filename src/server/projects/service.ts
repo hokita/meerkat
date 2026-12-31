@@ -83,12 +83,10 @@ export function createProjectsService({
   const tasks = createFileSource({
     path: join(orchDir, 'TASKS.md'),
     parse: parseTasks,
-    now,
   })
   const waiting = createFileSource({
     path: join(orchDir, 'WAITING.json'),
     parse: parseWaiting,
-    now,
   })
 
   const repos = createRepoResolver({ root: reposRoot })

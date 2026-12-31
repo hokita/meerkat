@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isRecord } from '../../shared/guards.js'
 import type { Ticket, TicketFields } from '../../shared/tickets.js'
@@ -92,8 +92,10 @@ export function createTicketStore({ path, now }: { path: string; now: () => numb
 
   async function load(): Promise<void> {
     let text: string
+    let writtenAt: number
     try {
       text = await readFile(path, 'utf8')
+      writtenAt = (await stat(path)).mtimeMs
     } catch (error) {
       if (!isFileMissing(error)) throw error
       problem = null
@@ -107,7 +109,7 @@ export function createTicketStore({ path, now }: { path: string; now: () => numb
     }
     problem = null
     saved = parsed
-    changedAt = now()
+    changedAt = writtenAt
   }
 
   return {

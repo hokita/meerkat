@@ -267,7 +267,7 @@ export function buildProjects(input: ProjectsInput): BuiltProjects {
     holders: sessionHolders(tickets, input.sessions),
   }
   const claimed = new Set(
-    tickets.flatMap((ticket) => liveSession(ticket, input.sessions)?.address ?? [])
+    input.tickets.flatMap((ticket) => liveSession(ticket, input.sessions)?.address ?? [])
   )
   const untracked = input.sessions.filter(
     (session) => session.name !== null && inScope(session.repo) && !claimed.has(session.address)

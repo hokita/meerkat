@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -119,14 +119,16 @@ describe('createProjectsService', () => {
       join(dir, 'WAITING.json'),
       JSON.stringify({ items: [{ n: 3, text: 'Pick one', task: 't9' }] })
     )
+    await utimes(join(dir, 'TASKS.md'), 1000, 1000)
+    await utimes(join(dir, 'WAITING.json'), 2000, 2000)
     const projects = service({ ...emptyBoard, working: [worker()] })
 
     await projects.refresh()
     const view = projects.view()
 
     expect(view.sources.slice(0, 2)).toEqual([
-      { source: 'tasks', state: 'ok', changedAt: Date.parse('2026-12-22T00:00:00Z') },
-      { source: 'waiting', state: 'ok', changedAt: Date.parse('2026-12-22T00:00:00Z') },
+      { source: 'tasks', state: 'ok', changedAt: 1_000_000 },
+      { source: 'waiting', state: 'ok', changedAt: 2_000_000 },
     ])
     expect(view.cards).toMatchObject([
       {

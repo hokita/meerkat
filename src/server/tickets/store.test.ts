@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -130,6 +130,17 @@ describe('createTicketStore', () => {
 
     await tickets.add(FIELDS)
     expect(tickets.current()).toMatchObject({ changedAt: NOW + 60_000 })
+  })
+
+  it('dates a file it loads by when the file was last written', async () => {
+    const { tickets } = store()
+    await tickets.load()
+    await tickets.add(FIELDS)
+    await utimes(path, 1000, 1000)
+
+    await tickets.load()
+
+    expect(tickets.current()).toMatchObject({ state: 'ok', changedAt: 1_000_000 })
   })
 
   it('takes a repaired file back on the next load', async () => {
