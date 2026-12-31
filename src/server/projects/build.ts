@@ -156,8 +156,9 @@ function liveSession(ticket: Ticket, sessions: readonly Card[]): Card | undefine
 function sessionHolders(tickets: readonly Ticket[], sessions: readonly Card[]): Set<string> {
   const bySession = new Map<string, Ticket[]>()
   for (const ticket of tickets) {
-    const address = liveSession(ticket, sessions)?.address
-    if (address !== undefined) bySession.set(address, [...(bySession.get(address) ?? []), ticket])
+    if (ticket.session === null) continue
+    const key = liveSession(ticket, sessions)?.address ?? ticket.session
+    bySession.set(key, [...(bySession.get(key) ?? []), ticket])
   }
   return new Set(
     [...bySession.values()].flatMap((held) => {

@@ -482,4 +482,12 @@ describe('buildProjects', () => {
       ['ticket:k1', null, 0],
     ])
   })
+
+  it('keeps a waiting item on the open ticket of a session that has closed', () => {
+    const { cards } = build({
+      tickets: [ticket({ session: 'gone', status: 'review' })],
+      waiting: [waiting(5, { task: 'gone' })],
+    })
+    expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [{ n: 5 }], worker: null })
+  })
 })
