@@ -99,6 +99,24 @@ The CLI calls `POST /api/tickets`, `PATCH /api/tickets/:id`, `DELETE /api/ticket
 with an `Origin` must come from Meerkat's own page. On the local page, drag a card or use its Move to
 menu: a ticket moves; a worker card becomes a ticket for its session. The tailnet view cannot write.
 
+### MCP server
+
+`scripts/meerkat-mcp` is an MCP server on stdio with three tools, calling the same API as the CLI:
+
+| Tool            | Input                                                         | Returns       |
+| --------------- | ------------------------------------------------------------- | ------------- |
+| `ticket_create` | `title`, optional `project`, `status`, `session`, `link`      | `{ ticket }`  |
+| `ticket_move`   | `id`, `status`                                                | `{ ticket }`  |
+| `ticket_list`   | optional `project`, `status`, `session`; all given must match | `{ tickets }` |
+
+It reads the token file on each write and only talks to localhost, so it opens no port. A refusal comes
+back as a tool error with the CLI's message (`no ticket k9`, `Meerkat is not running on localhost:4321`).
+It runs the built `dist/`, so `npm run install:agent` updates it; open sessions pick it up on restart.
+
+```sh
+claude mcp add --scope user meerkat -- ~/ghq/github.com/hokita/meerkat/scripts/meerkat-mcp
+```
+
 ## Timeline
 
 One lane per repository with anything in range, newest activity first, plus General for tasks without a

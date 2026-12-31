@@ -1,6 +1,6 @@
 import { isRecord } from '../../shared/guards.js'
 import { isStage, STAGES } from '../../shared/projects.js'
-import type { TicketFields } from '../../shared/tickets.js'
+import type { Ticket, TicketFields } from '../../shared/tickets.js'
 import type { ParseResult } from '../projects/waiting.js'
 
 const TITLE_MAX = 200
@@ -98,4 +98,13 @@ export function parseTicketChange(body: unknown): ParseResult<Partial<TicketFiel
     if (Object.keys(change).length === 0) throw new InvalidField('nothing to change')
     return change
   })
+}
+
+export function parseStoredTicket(value: unknown): Ticket | null {
+  if (!isRecord(value)) return null
+  const { id, createdAt, updatedAt, ...rest } = value
+  const fields = parseNewTicket(rest)
+  if (!fields.ok || typeof id !== 'string') return null
+  if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null
+  return { id, ...fields.value, createdAt, updatedAt }
 }

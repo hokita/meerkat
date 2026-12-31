@@ -12,6 +12,7 @@ export interface Meerkat {
   baseURL: string
   sessionsURL: string
   orchDir: string
+  env: Record<string, string>
   cli: (args: string[]) => Promise<CliRun>
 }
 
@@ -162,9 +163,11 @@ export const test = base.extend<Fixtures & Options>({
       subscribeDelayMs,
     })
     const port = readPort()
-    const env = {
+    const env: Record<string, string> = {
       ...Object.fromEntries(
-        Object.entries(process.env).filter(([name]) => !name.startsWith('MEERKAT_'))
+        Object.entries(process.env).flatMap(([name, value]) =>
+          name.startsWith('MEERKAT_') || value === undefined ? [] : [[name, value]]
+        )
       ),
       MEERKAT_HC_SOCKET: fake.socketPath,
       MEERKAT_PORT: port,
@@ -182,6 +185,7 @@ export const test = base.extend<Fixtures & Options>({
         baseURL,
         sessionsURL: `${baseURL}/?view=sessions`,
         orchDir: orch.orchDir,
+        env,
         cli: (args) => runCli(args, env),
       })
       const rejected = fake.received

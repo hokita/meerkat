@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { isRecord } from '../../shared/guards.js'
 import type { Ticket, TicketFields } from '../../shared/tickets.js'
 import { createChanges, type Subscribe } from '../changes.js'
-import { parseNewTicket } from './fields.js'
+import { parseStoredTicket } from './fields.js'
 
 export type TicketReading =
   | { state: 'ok'; tickets: Ticket[]; changedAt: number }
@@ -37,15 +37,6 @@ function isFileMissing(error: unknown): boolean {
   return isRecord(error) && error.code === 'ENOENT'
 }
 
-function ticketOf(value: unknown): Ticket | null {
-  if (!isRecord(value)) return null
-  const { id, createdAt, updatedAt, ...rest } = value
-  const fields = parseNewTicket(rest)
-  if (!fields.ok || typeof id !== 'string') return null
-  if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null
-  return { id, ...fields.value, createdAt, updatedAt }
-}
-
 function parseSaved(text: string): Saved | string {
   let body: unknown
   try {
@@ -57,7 +48,7 @@ function parseSaved(text: string): Saved | string {
   if (typeof body.next !== 'number' || !Number.isInteger(body.next) || body.next < 1) {
     return 'next must be a positive whole number'
   }
-  const tickets = body.tickets.map(ticketOf)
+  const tickets = body.tickets.map(parseStoredTicket)
   const bad = tickets.findIndex((ticket) => ticket === null)
   if (bad >= 0) return `ticket ${bad + 1} is malformed`
   return { next: body.next, tickets: tickets.filter((ticket) => ticket !== null) }
