@@ -3,6 +3,8 @@ import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { anyOf, createChanges } from './changes.js'
+import { watchFolder } from './folder-watch.js'
 import { createToken } from './guard.js'
 import { createHcClient } from './hc/client.js'
 import { createReplySender } from './hc/reply-sender.js'
@@ -126,12 +128,18 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
     now: Date.now,
   })
   const token = createToken()
+  const changes = createChanges()
   const serverOptions = {
     supervisor,
     client,
     sender: createReplySender({ socketPath: config.socketPath }),
     projects,
     tickets,
+    projectsChanged: anyOf(
+      (listener) => supervisor.onChange(listener),
+      tickets.onChange,
+      changes.subscribe
+    ),
     port: config.port,
     token,
     staticDir: config.staticDir,
@@ -151,20 +159,29 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
         }
   const servers = tailnet === null ? [server] : [server, tailnet.server]
 
-  supervisor.start()
-  await projects.refresh()
-  const projectsTimer = setInterval(() => void projects.refresh(), PROJECTS_REFRESH_MS)
-  const refreshGithub = async (): Promise<void> => {
+  const thenNotify = (refresh: () => Promise<void>) => async (): Promise<void> => {
+    await refresh()
+    changes.notify()
+  }
+  const refreshProjects = thenNotify(() => projects.refresh())
+  const refreshTimeline = thenNotify(() => timeline.refresh())
+  const refreshGithub = thenNotify(async () => {
     await github.refresh()
     await timeline.refresh()
-  }
+  })
+
+  supervisor.start()
+  await projects.refresh()
+  const projectsTimer = setInterval(() => void refreshProjects(), PROJECTS_REFRESH_MS)
+  const stopWatch = watchFolder(config.orchDir, () => void refreshProjects())
   void refreshGithub()
   const githubTimer = setInterval(() => void refreshGithub(), GITHUB_REFRESH_MS)
-  const timelineTimer = setInterval(() => void timeline.refresh(), TIMELINE_REFRESH_MS)
+  const timelineTimer = setInterval(() => void refreshTimeline(), TIMELINE_REFRESH_MS)
   const stopTimers = (): void => {
     clearInterval(projectsTimer)
     clearInterval(githubTimer)
     clearInterval(timelineTimer)
+    stopWatch()
   }
   try {
     await listen(server, config.port)

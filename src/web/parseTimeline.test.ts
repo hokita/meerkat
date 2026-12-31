@@ -23,7 +23,7 @@ const view: TimelineView = {
     { repo: null, landings: [], deploys: [], tasks: [] },
   ],
   sources: [
-    { source: 'tasks', state: 'ok', checkedAt: 1 },
+    { source: 'tasks', state: 'ok', changedAt: 1 },
     { source: 'github', state: 'unreachable', error: 'lynx: HTTP 502', checkedAt: null },
   ],
 }

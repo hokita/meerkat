@@ -6,6 +6,7 @@ import { addressFromSegment, decodeSegment } from './address.js'
 import type { HcClient } from './hc/client.js'
 import { remoteView } from './projects/remote-view.js'
 import type { ProjectsService } from './projects/service.js'
+import type { Subscribe } from './changes.js'
 import { streamProjects } from './projects-stream.js'
 import type { TicketStore } from './tickets/store.js'
 import { listTickets, writeTicket, type TicketAnswer } from './tickets/routes.js'
@@ -23,6 +24,7 @@ export interface HttpServerOptions {
   sender: ReplySender
   projects: Pick<ProjectsService, 'view' | 'timeline' | 'deploys'>
   tickets: Pick<TicketStore, 'current' | 'add' | 'update' | 'remove'>
+  projectsChanged: Subscribe
   port: number
   token: string
   staticDir: string
@@ -275,7 +277,7 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
     res.writeHead(200, baseHeaders('text/event-stream; charset=utf-8', 'no-cache'))
     streamProjects(res, {
       view,
-      onChange: (listener) => opts.supervisor.onChange(listener),
+      onChange: opts.projectsChanged,
       tickMs: opts.projectsTickMs ?? DEFAULT_PROJECTS_TICK_MS,
       heartbeatMs,
     })

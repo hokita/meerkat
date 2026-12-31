@@ -36,7 +36,7 @@ describe('createTicketStore', () => {
   it('starts empty when the file does not exist yet', async () => {
     const { tickets } = store()
     await tickets.load()
-    expect(tickets.current()).toEqual({ state: 'ok', tickets: [], checkedAt: NOW })
+    expect(tickets.current()).toEqual({ state: 'ok', tickets: [], changedAt: NOW })
   })
 
   it('adds tickets with short ids and keeps them in the file', async () => {
@@ -84,6 +84,23 @@ describe('createTicketStore', () => {
     expect(await tickets.remove('k9')).toEqual({ ok: false, error: 'not_found' })
   })
 
+  it('tells listeners after each write, and not after a refused one', async () => {
+    const { tickets } = store()
+    await tickets.load()
+    let told = 0
+    const stop = tickets.onChange(() => (told += 1))
+
+    const added = await tickets.add(FIELDS)
+    if (!added.ok) throw new Error('add failed')
+    await tickets.update(added.ticket.id, { status: 'dev' })
+    await tickets.update('k99', { status: 'dev' })
+    await tickets.remove(added.ticket.id)
+    stop()
+    await tickets.add(FIELDS)
+
+    expect(told).toBe(3)
+  })
+
   it('leaves no temporary files behind', async () => {
     const { tickets } = store()
     await tickets.load()
@@ -109,10 +126,10 @@ describe('createTicketStore', () => {
     const { tickets, later } = store()
     await tickets.load()
     later()
-    expect(tickets.current()).toMatchObject({ checkedAt: NOW })
+    expect(tickets.current()).toMatchObject({ changedAt: NOW })
 
     await tickets.add(FIELDS)
-    expect(tickets.current()).toMatchObject({ checkedAt: NOW + 60_000 })
+    expect(tickets.current()).toMatchObject({ changedAt: NOW + 60_000 })
   })
 
   it('takes a repaired file back on the next load', async () => {

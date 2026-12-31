@@ -1,9 +1,9 @@
 import type http from 'node:http'
-import type { SupervisorState } from './supervisor.js'
+import type { Subscribe } from './changes.js'
 
 export interface ProjectsStreamOptions {
   view: () => unknown
-  onChange: (listener: (state: SupervisorState) => void) => () => void
+  onChange: Subscribe
   tickMs: number
   heartbeatMs: number
 }
@@ -20,7 +20,7 @@ export function streamProjects(res: http.ServerResponse, opts: ProjectsStreamOpt
   send()
   const unsubscribe = opts.onChange(send)
   const tick = setInterval(send, opts.tickMs)
-  const heartbeat = setInterval(() => res.write(': ping\n\n'), opts.heartbeatMs)
+  const heartbeat = setInterval(() => res.write('event: ping\ndata: {}\n\n'), opts.heartbeatMs)
   res.on('close', () => {
     unsubscribe()
     clearInterval(tick)

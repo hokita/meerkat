@@ -43,7 +43,7 @@ const view: ProjectsView = {
   ],
   herdr: 'connected',
   sources: [
-    { source: 'tasks', state: 'ok', checkedAt: 5 },
+    { source: 'tasks', state: 'ok', changedAt: 5 },
     { source: 'waiting', state: 'missing', path: '/o/WAITING.json' },
     { source: 'tickets', state: 'invalid', error: 'not JSON' },
     { source: 'github', state: 'unreachable', error: 'HTTP 502', checkedAt: null },

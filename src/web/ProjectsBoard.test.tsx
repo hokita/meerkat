@@ -28,7 +28,7 @@ function view(cards: ProjectCard[], overrides: Partial<ProjectsView> = {}): Proj
     cards,
     herdr: 'connected',
     sources: [
-      { source: 'tasks', state: 'ok', checkedAt: 1 },
+      { source: 'tasks', state: 'ok', changedAt: 1 },
       { source: 'github', state: 'ok', checkedAt: 3 },
     ],
     ...overrides,
@@ -255,19 +255,19 @@ describe('ProjectsBoard', () => {
     expect(within(lane('Done 7')).getAllByRole('listitem')).toHaveLength(7)
   })
 
-  it('reports sources that are missing or broken, and when each was read', () => {
+  it('reports sources that are missing or broken, and when each changed or was read', () => {
     show({
       state: 'ok',
       view: view([], {
         sources: [
-          { source: 'tasks', state: 'ok', checkedAt: 1 },
+          { source: 'tasks', state: 'ok', changedAt: 1 },
           { source: 'tickets', state: 'invalid', error: 'not JSON' },
         ],
       }),
     })
 
     expect(screen.getByText(/tickets.json is not valid \(not JSON\)/)).toBeInTheDocument()
-    expect(screen.getByText('TASKS.md read at 1')).toBeInTheDocument()
+    expect(screen.getByText('TASKS.md changed at 1')).toBeInTheDocument()
   })
 
   it('keeps the last view under a banner when the stream is lost', () => {

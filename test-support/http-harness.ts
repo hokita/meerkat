@@ -13,6 +13,7 @@ import { createHcClient } from '../src/server/hc/client.js'
 import { createReplySender } from '../src/server/hc/reply-sender.js'
 import { createHttpServer } from '../src/server/http.js'
 import type { SupervisorState } from '../src/server/supervisor.js'
+import { anyOf } from '../src/server/changes.js'
 import { createTicketStore, type TicketStore } from '../src/server/tickets/store.js'
 import { startFakeHc, type FakeHc } from './fake-hc.js'
 
@@ -181,6 +182,7 @@ export async function harness(
       deploys: () => opts.deploys ?? emptyDeploys,
     },
     tickets,
+    projectsChanged: anyOf((listener) => stub.onChange(listener), tickets.onChange),
     port,
     token,
     staticDir,

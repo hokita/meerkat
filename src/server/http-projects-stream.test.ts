@@ -74,6 +74,25 @@ describe('GET /api/projects/events', () => {
     await stream.until('"stage":"test"')
   })
 
+  it('sends at once when a ticket is written', async () => {
+    let current = view([card()])
+    const h = await harness({ projects: () => current, projectsTickMs: 60_000 })
+    const stream = await openStream(h, '/api/projects/events')
+    await stream.until('event: projects')
+
+    current = view([card({ stage: 'done' })])
+    await h.tickets.add({ title: 'x', project: null, status: 'done', session: null, link: null })
+
+    await stream.until('"stage":"done"')
+  })
+
+  it('sends a ping event the page can see, so it can tell a dead stream', async () => {
+    const h = await harness({ projects: view([]), heartbeatMs: 20 })
+    const stream = await openStream(h, '/api/projects/events')
+
+    await stream.until('event: ping\ndata: {}\n\n')
+  })
+
   it('stops listening when the page goes away', async () => {
     const h = await harness({ projects: view([]), projectsTickMs: 10 })
     const stream = await openStream(h, '/api/projects/events')

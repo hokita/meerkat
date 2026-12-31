@@ -60,7 +60,7 @@ const view: TimelineView = {
   since: at(1),
   lanes: [corgi, lynx],
   sources: [
-    { source: 'tasks', state: 'ok', checkedAt: 1 },
+    { source: 'tasks', state: 'ok', changedAt: 1 },
     { source: 'github', state: 'ok', checkedAt: 2 },
   ],
 }
@@ -239,7 +239,7 @@ describe('TimelineBoard', () => {
       view: {
         ...view,
         sources: [
-          { source: 'tasks', state: 'ok', checkedAt: 1 },
+          { source: 'tasks', state: 'ok', changedAt: 1 },
           { source: 'github', state: 'unreachable', error: 'corgi: HTTP 502', checkedAt: 2 },
         ],
       },
@@ -249,7 +249,7 @@ describe('TimelineBoard', () => {
     expect(
       screen.getByText('GitHub not reachable (corgi: HTTP 502) — showing data from at 2')
     ).toBeInTheDocument()
-    expect(screen.getByText('TASKS.md read at 1')).toBeInTheDocument()
+    expect(screen.getByText('TASKS.md changed at 1')).toBeInTheDocument()
   })
 
   it('says GitHub is still being read', () => {

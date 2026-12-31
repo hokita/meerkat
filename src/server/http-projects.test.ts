@@ -7,7 +7,7 @@ afterEach(runCleanups)
 const projects: ProjectsView = {
   cards: [],
   herdr: 'connected',
-  sources: [{ source: 'tasks', state: 'ok', checkedAt: 5 }],
+  sources: [{ source: 'tasks', state: 'ok', changedAt: 5 }],
 }
 
 describe('GET /api/projects', () => {

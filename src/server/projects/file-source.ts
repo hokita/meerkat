@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import type { ParseResult } from './waiting.js'
 
 export type FileReading<T> =
-  | { state: 'ok'; value: T; checkedAt: number }
+  | { state: 'ok'; value: T; changedAt: number }
   | { state: 'missing'; path: string }
   | { state: 'invalid'; error: string; value: T | null }
 
@@ -31,10 +31,7 @@ export function createFileSource<T>({ path, parse, now }: FileSourceOptions<T>):
     try {
       const info = await stat(path)
       const version = `${info.mtimeMs}:${info.size}`
-      if (version === seen) {
-        if (reading.state === 'ok') reading = { ...reading, checkedAt: now() }
-        return
-      }
+      if (version === seen) return
       text = await readFile(path, 'utf8')
       seen = version
     } catch {
@@ -44,7 +41,7 @@ export function createFileSource<T>({ path, parse, now }: FileSourceOptions<T>):
     }
     const result = parse(text)
     reading = result.ok
-      ? { state: 'ok', value: result.value, checkedAt: now() }
+      ? { state: 'ok', value: result.value, changedAt: now() }
       : { state: 'invalid', error: result.error, value: lastGood(reading) }
   }
 

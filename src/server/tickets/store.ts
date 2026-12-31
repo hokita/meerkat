@@ -2,10 +2,11 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isRecord } from '../../shared/guards.js'
 import type { Ticket, TicketFields } from '../../shared/tickets.js'
+import { createChanges, type Subscribe } from '../changes.js'
 import { parseNewTicket } from './fields.js'
 
 export type TicketReading =
-  | { state: 'ok'; tickets: Ticket[]; checkedAt: number }
+  | { state: 'ok'; tickets: Ticket[]; changedAt: number }
   | { state: 'invalid'; error: string; tickets: Ticket[] }
 
 type TicketWrite =
@@ -20,6 +21,7 @@ export interface TicketStore {
   add(fields: TicketFields): Promise<TicketWrite>
   update(id: string, change: Partial<TicketFields>): Promise<TicketWrite>
   remove(id: string): Promise<TicketRemoval>
+  onChange: Subscribe
 }
 
 interface Saved {
@@ -64,8 +66,9 @@ function parseSaved(text: string): Saved | string {
 export function createTicketStore({ path, now }: { path: string; now: () => number }): TicketStore {
   let saved: Saved = { next: 1, tickets: [] }
   let problem: string | null = null
-  let checkedAt = 0
+  let changedAt = 0
   let queue: Promise<unknown> = Promise.resolve()
+  const changes = createChanges()
 
   async function persist(next: Saved): Promise<void> {
     await mkdir(dirname(path), { recursive: true, mode: DIR_MODE })
@@ -73,7 +76,8 @@ export function createTicketStore({ path, now }: { path: string; now: () => numb
     await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: FILE_MODE })
     await rename(temporary, path)
     saved = next
-    checkedAt = now()
+    changedAt = now()
+    changes.notify()
   }
 
   function serial<T>(write: () => Promise<T>): Promise<T> {
@@ -93,7 +97,7 @@ export function createTicketStore({ path, now }: { path: string; now: () => numb
     } catch (error) {
       if (!isFileMissing(error)) throw error
       problem = null
-      checkedAt = now()
+      changedAt = now()
       return
     }
     const parsed = parseSaved(text)
@@ -103,15 +107,16 @@ export function createTicketStore({ path, now }: { path: string; now: () => numb
     }
     problem = null
     saved = parsed
-    checkedAt = now()
+    changedAt = now()
   }
 
   return {
+    onChange: changes.subscribe,
     load: () => serial(load),
     reloadIfInvalid: () => serial(async () => (problem === null ? undefined : load())),
     current() {
       return problem === null
-        ? { state: 'ok', tickets: saved.tickets, checkedAt }
+        ? { state: 'ok', tickets: saved.tickets, changedAt }
         : { state: 'invalid', error: problem, tickets: saved.tickets }
     },
     add(fields) {

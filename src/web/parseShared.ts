@@ -17,7 +17,7 @@ export function isSource(value: unknown): value is SourceState {
   const github = value.source === 'github'
   switch (value.state) {
     case 'ok':
-      return (file || github) && isTime(value.checkedAt)
+      return (file && isTime(value.changedAt)) || (github && isTime(value.checkedAt))
     case 'missing':
       return file && isText(value.path)
     case 'invalid':

@@ -119,7 +119,7 @@ describe('createProjectsService', () => {
       sources: [
         { source: 'tasks', state: 'missing', path: join(dir, 'TASKS.md') },
         { source: 'waiting', state: 'missing', path: join(dir, 'WAITING.json') },
-        { source: 'tickets', state: 'ok', checkedAt: NOW },
+        { source: 'tickets', state: 'ok', changedAt: NOW },
         { source: 'github', state: 'loading' },
       ],
     })
@@ -137,8 +137,8 @@ describe('createProjectsService', () => {
     const view = projects.view()
 
     expect(view.sources.slice(0, 2)).toEqual([
-      { source: 'tasks', state: 'ok', checkedAt: Date.parse('2026-12-22T00:00:00Z') },
-      { source: 'waiting', state: 'ok', checkedAt: Date.parse('2026-12-22T00:00:00Z') },
+      { source: 'tasks', state: 'ok', changedAt: Date.parse('2026-12-22T00:00:00Z') },
+      { source: 'waiting', state: 'ok', changedAt: Date.parse('2026-12-22T00:00:00Z') },
     ])
     expect(view.cards).toMatchObject([
       {
@@ -226,7 +226,7 @@ describe('createProjectsService', () => {
     expect(projects.view().sources[2]).toEqual({
       source: 'tickets',
       state: 'ok',
-      checkedAt: loadedAt,
+      changedAt: loadedAt,
     })
   })
 

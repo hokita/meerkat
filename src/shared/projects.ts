@@ -68,7 +68,8 @@ export interface WaitingNote {
 export type FileSourceName = 'tasks' | 'waiting' | 'tickets'
 
 export type SourceState =
-  | { source: FileSourceName | 'github'; state: 'ok'; checkedAt: number }
+  | { source: FileSourceName; state: 'ok'; changedAt: number }
+  | { source: 'github'; state: 'ok'; checkedAt: number }
   | { source: FileSourceName; state: 'missing'; path: string }
   | { source: FileSourceName; state: 'invalid'; error: string }
   | { source: 'github'; state: 'loading' }

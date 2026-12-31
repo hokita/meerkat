@@ -64,7 +64,7 @@ describe('workerLabel', () => {
 
 describe('sourceProblem', () => {
   it.each<[SourceState, string | null]>([
-    [{ source: 'tasks', state: 'ok', checkedAt: 1 }, null],
+    [{ source: 'tasks', state: 'ok', changedAt: 1 }, null],
     [{ source: 'github', state: 'loading' }, null],
     [
       { source: 'tasks', state: 'missing', path: '/o/TASKS.md' },

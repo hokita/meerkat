@@ -36,7 +36,7 @@ interface ProjectsServiceOptions {
 }
 
 function sourceState<T>(source: FileSourceName, reading: FileReading<T>): SourceState {
-  if (reading.state === 'ok') return { source, state: 'ok', checkedAt: reading.checkedAt }
+  if (reading.state === 'ok') return { source, state: 'ok', changedAt: reading.changedAt }
   if (reading.state === 'missing') return { source, state: 'missing', path: reading.path }
   return { source, state: 'invalid', error: reading.error }
 }
@@ -59,7 +59,7 @@ function githubState(reading: GithubLikeReading): SourceState {
 
 function ticketsState(reading: TicketReading): SourceState {
   return reading.state === 'ok'
-    ? { source: 'tickets', state: 'ok', checkedAt: reading.checkedAt }
+    ? { source: 'tickets', state: 'ok', changedAt: reading.changedAt }
     : { source: 'tickets', state: 'invalid', error: reading.error }
 }
 

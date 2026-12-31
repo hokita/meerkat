@@ -8,13 +8,17 @@ const SOURCE_NAMES = {
   github: 'GitHub',
 } as const
 
+type OkSource = Extract<SourceState, { state: 'ok' }>
+
+function readTime(source: OkSource, clock: (ms: number) => string): string {
+  return source.source === 'github'
+    ? `${SOURCE_NAMES.github} read ${clock(source.checkedAt)}`
+    : `${SOURCE_NAMES[source.source]} changed ${clock(source.changedAt)}`
+}
+
 export function readTimes(sources: readonly SourceState[], clock: (ms: number) => string): string {
   return sources
-    .flatMap((source) =>
-      source.state === 'ok'
-        ? [`${SOURCE_NAMES[source.source]} read ${clock(source.checkedAt)}`]
-        : []
-    )
+    .flatMap((source) => (source.state === 'ok' ? [readTime(source, clock)] : []))
     .join(' · ')
 }
 
