@@ -8,6 +8,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 export const TIMELINE_DAYS = 30
 const KEPT_MS = TIMELINE_DAYS * DAY_MS
 const MIN_GAP_MS = 2 * MINUTE_MS
+const URGENT_GAP_MS = 15 * 1000
 const AFTER_PUSH_MS = 15 * MINUTE_MS
 const SHORT_READ_MAX_AGE_MS = 23 * 60 * MINUTE_MS
 
@@ -45,6 +46,7 @@ export interface TimelineSource {
 
 interface TimelineSourceOptions {
   repos: () => RepoListing
+  watched: () => ReadonlySet<string>
   fetchEvents: FetchEvents
   now: () => number
 }
@@ -54,6 +56,15 @@ interface CacheEntry {
   fetchedAt: number | null
   attemptedAt: number
   error: string | null
+}
+
+const NO_REPO_EVENTS: RepoEvents = {
+  landings: [],
+  deploys: [],
+  commits: [],
+  pending: [],
+  passed: [],
+  failed: [],
 }
 
 const newestFirst = (a: { at: string }, b: { at: string }): number => b.at.localeCompare(a.at)
@@ -80,22 +91,35 @@ function trimEvents(events: RepoEvents, since: number): RepoEvents {
   const held = new Set(events.commits.map((commit) => commit.sha))
   const pending = events.pending.filter((sha) => held.has(sha))
   const pointedAt = new Set([...deploys.map((deploy) => deploy.sha), ...pending])
+  const commits = events.commits.filter(
+    (commit) => Date.parse(commit.at) >= since || pointedAt.has(commit.sha)
+  )
+  const kept = new Set(commits.map((commit) => commit.sha))
   return {
     landings: within(events.landings, since),
     deploys,
-    commits: events.commits.filter(
-      (commit) => Date.parse(commit.at) >= since || pointedAt.has(commit.sha)
-    ),
+    commits,
     pending,
+    passed: events.passed.filter((sha) => kept.has(sha)),
+    failed: events.failed.filter((sha) => kept.has(sha)),
   }
 }
 
-function isDue(entry: CacheEntry | undefined, pushedAt: number, now: number): boolean {
+function hasRunInFlight(events: RepoEvents): boolean {
+  return events.pending.length > 0 || events.deploys.some((deploy) => deploy.result === 'running')
+}
+
+function isDue(
+  entry: CacheEntry | undefined,
+  pushedAt: number,
+  now: number,
+  watched: boolean
+): boolean {
   if (entry === undefined) return true
-  if (now - entry.attemptedAt < MIN_GAP_MS) return false
+  const urgent = watched || hasRunInFlight(entry.events)
+  if (now - entry.attemptedAt < (urgent ? URGENT_GAP_MS : MIN_GAP_MS)) return false
   if (entry.error !== null || entry.fetchedAt === null || pushedAt > entry.fetchedAt) return true
-  if (now - pushedAt < AFTER_PUSH_MS || entry.events.pending.length > 0) return true
-  return entry.events.deploys.some((deploy) => deploy.result === 'running')
+  return urgent || now - pushedAt < AFTER_PUSH_MS
 }
 
 function readOf(entry: CacheEntry | undefined, now: number): Read {
@@ -103,9 +127,9 @@ function readOf(entry: CacheEntry | undefined, now: number): Read {
   return fetchedAt === null || now - fetchedAt >= SHORT_READ_MAX_AGE_MS ? 'full' : 'recent'
 }
 
-function keepUnread(kept: readonly string[], fresh: RepoEvents): string[] {
-  const read = new Set(fresh.commits.map((commit) => commit.sha))
-  return [...new Set([...fresh.pending, ...kept.filter((sha) => !read.has(sha))])]
+function keepUnread(kept: readonly string[], fresh: readonly string[], read: RepoEvents): string[] {
+  const reread = new Set(read.commits.map((commit) => commit.sha))
+  return [...new Set([...fresh, ...kept.filter((sha) => !reread.has(sha))])]
 }
 
 function coversCache(kept: RepoEvents, fresh: readonly Commit[]): boolean {
@@ -130,18 +154,23 @@ function mergeRead(kept: RepoEvents, fresh: RepoEvents, read: Read): RepoEvents 
       deploys: mergeBy(byId, [], fresh.deploys),
       commits: mergeBy(bySha, [], fresh.commits),
       pending: fresh.pending,
+      passed: fresh.passed,
+      failed: fresh.failed,
     }
   }
   return {
     landings,
     deploys: replaceRead(kept.deploys, fresh),
     commits: mergeBy(bySha, kept.commits, fresh.commits),
-    pending: keepUnread(kept.pending, fresh),
+    pending: keepUnread(kept.pending, fresh.pending, fresh),
+    passed: keepUnread(kept.passed, fresh.passed, fresh),
+    failed: keepUnread(kept.failed, fresh.failed, fresh),
   }
 }
 
 export function createTimelineSource({
   repos,
+  watched,
   fetchEvents,
   now,
 }: TimelineSourceOptions): TimelineSource {
@@ -153,7 +182,7 @@ export function createTimelineSource({
 
   async function fetchRepo(repo: RepoPush, at: number): Promise<void> {
     const entry = cache.get(repo.name)
-    const kept = entry?.events ?? { landings: [], deploys: [], commits: [], pending: [] }
+    const kept = entry?.events ?? NO_REPO_EVENTS
     const read = readOf(entry, at)
     try {
       const fresh = await fetchEvents(repo.fullName, read, at)
@@ -192,8 +221,11 @@ export function createTimelineSource({
       return pushedAt === null || at - pushedAt > KEPT_MS ? [] : [{ repo, pushedAt }]
     })
     forgetOld(new Set(eligible.map(({ repo }) => repo.name)), at)
+    const watching = watched()
     for (const { repo, pushedAt } of eligible) {
-      if (isDue(cache.get(repo.name), pushedAt, at)) await fetchRepo(repo, at)
+      if (isDue(cache.get(repo.name), pushedAt, at, watching.has(repo.name))) {
+        await fetchRepo(repo, at)
+      }
     }
     refreshedAt = at
     if (errors().length === 0) lastGoodAt = at

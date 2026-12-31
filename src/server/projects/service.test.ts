@@ -5,8 +5,11 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BoardView, Card, HerdrConnection } from '../../shared/types.js'
-import type { GithubReading } from './github-source.js'
+import type { WorkerFacts } from '../supervisor.js'
+import { createTicketStore, type TicketStore } from '../tickets/store.js'
 import type { TimelineReading } from '../timeline/source.js'
+import type { GithubReading } from './github-source.js'
+import type { LocalFacts } from './local-work.js'
 import { createProjectsService } from './service.js'
 
 const emptyBoard: BoardView = { waiting: [], done: [], working: [], idle: [] }
@@ -28,20 +31,58 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+const NOW = Date.parse('2026-12-22T00:00:00Z')
+
+interface Extras {
+  tickets?: TicketStore
+  workers?: WorkerFacts[]
+  local?: (address: string) => LocalFacts | null
+}
+
 function service(
   board: BoardView = emptyBoard,
   github: GithubReading = { state: 'loading' },
   herdr: HerdrConnection = 'connected',
-  timeline: TimelineReading = { state: 'loading', events: new Map() }
+  timeline: TimelineReading = { state: 'loading', events: new Map() },
+  extras: Extras = {}
 ) {
-  return createProjectsService({
+  const refreshed: WorkerFacts[][] = []
+  const projects = createProjectsService({
     orchDir: dir,
     reposRoot: dir,
-    herdr: () => ({ herdr, board }),
+    herdr: () => ({ herdr, board, workers: extras.workers ?? [] }),
     github: { current: () => github },
     timeline: { current: () => timeline },
-    now: () => Date.parse('2026-12-22T00:00:00Z'),
+    tickets:
+      extras.tickets ?? createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW }),
+    local: {
+      refresh: async (workers) => {
+        refreshed.push([...workers])
+      },
+      current: extras.local ?? (() => null),
+    },
+    now: () => NOW,
   })
+  return Object.assign(projects, { refreshed })
+}
+
+function worker(overrides: Partial<Card> = {}): Card {
+  return {
+    address: 't9',
+    where: null,
+    name: 'lynx-search',
+    repo: 'lynx',
+    title: null,
+    status: 'working',
+    since: 0,
+    sinceIsLowerBound: false,
+    progress: null,
+    agent: 'claude-code',
+    statusEpoch: 0,
+    lastReply: null,
+    question: null,
+    ...overrides,
+  }
 }
 
 describe('createProjectsService', () => {
@@ -58,45 +99,24 @@ describe('createProjectsService', () => {
     await projects.refresh()
 
     expect(projects.view()).toEqual({
-      waiting: [],
-      lanes: [],
-      quiet: [],
+      cards: [],
       herdr: 'connected',
       sources: [
         { source: 'tasks', state: 'missing', path: join(dir, 'TASKS.md') },
         { source: 'waiting', state: 'missing', path: join(dir, 'WAITING.json') },
+        { source: 'tickets', state: 'ok', checkedAt: NOW },
         { source: 'github', state: 'loading' },
       ],
     })
   })
 
-  it('builds lanes from TASKS.md, WAITING.json and the live sessions', async () => {
+  it('builds cards from TASKS.md, WAITING.json and the live sessions', async () => {
     await writeFile(join(dir, 'TASKS.md'), TASKS)
     await writeFile(
       join(dir, 'WAITING.json'),
       JSON.stringify({ items: [{ n: 3, text: 'Pick one', task: 't9' }] })
     )
-    const board: BoardView = {
-      ...emptyBoard,
-      working: [
-        {
-          address: 't9',
-          where: null,
-          name: 'lynx-search',
-          repo: 'lynx',
-          title: null,
-          status: 'working',
-          since: 0,
-          sinceIsLowerBound: false,
-          progress: null,
-          agent: 'claude-code',
-          statusEpoch: 0,
-          lastReply: null,
-          question: null,
-        },
-      ],
-    }
-    const projects = service(board)
+    const projects = service({ ...emptyBoard, working: [worker()] })
 
     await projects.refresh()
     const view = projects.view()
@@ -105,12 +125,76 @@ describe('createProjectsService', () => {
       { source: 'tasks', state: 'ok', checkedAt: Date.parse('2026-12-22T00:00:00Z') },
       { source: 'waiting', state: 'ok', checkedAt: Date.parse('2026-12-22T00:00:00Z') },
     ])
-    expect(view.waiting.map((item) => item.n)).toEqual([3])
-    expect(view.lanes[0]?.cards[0]).toMatchObject({
-      title: 'Add search',
-      waiting: [3],
-      worker: { address: 't9', status: 'working' },
+    expect(view.cards).toMatchObject([
+      { title: 'Add search', stage: 'review', waiting: [3], worker: { address: 't9' } },
+    ])
+  })
+
+  it('reads the git and process facts of every live worker on refresh', async () => {
+    const facts: WorkerFacts = { address: 't9', cwd: '/w/lynx', pid: 7, stage: null }
+    const projects = service(
+      { ...emptyBoard, working: [worker()] },
+      undefined,
+      undefined,
+      undefined,
+      {
+        workers: [facts],
+        local: () => ({
+          git: { head: 's', clean: true, pushed: null },
+          activity: 'checks',
+          kept: false,
+        }),
+      }
+    )
+
+    await projects.refresh()
+
+    expect(projects.refreshed).toEqual([[facts]])
+    expect(projects.view().cards).toMatchObject([
+      { stage: 'test', pill: { text: 'checks running' } },
+    ])
+  })
+
+  it('shows tickets and says which repos wait on CI', async () => {
+    const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW })
+    await tickets.load()
+    await tickets.add({
+      title: 'Lanes',
+      project: 'meerkat',
+      status: 'review',
+      session: null,
+      link: null,
     })
+    const pushed = (): LocalFacts => ({
+      git: { head: 's', clean: true, pushed: 's' },
+      activity: null,
+      kept: false,
+    })
+    const projects = service(
+      { ...emptyBoard, working: [worker()] },
+      undefined,
+      undefined,
+      undefined,
+      {
+        tickets,
+        local: pushed,
+      }
+    )
+
+    expect(projects.view().cards.map((card) => [card.id, card.stage])).toEqual([
+      ['session:t9', 'test'],
+      ['ticket:k1', 'review'],
+    ])
+    expect(projects.watchedRepos()).toEqual(new Set(['lynx']))
+  })
+
+  it('reports a broken tickets file', async () => {
+    await writeFile(join(dir, 'tickets.json'), 'nope')
+    const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW })
+    await tickets.load()
+    const projects = service(emptyBoard, undefined, undefined, undefined, { tickets })
+
+    expect(projects.view().sources[2]).toMatchObject({ source: 'tickets', state: 'invalid' })
   })
 
   it('keeps the last good waiting list and reports the error when WAITING.json breaks', async () => {
@@ -123,7 +207,7 @@ describe('createProjectsService', () => {
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.waiting.map((item) => item.n)).toEqual([3])
+    expect(view.cards.map((card) => card.id)).toEqual(['waiting:3'])
     expect(view.sources[1]).toEqual({
       source: 'waiting',
       state: 'invalid',
@@ -141,7 +225,7 @@ describe('createProjectsService', () => {
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.lanes.map((lane) => lane.repo)).toEqual(['lynx'])
+    expect(view.cards.map((card) => card.repo)).toEqual(['lynx'])
     expect(view.sources[0]).toEqual({
       source: 'tasks',
       state: 'invalid',
@@ -158,26 +242,12 @@ describe('createProjectsService', () => {
     await git('init', '-q', '-b', 'main')
     await git('commit', '-q', '--allow-empty', '-m', 'start')
     await git('worktree', 'add', '-q', join(dir, 'lynx-feature-x'), '-b', 'feature-x')
-    const worker: Card = {
-      address: 't5',
-      where: null,
-      name: 'feature-x',
-      repo: 'lynx-feature-x',
-      title: null,
-      status: 'working',
-      since: 0,
-      sinceIsLowerBound: false,
-      progress: null,
-      agent: 'claude-code',
-      statusEpoch: 0,
-      lastReply: null,
-      question: null,
-    }
-    const projects = service({ ...emptyBoard, working: [worker] })
+    const feature = worker({ address: 't5', name: 'feature-x', repo: 'lynx-feature-x' })
+    const projects = service({ ...emptyBoard, working: [feature] })
 
     await projects.refresh()
 
-    expect(projects.view().lanes.map((lane) => lane.repo)).toEqual(['lynx'])
+    expect(projects.view().cards.map((card) => card.repo)).toEqual(['lynx'])
   })
 
   it('uses the last good GitHub snapshot and reports why GitHub is unreachable', async () => {
@@ -194,8 +264,7 @@ describe('createProjectsService', () => {
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.quiet).toEqual(['heron'])
-    expect(view.sources[2]).toEqual({
+    expect(view.sources[3]).toEqual({
       source: 'github',
       state: 'unreachable',
       error: 'HTTP 502',
@@ -212,7 +281,7 @@ describe('createProjectsService', () => {
 
     await projects.refresh()
 
-    expect(projects.view().sources[2]).toEqual({ source: 'github', state: 'ok', checkedAt: 88 })
+    expect(projects.view().sources[3]).toEqual({ source: 'github', state: 'ok', checkedAt: 88 })
   })
 })
 
@@ -241,7 +310,12 @@ describe('the timeline view', () => {
     await writeFile(join(dir, 'TASKS.md'), TASKS)
     const projects = service(emptyBoard, { state: 'loading' }, 'connected', {
       state: 'ok',
-      events: new Map([['heron', { landings: [], deploys: [deploy], commits: [], pending: [] }]]),
+      events: new Map([
+        [
+          'heron',
+          { landings: [], deploys: [deploy], commits: [], pending: [], passed: [], failed: [] },
+        ],
+      ]),
       checkedAt: 99,
     })
 
@@ -263,7 +337,12 @@ describe('the timeline view', () => {
   it('keeps the last events and reports why GitHub is unreachable', () => {
     const timeline = service(emptyBoard, { state: 'loading' }, 'connected', {
       state: 'unreachable',
-      events: new Map([['heron', { landings: [], deploys: [deploy], commits: [], pending: [] }]]),
+      events: new Map([
+        [
+          'heron',
+          { landings: [], deploys: [deploy], commits: [], pending: [], passed: [], failed: [] },
+        ],
+      ]),
       error: 'heron: HTTP 502',
       checkedAt: 55,
     }).timeline()
@@ -306,7 +385,17 @@ describe('the deploys view', () => {
     const view = service(emptyBoard, { state: 'loading' }, 'connected', {
       state: 'ok',
       events: new Map([
-        ['heron', { landings: [], deploys: [deploy], commits: [commit], pending: [] }],
+        [
+          'heron',
+          {
+            landings: [],
+            deploys: [deploy],
+            commits: [commit],
+            pending: [],
+            passed: [],
+            failed: [],
+          },
+        ],
       ]),
       checkedAt: 99,
     }).deploys()

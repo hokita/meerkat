@@ -8,8 +8,5 @@ function withoutSessionTitle(card: ProjectCard): ProjectCard {
 }
 
 export function remoteView(view: ProjectsView): ProjectsView {
-  return {
-    ...view,
-    lanes: view.lanes.map((lane) => ({ ...lane, cards: lane.cards.map(withoutSessionTitle) })),
-  }
+  return { ...view, cards: view.cards.map(withoutSessionTitle) }
 }

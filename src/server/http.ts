@@ -1,11 +1,14 @@
 import { readFile, stat } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
-import { checkReplyRequest } from './guard.js'
+import { checkReplyRequest, checkTicketRequest } from './guard.js'
 import { addressFromSegment, decodeSegment } from './address.js'
 import type { HcClient } from './hc/client.js'
 import { remoteView } from './projects/remote-view.js'
 import type { ProjectsService } from './projects/service.js'
+import { streamProjects } from './projects-stream.js'
+import type { TicketStore } from './tickets/store.js'
+import { listTickets, writeTicket, type TicketAnswer } from './tickets/routes.js'
 import type { ReplySender } from './hc/reply-sender.js'
 import { readPrompt } from './read-prompt.js'
 import { createReplyMemory, serveReply, type ReplyDeps } from './reply.js'
@@ -19,10 +22,12 @@ export interface HttpServerOptions {
   client: HcClient
   sender: ReplySender
   projects: Pick<ProjectsService, 'view' | 'timeline' | 'deploys'>
+  tickets: Pick<TicketStore, 'current' | 'add' | 'update' | 'remove'>
   port: number
   token: string
   staticDir: string
   heartbeatMs?: number
+  projectsTickMs?: number
   remoteHost?: string
   remoteName?: string
 }
@@ -37,6 +42,10 @@ export class PortInUseError extends Error {
 }
 
 const DEFAULT_HEARTBEAT_MS = 15000
+const DEFAULT_PROJECTS_TICK_MS = 1000
+const PROJECTS_EVENTS = '/api/projects/events'
+const TICKETS = '/api/tickets'
+const TICKET_ROUTE = /^\/api\/tickets\/([^/]+)$/
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 const TOKEN_META = /<meta name="meerkat-token" content="[^"]*"/
 const ACCESS_META = /<meta name="meerkat-access" content="[^"]*"/
@@ -219,6 +228,30 @@ const GUARD_REFUSALS = {
   unsupported_media: { status: 415, error: 'unsupported_media' },
 } as const
 
+function sendAnswer(res: http.ServerResponse, answer: TicketAnswer): void {
+  if (answer.body === null) {
+    res.writeHead(answer.status, baseHeaders('text/plain; charset=utf-8'))
+    res.end()
+    return
+  }
+  sendJson(res, answer.status, answer.body)
+}
+
+async function serveTicketWrite(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  id: string | null,
+  opts: HttpServerOptions
+): Promise<void> {
+  const guard = checkTicketRequest(req, opts.token, opts.port)
+  if (guard !== 'ok') {
+    const refusal = GUARD_REFUSALS[guard]
+    sendJson(res, refusal.status, { error: refusal.error })
+    return
+  }
+  sendAnswer(res, await writeTicket(opts.tickets, req.method ?? 'GET', id, req))
+}
+
 async function postReply(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -238,6 +271,15 @@ async function postReply(
 
 export function createHttpServer(opts: HttpServerOptions): http.Server {
   const heartbeatMs = opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS
+  const projectsStream = (res: http.ServerResponse, view: () => unknown): void => {
+    res.writeHead(200, baseHeaders('text/event-stream; charset=utf-8', 'no-cache'))
+    streamProjects(res, {
+      view,
+      onChange: (listener) => opts.supervisor.onChange(listener),
+      tickMs: opts.projectsTickMs ?? DEFAULT_PROJECTS_TICK_MS,
+      heartbeatMs,
+    })
+  }
   const replyDeps: ReplyDeps = {
     supervisor: opts.supervisor,
     read: (address) => readPrompt(opts, address),
@@ -267,10 +309,13 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
   ): Promise<void> {
     const api = pathname === '/api' || pathname.startsWith('/api/')
     const readOnlyApi = readOnlyApis[pathname]
-    if (api && (readOnlyApi === undefined || req.method !== 'GET')) {
+    const stream = pathname === PROJECTS_EVENTS
+    if (api && ((readOnlyApi === undefined && !stream) || req.method !== 'GET')) {
       sendJson(res, 403, { error: 'forbidden' })
     } else if (req.method !== 'GET') {
       sendText(res, 405, 'Method Not Allowed', { Allow: 'GET' })
+    } else if (stream) {
+      projectsStream(res, () => remoteView(opts.projects.view()))
     } else if (readOnlyApi !== undefined) {
       sendJson(res, 200, readOnlyApi())
     } else {
@@ -288,6 +333,15 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
       await routeReadOnly(req, res, pathname)
       return
     }
+    const ticket = TICKET_ROUTE.exec(pathname)
+    if (pathname === TICKETS && req.method === 'GET') {
+      sendAnswer(res, listTickets(opts.tickets))
+      return
+    }
+    if (pathname === TICKETS || ticket !== null) {
+      await serveTicketWrite(req, res, ticket === null ? null : (ticket[1] ?? ''), opts)
+      return
+    }
     const reply = REPLY_ROUTE.exec(pathname)
     if (reply !== null && req.method === 'POST') {
       await postReply(req, res, reply[1] ?? '', opts, replyDeps)
@@ -299,6 +353,10 @@ export function createHttpServer(opts: HttpServerOptions): http.Server {
     }
     if (pathname === '/api/events') {
       serveEvents(res, opts.supervisor, heartbeatMs)
+      return
+    }
+    if (pathname === PROJECTS_EVENTS) {
+      projectsStream(res, () => opts.projects.view())
       return
     }
     if (pathname === '/api/projects') {

@@ -27,6 +27,8 @@ function agent(address: string, status: AgentStatus, extra: Partial<HcAgent> = {
     title: null,
     cwd: '/Users/u/ghq/github.com/example/pigeon',
     where: 'pigeon / 1',
+    pid: null,
+    stage: null,
     ...extra,
   }
 }

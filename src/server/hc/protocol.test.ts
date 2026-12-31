@@ -70,8 +70,19 @@ describe('parseListResponse', () => {
         title: 'Fix the login bug',
         cwd: '/Users/u/ghq/github.com/example/now',
         where: 'app / 1',
+        pid: 1,
+        stage: null,
       },
     ])
+  })
+
+  it('reads the stage label and keeps only known stages', () => {
+    const stageOf = (stage: unknown) =>
+      parseListResponse(listLine([terminal({ labels: { where: 'app / 1', stage } })]))[0]?.stage
+    expect(stageOf('review')).toBe('review')
+    expect(stageOf('done')).toBe('done')
+    expect(stageOf('shipping')).toBeNull()
+    expect(stageOf('')).toBeNull()
   })
 
   it('keeps the name, falls back to the launch folder and treats an empty title as none', () => {
@@ -83,6 +94,8 @@ describe('parseListResponse', () => {
       cwd: '/Users/u/ghq/github.com/example/launch',
       title: null,
       where: null,
+      pid: null,
+      stage: null,
     })
   })
 

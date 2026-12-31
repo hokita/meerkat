@@ -1,7 +1,12 @@
 import type { SourceState } from '../shared/projects'
 import { sourceProblem } from './projectLabels'
 
-const SOURCE_NAMES = { tasks: 'TASKS.md', waiting: 'WAITING.json', github: 'GitHub' } as const
+const SOURCE_NAMES = {
+  tasks: 'TASKS.md',
+  waiting: 'WAITING.json',
+  tickets: 'tickets.json',
+  github: 'GitHub',
+} as const
 
 export function readTimes(sources: readonly SourceState[], clock: (ms: number) => string): string {
   return sources

@@ -1,3 +1,4 @@
+import type { Stage } from '../shared/projects.js'
 import type { BoardView, Card, HerdrConnection } from '../shared/types.js'
 import {
   applyProgress,
@@ -12,13 +13,26 @@ import {
   type BoardState,
 } from './board.js'
 import type { HcClient } from './hc/client.js'
+import type { HcAgent } from './hc/protocol.js'
 import { createHcSession } from './hc-session.js'
 import { createProgressPoller } from './progress-poller.js'
 import { readProgress } from './progress.js'
 
+export interface WorkerFacts {
+  address: string
+  cwd: string
+  pid: number | null
+  stage: Stage | null
+}
+
 export interface SupervisorState {
   herdr: HerdrConnection
   board: BoardView
+  workers: WorkerFacts[]
+}
+
+function workerFacts({ address, cwd, pid, stage }: HcAgent): WorkerFacts {
+  return { address, cwd, pid, stage }
 }
 
 export interface Supervisor {
@@ -51,7 +65,8 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
 
   let board: BoardState = { cards: new Map(), nextEpoch: 0 }
   let herdr: HerdrConnection = 'connecting'
-  let state: SupervisorState = { herdr, board: toView(board) }
+  let workers: WorkerFacts[] = []
+  let state: SupervisorState = { herdr, board: toView(board), workers }
   let serialized = JSON.stringify(state)
   const listeners = new Set<(state: SupervisorState) => void>()
 
@@ -73,7 +88,7 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
         ? [...board.cards.values()].map((card) => ({ address: card.address, status: card.status }))
         : []
     )
-    state = { herdr, board: toView(board) }
+    state = { herdr, board: toView(board), workers }
     const next = JSON.stringify(state)
     if (next === serialized) return
     serialized = next
@@ -103,6 +118,7 @@ export function createSupervisor(opts: SupervisorOptions): Supervisor {
         home
       )
       observationGap = false
+      workers = agents.map(workerFacts)
       for (const status of received) board = applyStatusEvent(board, status, status.receivedAt)
       herdr = 'connected'
       board = expireReplies(board, now())

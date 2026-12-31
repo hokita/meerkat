@@ -1,4 +1,6 @@
-import type { APIRequestContext, Locator } from '@playwright/test'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
 import { fakeTerminal } from '../test-support/fake-hc.js'
 
@@ -65,16 +67,15 @@ const GITHUB = JSON.stringify({
   },
 })
 
+const WORKER = fakeTerminal({
+  address: 't3',
+  name: 'lynx-search',
+  status: { app: 'claude-code', state: 'working' },
+  foreground: null,
+})
+
 test.use({
-  initialCore: {
-    terminals: [
-      fakeTerminal({
-        address: 't3',
-        name: 'lynx-search',
-        status: { app: 'claude-code', state: 'working' },
-      }),
-    ],
-  },
+  initialCore: { terminals: [WORKER] },
   orchFiles: { 'TASKS.md': TASKS, 'WAITING.json': WAITING },
   githubBody: GITHUB,
 })
@@ -89,7 +90,25 @@ async function githubRead(request: APIRequestContext, meerkat: Meerkat): Promise
     .toBe(true)
 }
 
-test('opens on the projects board with waiting items and a lane per repo', async ({
+function lane(page: Page, name: RegExp): Locator {
+  return page.getByRole('region', { name })
+}
+
+const TODO = /^To do \d+$/
+const DEV = /^In development \d+$/
+const TEST = /^Test \d+$/
+const REVIEW = /^Review \d+$/
+const DONE = /^Done \d+$/
+
+async function markPage(page: Page): Promise<void> {
+  await page.evaluate('window.meerkatNoReload = true')
+}
+
+async function stillSamePage(page: Page): Promise<void> {
+  expect(await page.evaluate('window.meerkatNoReload === true')).toBe(true)
+}
+
+test('opens on five stage lanes with each card where its work is', async ({
   page,
   request,
   meerkat,
@@ -98,25 +117,111 @@ test('opens on the projects board with waiting items and a lane per repo', async
   await page.goto(meerkat.baseURL)
 
   await expect(page.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page')
-  const waiting = page.getByRole('region', { name: '1 waiting for you' })
-  await expect(waiting.getByRole('listitem')).toHaveText('12heronPick a map stylePlan')
-  const lynx = page.getByRole('region', { name: 'lynx', exact: true })
-  const review = lynx.getByRole('group', { name: 'In review' })
-  await expect(review.getByText('Add search')).toBeVisible()
-  await expect(review.getByRole('link', { name: '#7 waiting for Codex' })).toBeVisible()
-  const heron = page.getByRole('region', { name: 'heron', exact: true })
-  await expect(
-    heron.getByRole('group', { name: 'Planned' }).getByText('needs you 12')
-  ).toBeVisible()
+  const dev = lane(page, DEV)
+  await expect(dev.getByText('Add search')).toBeVisible()
+  await expect(dev.getByRole('button', { name: 't3 working' })).toBeVisible()
+  const review = lane(page, REVIEW)
+  await expect(review.getByText('Plan the heron map')).toBeVisible()
+  await expect(review.getByText('needs you 12')).toBeVisible()
+  await expect(lane(page, TODO)).toBeVisible()
+  await expect(lane(page, TEST)).toBeVisible()
+  await expect(lane(page, DONE)).toBeVisible()
 })
 
-test('puts the status on each card on a phone', async ({ page, request, meerkat }) => {
+test('moves a card when its worker is labelled, without a reload', async ({ page, meerkat }) => {
+  await page.goto(meerkat.baseURL)
+  await expect(lane(page, DEV).getByText('Add search')).toBeVisible()
+  await markPage(page)
+
+  meerkat.fake.setTerminals([{ ...WORKER, labels: { ...WORKER.labels, stage: 'review' } }])
+  meerkat.fake.pushEvent('labels', 't3')
+
+  await expect(lane(page, REVIEW).getByText('Add search')).toBeVisible()
+  await expect(lane(page, REVIEW).getByText('set by label')).toBeVisible()
+  await stillSamePage(page)
+})
+
+test('shows a new waiting item as soon as WAITING.json changes, without a reload', async ({
+  page,
+  meerkat,
+}) => {
+  await page.goto(meerkat.baseURL)
+  await expect(lane(page, REVIEW).getByText('Plan the heron map')).toBeVisible()
+  await markPage(page)
+
+  const items = [...JSON.parse(WAITING).items, { n: 13, text: 'Rotate the lynx key', repo: 'lynx' }]
+  await writeFile(join(meerkat.orchDir, 'WAITING.json'), JSON.stringify({ items }))
+
+  await expect(lane(page, TODO).getByText('Rotate the lynx key')).toBeVisible()
+  await stillSamePage(page)
+})
+
+test('creates and moves tickets from the CLI, live on the page', async ({ page, meerkat }) => {
+  await page.goto(meerkat.baseURL)
+  await expect(lane(page, DEV).getByText('Add search')).toBeVisible()
+  await markPage(page)
+
+  const added = await meerkat.cli([
+    'ticket',
+    'add',
+    'Search ranking',
+    '--project',
+    'lynx',
+    '--session',
+    'lynx-search',
+    '--status',
+    'dev',
+  ])
+  expect(added).toEqual({ code: 0, stdout: 'k1\n', stderr: '' })
+  const dev = lane(page, DEV)
+  await expect(dev.getByText('Search ranking')).toBeVisible()
+  await expect(dev.getByRole('button', { name: 't3 working' })).toBeVisible()
+  await expect(page.getByText('Add search')).toHaveCount(0)
+
+  expect(await meerkat.cli(['ticket', 'move', 'k1', 'test'])).toMatchObject({ code: 0 })
+  await expect(lane(page, TEST).getByText('Search ranking')).toBeVisible()
+
+  expect(await meerkat.cli(['ticket', 'move', 'k9', 'done'])).toEqual({
+    code: 1,
+    stdout: '',
+    stderr: 'meerkat: no ticket k9\n',
+  })
+  await stillSamePage(page)
+})
+
+test('drags a worker card to another lane and moves it back from its menu', async ({
+  page,
+  meerkat,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(meerkat.baseURL)
+  const card = page.getByRole('listitem').filter({ hasText: 'Add search' })
+  await expect(lane(page, DEV).getByText('Add search')).toBeVisible()
+
+  await card.dragTo(lane(page, TEST))
+
+  await expect(lane(page, TEST).getByText('Add search')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Move Add search to' }).selectOption('review')
+  await expect(lane(page, REVIEW).getByText('Add search')).toBeVisible()
+  expect(await meerkat.cli(['ticket', 'list'])).toMatchObject({
+    stdout: 'k1  review  lynx  lynx-search  Add search\n',
+  })
+})
+
+test('stacks the lanes on a phone, with a bar that jumps to each', async ({ page, meerkat }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await githubRead(request, meerkat)
   await page.goto(meerkat.baseURL)
 
-  const lynx = page.getByRole('region', { name: 'lynx', exact: true })
-  await expect(lynx.getByText('In review', { exact: true })).toBeVisible()
+  const bar = page.getByRole('navigation', { name: 'Lanes' })
+  await expect(bar.getByRole('button')).toHaveText([
+    'To do 0',
+    'In development 1',
+    'Test 0',
+    'Review 1',
+    'Done 0',
+  ])
+  await bar.getByRole('button', { name: 'Review 1' }).click()
+  await expect(lane(page, REVIEW).getByText('Plan the heron map')).toBeInViewport()
   const width = await page.evaluate('document.documentElement.scrollWidth')
   expect(width).toBeLessThanOrEqual(390)
 })
@@ -133,12 +238,12 @@ test('opens a worker session from its chip and comes back with the tab', async (
   await expect(page.getByRole('region', { name: 'Session lynx-search' })).toBeVisible()
   await page.getByRole('link', { name: 'Projects' }).click()
   await expect(page).toHaveURL(`${meerkat.baseURL}/`)
-  await expect(page.getByRole('region', { name: 'lynx', exact: true })).toBeVisible()
+  await expect(lane(page, DEV)).toBeVisible()
 })
 
 test('warns on the projects board when Herdr is down', async ({ page, meerkat }) => {
   await page.goto(meerkat.baseURL)
-  await expect(page.getByRole('region', { name: 'lynx', exact: true })).toBeVisible()
+  await expect(lane(page, DEV).getByText('Add search')).toBeVisible()
 
   await meerkat.fake.stop()
 
@@ -153,7 +258,7 @@ test('back from the projects tab returns to the open session', async ({ page, me
   await expect(page.getByRole('region', { name: 'Session lynx-search' })).toBeVisible()
 
   await page.getByRole('link', { name: 'Projects' }).click()
-  await expect(page.getByRole('region', { name: 'lynx', exact: true })).toBeVisible()
+  await expect(lane(page, DEV)).toBeVisible()
   await page.goBack()
 
   await expect(page).toHaveURL(/\?view=sessions&s=t3$/)
@@ -186,7 +291,7 @@ test.describe('a waiting item with a long URL', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(meerkat.baseURL)
 
-    const card = page.getByRole('region', { name: '1 waiting for you' })
+    const card = lane(page, TODO).getByRole('listitem')
     const text = card.getByText(/switchbot-token/)
     await expect(text).toBeVisible()
     expect(await rightEdge(text)).toBeLessThanOrEqual(await rightEdge(card))

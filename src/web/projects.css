@@ -20,7 +20,8 @@
 .tabs a:focus-visible,
 .project-chips a:focus-visible,
 .project-chips button:focus-visible,
-.waiting-list a:focus-visible {
+.lane-bar button:focus-visible,
+.move-menu:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -31,8 +32,9 @@
 
 .projects {
   display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   align-content: start;
-  gap: 20px;
+  gap: 12px;
   padding: 16px;
   overflow-y: auto;
 }
@@ -49,81 +51,46 @@
 
 .projects h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 650;
 }
 
-.waiting-list {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.waiting-list h2 {
-  padding: 12px 16px 4px;
-}
-
-.waiting-list ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.waiting-list li {
-  display: grid;
-  grid-template-columns: 3em 9em minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 4px 12px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border);
-}
-
-.waiting-list li:first-child {
-  border-top: 0;
-}
-
-.waiting-number {
-  font-weight: 700;
+.stage-count {
+  color: var(--muted);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
-  color: var(--attention-fg);
 }
 
-.waiting-repo {
-  color: var(--muted);
-  overflow-wrap: anywhere;
+.lane-bar {
+  display: none;
 }
 
-.waiting-text {
-  overflow-wrap: anywhere;
-}
-
-.project-column-heads,
-.project-columns {
+.stage-lanes {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
 }
 
-.project-column-heads {
-  position: sticky;
-  top: -16px;
-  z-index: 1;
-  padding: 4px 0;
-  background: var(--bg);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.lane {
-  display: grid;
-  gap: 8px;
-}
-
-.project-column {
+.stage-lane {
   display: grid;
   align-content: start;
   gap: 8px;
+  min-height: 120px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--idle-bg);
+  scroll-margin-top: 56px;
+}
+
+.stage-lane.drop-target {
+  outline: 2px dashed var(--focus);
+  outline-offset: -2px;
+}
+
+.stage-empty {
+  margin: 0;
+  color: var(--muted);
 }
 
 .project-cards {
@@ -143,16 +110,46 @@
   border-radius: var(--radius);
 }
 
+.project-card[draggable='true'] {
+  cursor: grab;
+}
+
+.project-card-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .project-card-title {
   margin: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
+.move-menu {
+  flex: none;
+  max-width: 8.5em;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+}
+
 .project-chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
+}
+
+.project-repo {
+  margin-right: 4px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .pill-idle {
@@ -160,9 +157,18 @@
   color: var(--idle-fg);
 }
 
+.pill-attention {
+  background: var(--attention-bg);
+  color: var(--attention-fg);
+}
+
+.pill-bad {
+  background: var(--attention-bg);
+  color: var(--bad);
+}
+
 .project-chips a,
-.project-chips button,
-.waiting-list a {
+.project-chips button {
   padding: 3px 10px;
   border: 0;
   font-family: inherit;
@@ -170,13 +176,7 @@
   cursor: pointer;
 }
 
-.project-status {
-  display: none;
-}
-
 .projects-footer {
-  display: grid;
-  gap: 4px;
   color: var(--muted);
 }
 
@@ -185,27 +185,35 @@
 }
 
 @media (max-width: 899px) {
-  .project-column-heads,
-  .empty-column {
-    display: none;
+  .lane-bar {
+    position: sticky;
+    top: -16px;
+    z-index: 1;
+    display: flex;
+    gap: 4px;
+    margin: 0 -16px;
+    padding: 8px 16px;
+    overflow-x: auto;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
   }
 
-  .project-columns {
+  .lane-bar button {
+    flex: none;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .stage-lanes {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .project-status {
-    display: inline;
-  }
-
-  .waiting-list li {
-    grid-template-columns: 2.5em minmax(0, 1fr);
-  }
-
-  .waiting-repo,
-  .waiting-text,
-  .waiting-list li a {
-    grid-column: 2;
-    justify-self: start;
+  .stage-lane {
+    min-height: 0;
   }
 }

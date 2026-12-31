@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -6,8 +7,12 @@ import { createToken } from './guard.js'
 import { createHcClient } from './hc/client.js'
 import { createReplySender } from './hc/reply-sender.js'
 import { createHttpServer, listen } from './http.js'
+import { readGitFacts } from './projects/git-state.js'
 import { createGithubSource, runGhGraphql } from './projects/github-source.js'
+import { createLocalWork } from './projects/local-work.js'
+import { readProcesses } from './projects/processes.js'
 import { createProjectsService } from './projects/service.js'
+import { createTicketStore } from './tickets/store.js'
 import { createGhEvents } from './timeline/github-events.js'
 import { createTimelineSource, repoListing } from './timeline/source.js'
 import { createSupervisor } from './supervisor.js'
@@ -20,11 +25,15 @@ export interface MeerkatConfig {
   tailnetHost: string | null
   tailnetName: string | null
   staticDir: string
+  stateDir: string
 }
 
 const DEFAULT_PORT = 4321
-const PROJECTS_REFRESH_MS = 5000
+const PROJECTS_REFRESH_MS = 2000
 const GITHUB_REFRESH_MS = 60_000
+const TIMELINE_REFRESH_MS = 15_000
+const PRIVATE_DIR_MODE = 0o700
+const PRIVATE_FILE_MODE = 0o600
 const PLAIN_PORT = /^[1-9][0-9]{0,4}$/
 const IPV4 = /^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/
 const TAILSCALE_FIRST_OCTET = 100
@@ -79,7 +88,15 @@ export function readConfig(env: NodeJS.ProcessEnv, home: string): MeerkatConfig 
     tailnetHost,
     tailnetName: parseTailnetName(env.MEERKAT_TAILNET_NAME, tailnetHost),
     staticDir: fileURLToPath(new URL('../web', import.meta.url)),
+    stateDir: env.MEERKAT_STATE_DIR ?? path.join(home, '.local', 'state', 'meerkat'),
   }
+}
+
+async function writeTokenFile(stateDir: string, token: string): Promise<void> {
+  await mkdir(stateDir, { recursive: true, mode: PRIVATE_DIR_MODE })
+  const file = path.join(stateDir, 'token')
+  await writeFile(file, `${token}\n`, { mode: PRIVATE_FILE_MODE })
+  await chmod(file, PRIVATE_FILE_MODE)
 }
 
 export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
@@ -89,24 +106,35 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const github = createGithubSource({ fetch: () => runGhGraphql(config.ghCommand), now: Date.now })
   const timeline = createTimelineSource({
     repos: () => repoListing(github.current()),
+    watched: () => projects.watchedRepos(),
     fetchEvents: createGhEvents(config.ghCommand),
     now: Date.now,
   })
+  const tickets = createTicketStore({
+    path: path.join(config.stateDir, 'tickets.json'),
+    now: Date.now,
+  })
+  await tickets.load()
   const projects = createProjectsService({
     orchDir: config.orchDir,
     reposRoot: path.dirname(config.orchDir),
     herdr: () => supervisor.current(),
     github,
     timeline,
+    tickets,
+    local: createLocalWork({ readProcesses, readGit: readGitFacts }),
     now: Date.now,
   })
+  const token = createToken()
+  await writeTokenFile(config.stateDir, token)
   const serverOptions = {
     supervisor,
     client,
     sender: createReplySender({ socketPath: config.socketPath }),
     projects,
+    tickets,
     port: config.port,
-    token: createToken(),
+    token,
     staticDir: config.staticDir,
   }
   const server = createHttpServer(serverOptions)
@@ -133,9 +161,11 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   }
   void refreshGithub()
   const githubTimer = setInterval(() => void refreshGithub(), GITHUB_REFRESH_MS)
+  const timelineTimer = setInterval(() => void timeline.refresh(), TIMELINE_REFRESH_MS)
   const stopTimers = (): void => {
     clearInterval(projectsTimer)
     clearInterval(githubTimer)
+    clearInterval(timelineTimer)
   }
   try {
     await listen(server, config.port)

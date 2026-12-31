@@ -9,12 +9,15 @@ const TAILNET = '100.101.102.103'
 const sessionCard: ProjectCard = {
   id: 'session:t7',
   title: 'Reading ~/secret-notes.txt for the token',
-  status: 'in_progress',
-  reason: null,
+  stage: 'dev',
+  repo: 'lynx',
+  pill: null,
   waiting: [],
   plans: [],
   pulls: [],
   worker: { address: 't7', name: 'lynx-search', status: 'working' },
+  ticket: null,
+  link: null,
   date: null,
 }
 
@@ -28,9 +31,7 @@ const unnamedCard: ProjectCard = {
 const taskCard: ProjectCard = { ...sessionCard, id: 'task:0:lynx', title: 'Add search' }
 
 const withSessions: ProjectsView = {
-  waiting: [],
-  lanes: [{ repo: 'lynx', cards: [sessionCard, unnamedCard, taskCard] }],
-  quiet: [],
+  cards: [sessionCard, unnamedCard, taskCard],
   herdr: 'connected',
   sources: [],
 }
@@ -85,7 +86,7 @@ describe('the read-only tailnet listener', () => {
     expect(reply.body).not.toContain('Another live title')
     const view: unknown = JSON.parse(reply.body)
     expect(view).toMatchObject({
-      lanes: [{ cards: [{ title: 'lynx-search' }, { title: 't8' }, { title: 'Add search' }] }],
+      cards: [{ title: 'lynx-search' }, { title: 't8' }, { title: 'Add search' }],
     })
   })
 

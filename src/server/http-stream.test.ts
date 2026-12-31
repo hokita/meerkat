@@ -22,7 +22,7 @@ describe('GET /api/events', () => {
     expect(first.indexOf('event: connection')).toBeLessThan(first.indexOf('event: board'))
 
     const next = boardWith('t9')
-    h.stub.emit({ herdr: 'connected', board: next })
+    h.stub.emit({ herdr: 'connected', board: next, workers: [] })
     const after = await stream.until('t9')
     expect(after).toContain(`event: board\ndata: ${JSON.stringify(next)}\n\n`)
 
@@ -32,13 +32,13 @@ describe('GET /api/events', () => {
   })
 
   it('reports a disconnected Herdr on the connection event', async () => {
-    const h = await harness({ state: { herdr: 'disconnected', board: emptyBoard } })
+    const h = await harness({ state: { herdr: 'disconnected', board: emptyBoard, workers: [] } })
     const stream = await openStream(h)
     expect(await stream.until('event: board')).toContain('data: {"herdr":"disconnected"}')
   })
 
   it('reports a connecting Herdr on the connection event', async () => {
-    const h = await harness({ state: { herdr: 'connecting', board: emptyBoard } })
+    const h = await harness({ state: { herdr: 'connecting', board: emptyBoard, workers: [] } })
     const stream = await openStream(h)
     expect(await stream.until('event: board')).toContain('data: {"herdr":"connecting"}')
   })

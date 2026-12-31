@@ -81,6 +81,7 @@ describe('supervisor', () => {
     expect(supervisor.current()).toEqual({
       herdr: 'connecting',
       board: { waiting: [], done: [], working: [], idle: [] },
+      workers: [],
     })
   })
 
@@ -105,6 +106,33 @@ describe('supervisor', () => {
     expect(fake.received.filter((r) => r.method !== 'terminal.read')).toEqual([
       { method: 'events.subscribe', params: {} },
     ])
+  })
+
+  it('keeps each session folder, process and stage label, and tells listeners when a label changes', async () => {
+    const terminal = fakeTerminal({
+      address: 't1',
+      cwd: '/Users/u/ghq/github.com/hokita/lynx-fix',
+      foreground: {
+        pid: 4321,
+        name: 'claude',
+        argv: ['claude'],
+        cwd: '/Users/u/ghq/github.com/hokita/lynx-fix',
+      },
+    })
+    const fake = await startFake([terminal])
+    const supervisor = supervise(clientFor(fake))
+    supervisor.start()
+    await vi.waitFor(() => expect(supervisor.current().herdr).toBe('connected'))
+    expect(supervisor.current().workers).toEqual([
+      { address: 't1', cwd: '/Users/u/ghq/github.com/hokita/lynx-fix', pid: 4321, stage: null },
+    ])
+    const seen: SupervisorState[] = []
+    supervisor.onChange((state) => seen.push(state))
+
+    fake.setTerminals([{ ...terminal, labels: { ...terminal.labels, stage: 'review' } }])
+    fake.pushEvent('labels', 't1')
+
+    await vi.waitFor(() => expect(seen.at(-1)?.workers[0]?.stage).toBe('review'))
   })
 
   it('leaves out plain programs and finished terminals', async () => {

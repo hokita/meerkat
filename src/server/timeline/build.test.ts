@@ -22,7 +22,7 @@ function events(entries: Record<string, Partial<RepoEvents>>): Map<string, RepoE
   return new Map(
     Object.entries(entries).map(([name, value]) => [
       name,
-      { landings: [], deploys: [], commits: [], pending: [], ...value },
+      { landings: [], deploys: [], commits: [], pending: [], passed: [], failed: [], ...value },
     ])
   )
 }

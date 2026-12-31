@@ -1,12 +1,11 @@
-import type { ProjectStatus, PullChip, SourceState, WorkerChip } from '../shared/projects'
+import type { PullChip, SourceState, Stage, WorkerChip } from '../shared/projects'
 
-const STATUS_LABELS: Record<ProjectStatus, string> = {
-  planned: 'Planned',
-  in_progress: 'In progress',
-  in_review: 'In review',
-  merged: 'Merged',
-  deployed: 'Deployed',
-  blocked: 'Blocked',
+const STAGE_LABELS: Record<Stage, string> = {
+  todo: 'To do',
+  dev: 'In development',
+  test: 'Test',
+  review: 'Review',
+  done: 'Done',
 }
 
 const CODEX_LABELS = {
@@ -22,10 +21,11 @@ const DEPLOY_LABELS = {
   none: 'merged',
 } as const
 
-const FILE_NAMES = { tasks: 'TASKS.md', waiting: 'WAITING.json' } as const
+const FILE_NAMES = { tasks: 'TASKS.md', waiting: 'WAITING.json', tickets: 'tickets.json' } as const
+const KEPT = { tasks: 'tasks', waiting: 'list', tickets: 'tickets' } as const
 
-export function statusLabel(status: ProjectStatus): string {
-  return STATUS_LABELS[status]
+export function stageLabel(stage: Stage): string {
+  return STAGE_LABELS[stage]
 }
 
 function pullDetail(pull: PullChip): string | null {
@@ -62,7 +62,6 @@ export function sourceProblem(source: SourceState, clock: (ms: number) => string
       ? `TASKS.md not found at ${source.path}`
       : `No waiting list file at ${source.path}`
   }
-  const name = FILE_NAMES[source.source]
-  const kept = source.source === 'tasks' ? 'tasks' : 'list'
-  return `${name} is not valid (${source.error}) — showing the last good ${kept}`
+  const problem = `${FILE_NAMES[source.source]} is not valid (${source.error}) — showing the last good ${KEPT[source.source]}`
+  return source.source === 'tickets' ? `${problem}; moves are off until it is fixed` : problem
 }

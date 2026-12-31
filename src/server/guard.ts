@@ -44,3 +44,19 @@ export function checkReplyRequest(
   if (!tokenMatches(typeof given === 'string' ? given : undefined, token)) return 'forbidden'
   return isJson(headers['content-type']) ? 'ok' : 'unsupported_media'
 }
+
+export function checkTicketRequest(
+  req: Pick<http.IncomingMessage, 'headers'>,
+  token: string,
+  port: number
+): GuardResult {
+  const { headers } = req
+  if (headers.origin !== undefined && !originMatches(headers.origin, headers.host, port)) {
+    return 'forbidden'
+  }
+  const site = headers['sec-fetch-site']
+  if (site !== undefined && site !== 'same-origin') return 'forbidden'
+  const given = headers['x-meerkat-token']
+  if (!tokenMatches(typeof given === 'string' ? given : undefined, token)) return 'forbidden'
+  return isJson(headers['content-type']) ? 'ok' : 'unsupported_media'
+}

@@ -5,11 +5,7 @@ import type { ProjectsView } from '../shared/projects.js'
 afterEach(runCleanups)
 
 const projects: ProjectsView = {
-  waiting: [
-    { n: 3, text: 'Pick one', repo: 'lynx', task: null, pr: null, plan: null, since: null },
-  ],
-  lanes: [],
-  quiet: [],
+  cards: [],
   herdr: 'connected',
   sources: [{ source: 'tasks', state: 'ok', checkedAt: 5 }],
 }

@@ -66,6 +66,7 @@ function setup(start: Card, screens: Screens) {
       current: () => ({
         herdr: 'connected',
         board: { waiting: [], done: [], working: [], idle: [] },
+        workers: [],
       }),
       recordReply: () => undefined,
       markSent: () => undefined,

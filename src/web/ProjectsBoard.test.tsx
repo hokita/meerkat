@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { ProjectCard, ProjectsView } from '../shared/projects'
+import type { ProjectCard, ProjectsView, Stage } from '../shared/projects'
 import { ProjectsBoard } from './ProjectsBoard'
 import type { ProjectsState } from './useProjects'
 
@@ -9,240 +9,225 @@ function card(overrides: Partial<ProjectCard> = {}): ProjectCard {
   return {
     id: 'task:0:lynx',
     title: 'Add search',
-    status: 'in_review',
-    reason: null,
+    stage: 'review',
+    repo: 'lynx',
+    pill: null,
     waiting: [],
     plans: [],
     pulls: [],
     worker: null,
+    ticket: null,
+    link: null,
     date: '2026-12-20',
     ...overrides,
   }
 }
 
-function view(overrides: Partial<ProjectsView> = {}): ProjectsView {
+function view(cards: ProjectCard[], overrides: Partial<ProjectsView> = {}): ProjectsView {
   return {
-    waiting: [],
-    lanes: [{ repo: 'lynx', cards: [card()] }],
-    quiet: [],
+    cards,
     herdr: 'connected',
     sources: [
       { source: 'tasks', state: 'ok', checkedAt: 1 },
-      { source: 'waiting', state: 'ok', checkedAt: 2 },
       { source: 'github', state: 'ok', checkedAt: 3 },
     ],
     ...overrides,
   }
 }
 
-function show(projects: ProjectsState, readOnly = false) {
-  const onOpenSession = vi.fn()
-  if (readOnly) {
-    render(<ProjectsBoard projects={projects} clock={(ms) => `at ${ms}`} />)
-    return { onOpenSession }
-  }
-  render(
-    <ProjectsBoard projects={projects} onOpenSession={onOpenSession} clock={(ms) => `at ${ms}`} />
-  )
-  return { onOpenSession }
+interface ShowOptions {
+  readOnly?: boolean
+  onMove?: (card: ProjectCard, stage: Stage) => Promise<string | null>
 }
 
-describe('ProjectsBoard', () => {
-  it('shows one loading line before the first answer', () => {
-    show({ state: 'loading' })
+function show(projects: ProjectsState, options: ShowOptions = {}) {
+  const onOpenSession = vi.fn()
+  const onMove = options.onMove ?? vi.fn().mockResolvedValue(null)
+  if (options.readOnly === true) {
+    render(<ProjectsBoard projects={projects} clock={(ms) => `at ${ms}`} />)
+  } else {
+    render(
+      <ProjectsBoard
+        projects={projects}
+        onOpenSession={onOpenSession}
+        onMove={onMove}
+        clock={(ms) => `at ${ms}`}
+      />
+    )
+  }
+  return { onOpenSession, onMove }
+}
 
+function lane(name: string): HTMLElement {
+  return screen.getByRole('region', { name })
+}
+
+const worker = card({
+  id: 'session:t3',
+  title: 'lynx-fix',
+  stage: 'dev',
+  worker: { address: 't3', name: 'lynx-fix', status: 'working' },
+  pill: { text: 'checks running', tone: 'plain' },
+})
+
+describe('ProjectsBoard', () => {
+  it('shows one loading line before the first view', () => {
+    show({ state: 'loading' })
     expect(screen.getByRole('status')).toHaveTextContent('Loading projects')
   })
 
-  it('lists the waiting items with their numbers, repos and plan links', () => {
+  it('puts every card in the lane of its stage, with a count in each heading', () => {
     show({
       state: 'ok',
-      view: view({
-        waiting: [
-          {
-            n: 3,
-            text: 'Issue the token',
-            repo: 'heron',
-            task: null,
-            pr: null,
-            plan: null,
-            since: null,
-          },
-          {
-            n: 30,
-            text: 'Check the phone build',
-            repo: null,
-            task: null,
-            pr: null,
-            plan: 'https://claude.ai/artifact/P',
-            since: null,
-          },
-        ],
-      }),
+      view: view([
+        worker,
+        card(),
+        card({ id: 'waiting:2', title: 'Pick a name', stage: 'todo', repo: null }),
+      ]),
     })
 
-    const list = screen.getByRole('region', { name: '2 waiting for you' })
-    const items = within(list).getAllByRole('listitem')
-    expect(items.map((item) => item.textContent)).toEqual([
-      '3heronIssue the token',
-      '30GeneralCheck the phone buildPlan',
-    ])
-    expect(within(items[1] as HTMLElement).getByRole('link', { name: 'Plan' })).toHaveAttribute(
+    expect(within(lane('To do 1')).getByText('Pick a name')).toBeInTheDocument()
+    expect(within(lane('In development 1')).getByText('lynx-fix')).toBeInTheDocument()
+    expect(within(lane('Test 0')).queryAllByRole('listitem')).toHaveLength(0)
+    expect(within(lane('Review 1')).getByText('Add search')).toBeInTheDocument()
+    expect(within(lane('Done 0')).getByText('Nothing here')).toBeInTheDocument()
+  })
+
+  it('shows the repo, the reason pill and what waits for the user', () => {
+    show({
+      state: 'ok',
+      view: view([
+        card({
+          pill: { text: 'CI failed', tone: 'bad' },
+          waiting: [4],
+          link: 'https://claude.ai/artifact/L',
+          plans: ['https://claude.ai/artifact/P'],
+        }),
+      ]),
+    })
+    const item = within(lane('Review 1')).getByRole('listitem')
+
+    expect(within(item).getByText('lynx')).toBeInTheDocument()
+    expect(within(item).getByText('CI failed')).toHaveClass('pill-bad')
+    expect(within(item).getByText('needs you 4')).toHaveClass('pill-attention')
+    expect(within(item).getByRole('link', { name: 'Link' })).toHaveAttribute(
+      'href',
+      'https://claude.ai/artifact/L'
+    )
+    expect(within(item).getByRole('link', { name: 'Plan' })).toHaveAttribute(
       'href',
       'https://claude.ai/artifact/P'
     )
   })
 
-  it('shows a lane per repo with each card under its status', () => {
-    show({
+  it('opens the session pane from a worker chip, and names the worker without a link read-only', async () => {
+    const { onOpenSession } = show({ state: 'ok', view: view([worker]) })
+    await userEvent.click(screen.getByRole('button', { name: 't3 working' }))
+    expect(onOpenSession).toHaveBeenCalledWith('t3')
+  })
+
+  it('offers no moves on the read-only view', () => {
+    show({ state: 'ok', view: view([worker]) }, { readOnly: true })
+
+    expect(screen.getByText('t3 working').tagName).toBe('SPAN')
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByRole('listitem')).not.toHaveAttribute('draggable', 'true')
+  })
+
+  it('moves a ticket or worker card from its Move to menu', async () => {
+    const ticket = card({ id: 'ticket:k1', ticket: 'k1', title: 'Stage lanes' })
+    const { onMove } = show({
       state: 'ok',
-      view: view({
-        lanes: [
-          {
-            repo: 'lynx',
-            cards: [
-              card({
-                waiting: [3],
-                reason: 'deploy failed',
-                status: 'blocked',
-                plans: ['https://claude.ai/artifact/P'],
-                pulls: [
-                  {
-                    url: 'https://github.com/hokita/lynx/pull/7',
-                    number: 7,
-                    state: 'merged',
-                    draft: false,
-                    codex: null,
-                    ci: 'passing',
-                    deploy: 'failed',
-                  },
-                ],
-              }),
-            ],
-          },
-          { repo: null, cards: [card({ id: 'task:1:', title: 'Audit all', status: 'planned' })] },
-        ],
-      }),
+      view: view([ticket, worker, card({ id: 'pull:x', title: 'PR' })]),
     })
 
-    const lynx = screen.getByRole('region', { name: 'lynx' })
-    const blocked = within(lynx).getByRole('group', { name: 'Blocked' })
-    expect(within(blocked).getByText('Add search')).toBeInTheDocument()
-    expect(within(blocked).getByText('needs you 3')).toBeInTheDocument()
-    expect(within(blocked).getByText('deploy failed')).toBeInTheDocument()
-    expect(within(blocked).getByRole('link', { name: '#7 deploy failed' })).toHaveAttribute(
-      'href',
-      'https://github.com/hokita/lynx/pull/7'
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Move Stage lanes to' }),
+      'done'
     )
-    expect(within(blocked).getByRole('link', { name: 'Plan' })).toBeInTheDocument()
-    const general = screen.getByRole('region', { name: 'General' })
-    expect(within(general).getByRole('group', { name: 'Planned' })).toHaveTextContent('Audit all')
+
+    expect(onMove).toHaveBeenCalledWith(ticket, 'done')
+    expect(screen.getByRole('combobox', { name: 'Move lynx-fix to' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Move PR to' })).toBeNull()
   })
 
-  it('opens the session pane from a worker chip', async () => {
-    const { onOpenSession } = show({
-      state: 'ok',
-      view: view({
-        lanes: [
-          {
-            repo: 'lynx',
-            cards: [card({ worker: { address: 't4', name: 'x', status: 'working' } })],
-          },
-        ],
-      }),
-    })
+  it('moves a card dropped on another lane', () => {
+    const { onMove } = show({ state: 'ok', view: view([worker]) })
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
 
-    await userEvent.click(screen.getByRole('button', { name: 't4 working' }))
+    fireEvent.dragStart(screen.getByRole('listitem'), { dataTransfer })
+    fireEvent.dragOver(lane('Test 0'), { dataTransfer })
+    fireEvent.drop(lane('Test 0'), { dataTransfer })
 
-    expect(onOpenSession).toHaveBeenCalledWith('t4')
+    expect(onMove).toHaveBeenCalledWith(worker, 'test')
   })
 
-  it('names the worker without a link when sessions cannot be opened', () => {
+  it('ignores a drop on the lane the card is already in', () => {
+    const { onMove } = show({ state: 'ok', view: view([worker]) })
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
+
+    fireEvent.dragStart(screen.getByRole('listitem'), { dataTransfer })
+    fireEvent.drop(lane('In development 1'), { dataTransfer })
+
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
+  it('says why a move failed', async () => {
     show(
-      {
-        state: 'ok',
-        view: view({
-          lanes: [
-            {
-              repo: 'lynx',
-              cards: [card({ worker: { address: 't4', name: 'x', status: 'working' } })],
-            },
-          ],
-        }),
-      },
-      true
+      { state: 'ok', view: view([worker]) },
+      { onMove: vi.fn().mockResolvedValue('Could not move lynx-fix: Meerkat is not reachable') }
     )
 
-    expect(screen.queryByRole('button', { name: 't4 working' })).toBeNull()
-    expect(screen.getByText('t4 working')).toBeInTheDocument()
-  })
-
-  it('marks a blocked worker as needing attention', () => {
-    show({
-      state: 'ok',
-      view: view({
-        lanes: [
-          {
-            repo: 'lynx',
-            cards: [card({ worker: { address: 't4', name: 'x', status: 'blocked' } })],
-          },
-        ],
-      }),
-    })
-
-    expect(screen.getByRole('button', { name: 't4 blocked' })).toHaveClass('pill-error')
-  })
-
-  it('shows three merged or deployed cards per column until asked for the rest', async () => {
-    const deployed = Array.from({ length: 5 }, (_, i) =>
-      card({ id: `pull:${i}`, title: `Shipped ${i}`, status: 'deployed' })
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Move lynx-fix to' }),
+      'review'
     )
-    show({ state: 'ok', view: view({ lanes: [{ repo: 'lynx', cards: deployed }] }) })
-    const column = screen.getByRole('group', { name: 'Deployed' })
-    expect(within(column).getAllByText(/^Shipped/)).toHaveLength(3)
 
-    await userEvent.click(within(column).getByRole('button', { name: 'Show 2 more' }))
-
-    expect(within(column).getAllByText(/^Shipped/)).toHaveLength(5)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not move lynx-fix: Meerkat is not reachable'
+    )
   })
 
-  it('reports sources that are missing, invalid or unreachable', () => {
+  it('jumps to a lane from the lane bar', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    show({ state: 'ok', view: view([worker]) })
+
+    await userEvent.click(screen.getByRole('button', { name: 'In development 1' }))
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows five done cards until asked for the rest', async () => {
+    const done = Array.from({ length: 7 }, (_, i) =>
+      card({ id: `pull:${i}`, title: `Done ${i}`, stage: 'done' })
+    )
+    show({ state: 'ok', view: view(done) })
+
+    expect(within(lane('Done 7')).getAllByRole('listitem')).toHaveLength(5)
+    await userEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+    expect(within(lane('Done 7')).getAllByRole('listitem')).toHaveLength(7)
+  })
+
+  it('reports sources that are missing or broken, and when each was read', () => {
     show({
       state: 'ok',
-      view: view({
+      view: view([], {
         sources: [
-          { source: 'tasks', state: 'missing', path: '/o/TASKS.md' },
-          { source: 'waiting', state: 'ok', checkedAt: 2 },
-          { source: 'github', state: 'unreachable', error: 'HTTP 502', checkedAt: 9 },
+          { source: 'tasks', state: 'ok', checkedAt: 1 },
+          { source: 'tickets', state: 'invalid', error: 'not JSON' },
         ],
       }),
     })
 
-    expect(screen.getAllByRole('status').map((banner) => banner.textContent)).toEqual([
-      'TASKS.md not found at /o/TASKS.md',
-      'GitHub not reachable (HTTP 502) — showing data from at 9',
-    ])
+    expect(screen.getByText(/tickets.json is not valid \(not JSON\)/)).toBeInTheDocument()
+    expect(screen.getByText('TASKS.md read at 1')).toBeInTheDocument()
   })
 
-  it('says when each source was last read and which repos are quiet', () => {
-    show({ state: 'ok', view: view({ quiet: ['heron', 'otter'] }) })
+  it('keeps the last view under a banner when the stream is lost', () => {
+    show({ state: 'lost', view: view([worker]) })
 
-    expect(screen.getByText('Nothing open: heron, otter')).toBeInTheDocument()
-    expect(
-      screen.getByText('TASKS.md read at 1 · WAITING.json read at 2 · GitHub read at 3')
-    ).toBeInTheDocument()
-  })
-
-  it('says so when there is nothing to show', () => {
-    show({ state: 'ok', view: view({ lanes: [] }) })
-
-    expect(screen.getByText('No active tasks, pull requests or workers')).toBeInTheDocument()
-  })
-
-  it('keeps the last view under a banner when the server is lost', () => {
-    show({ state: 'lost', view: view() })
-
-    expect(screen.getByRole('status')).toHaveTextContent('Meerkat server not reachable — retrying')
-    expect(screen.getByText('Add search')).toBeInTheDocument()
+    expect(screen.getByText('Meerkat server not reachable — retrying')).toBeInTheDocument()
+    expect(screen.getByText('lynx-fix')).toBeInTheDocument()
   })
 })

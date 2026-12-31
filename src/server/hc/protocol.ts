@@ -1,4 +1,5 @@
 import { isRecord } from '../../shared/guards.js'
+import { isStage, type Stage } from '../../shared/projects.js'
 import type { AgentStatus } from '../../shared/types.js'
 
 export interface HcAgent {
@@ -10,6 +11,8 @@ export interface HcAgent {
   title: string | null
   cwd: string
   where: string | null
+  pid: number | null
+  stage: Stage | null
 }
 
 export class HcProtocolError extends Error {
@@ -115,6 +118,8 @@ function parseAgent(record: JsonObject): HcAgent | null {
     title: asString(record['title']) || null,
     cwd: (isRecord(foreground) ? asString(foreground['cwd']) : null) ?? cwd,
     where: isRecord(labels) ? asString(labels['where']) : null,
+    pid: isRecord(foreground) ? asNumber(foreground['pid']) : null,
+    stage: isRecord(labels) && isStage(labels['stage']) ? labels['stage'] : null,
   }
 }
 

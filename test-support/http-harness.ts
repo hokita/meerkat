@@ -13,6 +13,7 @@ import { createHcClient } from '../src/server/hc/client.js'
 import { createReplySender } from '../src/server/hc/reply-sender.js'
 import { createHttpServer } from '../src/server/http.js'
 import type { SupervisorState } from '../src/server/supervisor.js'
+import { createTicketStore, type TicketStore } from '../src/server/tickets/store.js'
 import { startFakeHc, type FakeHc } from './fake-hc.js'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -124,15 +125,10 @@ export interface Harness {
   stub: Stub
   staticParent: string
   token: string
+  tickets: TicketStore
 }
 
-const emptyProjects: ProjectsView = {
-  waiting: [],
-  lanes: [],
-  quiet: [],
-  herdr: 'connected',
-  sources: [],
-}
+const emptyProjects: ProjectsView = { cards: [], herdr: 'connected', sources: [] }
 
 const emptyTimeline: TimelineView = { since: '2026-11-30T00:00:00.000Z', lanes: [], sources: [] }
 const emptyDeploys: DeploysView = { deploys: [], sources: [] }
@@ -141,7 +137,8 @@ export async function harness(
   opts: {
     state?: SupervisorState
     heartbeatMs?: number
-    projects?: ProjectsView
+    projects?: ProjectsView | (() => ProjectsView)
+    projectsTickMs?: number
     timeline?: TimelineView
     deploys?: DeploysView
     remoteHost?: string
@@ -161,7 +158,14 @@ export async function harness(
   )
   await writeFile(join(staticDir, 'assets', 'a.js'), 'export {}')
   await writeFile(join(staticParent, 'package.json'), '{"secret":true}')
-  const stub = stubSupervisor(opts.state ?? { herdr: 'connected', board: emptyBoard })
+  const tickets = createTicketStore({
+    path: join(staticParent, 'state', 'tickets.json'),
+    now: () => Date.parse('2026-12-31T00:00:00Z'),
+  })
+  await tickets.load()
+  const { projects } = opts
+  const view = typeof projects === 'function' ? projects : () => projects ?? emptyProjects
+  const stub = stubSupervisor(opts.state ?? { herdr: 'connected', board: emptyBoard, workers: [] })
   const probe = http.createServer()
   await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', () => resolve()))
   const port = (probe.address() as AddressInfo).port
@@ -172,14 +176,16 @@ export async function harness(
     client: createHcClient({ socketPath: fake.socketPath, timeoutMs: 500 }),
     sender: createReplySender({ socketPath: fake.socketPath, timeoutMs: 500 }),
     projects: {
-      view: () => opts.projects ?? emptyProjects,
+      view,
       timeline: () => opts.timeline ?? emptyTimeline,
       deploys: () => opts.deploys ?? emptyDeploys,
     },
+    tickets,
     port,
     token,
     staticDir,
     heartbeatMs: opts.heartbeatMs,
+    projectsTickMs: opts.projectsTickMs,
     remoteHost: opts.remoteHost,
     remoteName: opts.remoteName,
   })
@@ -190,7 +196,7 @@ export async function harness(
     await fake.stop()
     await rm(staticParent, { recursive: true, force: true })
   })
-  return { port, fake, stub, staticParent, token }
+  return { port, fake, stub, staticParent, token, tickets }
 }
 
 export interface Reply {
@@ -238,10 +244,14 @@ export interface Stream {
   close(): void
 }
 
-export function openStream(h: Harness, path = '/api/events'): Promise<Stream> {
+export function openStream(
+  h: Harness,
+  path = '/api/events',
+  host = `localhost:${h.port}`
+): Promise<Stream> {
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { host: '127.0.0.1', port: h.port, path, headers: { Host: `localhost:${h.port}` } },
+      { host: '127.0.0.1', port: h.port, path, headers: { Host: host } },
       (res) => {
         let buffer = ''
         const waiters: { fragment: string; resolve: (text: string) => void }[] = []
@@ -282,6 +292,7 @@ export function outputHarness(address: string, status: 'blocked' | 'working' | '
     state: {
       herdr: 'connected',
       board: { waiting: [], done: [], working: [], idle: [{ ...card, status }] },
+      workers: [],
     },
   })
 }

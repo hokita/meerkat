@@ -1,47 +1,54 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { StubEventSource } from './stubEventSource'
+
+const projects = { cards: [], herdr: 'connected', sources: [] }
+
+beforeEach(() => {
+  StubEventSource.instances = []
+  vi.stubGlobal('EventSource', StubEventSource)
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
   window.history.replaceState(null, '', '/')
 })
 
+function sendProjects(view: unknown): void {
+  act(() => {
+    for (const source of StubEventSource.instances) {
+      if (source.url === '/api/projects/events') source.emit('projects', JSON.stringify(view))
+    }
+  })
+}
+
 describe('App', () => {
-  it('shows the projects board and timeline, with no session stream, when read-only', async () => {
-    const view = { waiting: [], lanes: [], quiet: [], herdr: 'connected', sources: [] }
-    const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify(view))))
-    const eventSource = vi.fn()
-    vi.stubGlobal('fetch', fetch)
-    vi.stubGlobal('EventSource', eventSource)
-
+  it('shows the projects board and timeline, streaming only projects, when read-only', () => {
     render(<App access="read-only" />)
+    sendProjects(projects)
 
-    expect(await screen.findByText('No active tasks, pull requests or workers')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'In development 0' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Meerkat' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link')
     expect(tabs.map((tab) => tab.textContent)).toEqual(['Projects', 'Timeline', 'Deploys'])
-    expect(fetch).toHaveBeenCalledWith('/api/projects')
-    expect(eventSource).not.toHaveBeenCalled()
+    expect(StubEventSource.instances.map((source) => source.url)).toEqual(['/api/projects/events'])
+    expect(screen.queryByRole('combobox')).toBeNull()
   })
-  it('warns on the read-only board when Herdr is down', async () => {
-    const view = { waiting: [], lanes: [], quiet: [], herdr: 'disconnected', sources: [] }
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify(view))))
 
+  it('warns on the read-only board when Herdr is down', () => {
     render(<App access="read-only" />)
+    sendProjects({ ...projects, herdr: 'disconnected' })
 
     expect(
-      await screen.findByText('Herdr is not reachable — showing last known state')
+      screen.getByText('Herdr is not reachable — showing last known state')
     ).toBeInTheDocument()
   })
 
   it('opens the timeline from its tab and fetches it', async () => {
     const timeline = { since: '2026-11-30T00:00:00.000Z', lanes: [], sources: [] }
-    const projects = { waiting: [], lanes: [], quiet: [], herdr: 'connected', sources: [] }
-    const fetch = vi.fn((url: string) =>
-      Promise.resolve(new Response(JSON.stringify(url === '/api/timeline' ? timeline : projects)))
-    )
+    const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify(timeline))))
     vi.stubGlobal('fetch', fetch)
 
     render(<App access="read-only" />)
@@ -55,10 +62,8 @@ describe('App', () => {
   })
 
   it('opens deploys from its tab and fetches them', async () => {
-    const deploys = { deploys: [], sources: [] }
-    const projects = { waiting: [], lanes: [], quiet: [], herdr: 'connected', sources: [] }
-    const fetch = vi.fn((url: string) =>
-      Promise.resolve(new Response(JSON.stringify(url === '/api/deploys' ? deploys : projects)))
+    const fetch = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ deploys: [], sources: [] })))
     )
     vi.stubGlobal('fetch', fetch)
 

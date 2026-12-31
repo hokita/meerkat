@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { PullChip, SourceState } from '../shared/projects'
+import { STAGES, type PullChip, type SourceState } from '../shared/projects'
 import {
   pullLabel,
   pullNeedsAttention,
   sourceProblem,
-  statusLabel,
+  stageLabel,
   workerLabel,
 } from './projectLabels'
 
@@ -48,10 +48,9 @@ describe('pullLabel', () => {
   })
 })
 
-describe('statusLabel', () => {
-  it('uses sentence case', () => {
-    expect(statusLabel('in_progress')).toBe('In progress')
-    expect(statusLabel('in_review')).toBe('In review')
+describe('stageLabel', () => {
+  it('names every lane in sentence case', () => {
+    expect(STAGES.map(stageLabel)).toEqual(['To do', 'In development', 'Test', 'Review', 'Done'])
   })
 })
 
@@ -78,6 +77,10 @@ describe('sourceProblem', () => {
     [
       { source: 'waiting', state: 'invalid', error: 'item 1: text must not be empty' },
       'WAITING.json is not valid (item 1: text must not be empty) — showing the last good list',
+    ],
+    [
+      { source: 'tickets', state: 'invalid', error: 'not JSON' },
+      'tickets.json is not valid (not JSON) — showing the last good tickets; moves are off until it is fixed',
     ],
     [
       { source: 'github', state: 'unreachable', error: 'HTTP 502', checkedAt: null },

@@ -1,13 +1,9 @@
-import type { ProjectStatus, PullChip } from '../../shared/projects.js'
+import type { PullChip } from '../../shared/projects.js'
 import type { GithubPull } from './github-parse.js'
+import type { Placement } from './stages.js'
 
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000
 const PULL_NUMBER = /\/pull\/(\d+)$/
-
-export interface PullsVerdict {
-  status: ProjectStatus
-  reason: string | null
-}
 
 export function pullChip(url: string, pull: GithubPull | undefined): PullChip {
   return {
@@ -26,22 +22,17 @@ export function isRecent(pull: GithubPull, now: number): boolean {
   return pull.mergedAt !== null && now - Date.parse(pull.mergedAt) <= RECENT_MS
 }
 
-export function failedDeploy(pulls: readonly GithubPull[]): PullsVerdict | null {
-  return pulls.some((pull) => pull.deploy === 'failed')
-    ? { status: 'blocked', reason: 'deploy failed' }
-    : null
+export function unfinishedPulls(pulls: readonly GithubPull[]): Placement | null {
+  if (pulls.some((pull) => pull.deploy === 'failed')) {
+    return { stage: 'test', pill: { text: 'deploy failed', tone: 'bad' } }
+  }
+  if (pulls.some((pull) => pull.state === 'open')) return { stage: 'review', pill: null }
+  if (pulls.some((pull) => pull.deploy === 'running')) {
+    return { stage: 'test', pill: { text: 'deploying', tone: 'plain' } }
+  }
+  return null
 }
 
-export function openOrShipped(
-  pulls: readonly GithubPull[],
-  finished: boolean,
-  linked: number
-): PullsVerdict | null {
-  if (pulls.some((pull) => pull.state === 'open')) return { status: 'in_review', reason: null }
-  if (!finished || pulls.length === 0) return null
-  if (pulls.length < linked) return { status: 'in_review', reason: 'not every pull checked' }
-  if (pulls.some((pull) => pull.deploy === 'running'))
-    return { status: 'merged', reason: 'deploying' }
-  if (pulls.some((pull) => pull.deploy === 'success')) return { status: 'deployed', reason: null }
-  return { status: 'merged', reason: 'no deploy' }
+export function pullPlacement(pull: GithubPull): Placement {
+  return unfinishedPulls([pull]) ?? { stage: 'done', pill: null }
 }

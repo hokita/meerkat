@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import type { WaitingItem } from '../../shared/projects.js'
+import type { ProjectCard, WaitingItem } from '../../shared/projects.js'
+import type { Deploy } from '../../shared/timeline.js'
+import type { Ticket } from '../../shared/tickets.js'
 import type { AgentStatus, Card } from '../../shared/types.js'
-import { buildProjects } from './build.js'
-import type { GithubPull, GithubSnapshot } from './github-parse.js'
+import type { WorkerFacts } from '../supervisor.js'
+import type { RepoEvents } from '../timeline/github-events.js'
+import { buildProjects, type ProjectsInput } from './build.js'
+import type { GithubPull } from './github-parse.js'
+import type { LocalFacts } from './local-work.js'
 import type { TaskRow } from './tasks.js'
 
 const NOW = Date.parse('2026-12-22T00:00:00Z')
-const DAY_MS = 24 * 60 * 60 * 1000
+const PULL = 'https://github.com/hokita/lynx/pull/4'
 
 function task(overrides: Partial<TaskRow> = {}): TaskRow {
   return {
-    date: '2026-12-10',
+    date: '2026-12-20',
     workers: ['t9', 'lynx-search'],
     repos: ['lynx'],
     task: 'Add search',
@@ -53,442 +58,290 @@ function waiting(n: number, overrides: Partial<WaitingItem> = {}): WaitingItem {
   }
 }
 
-function onlyCard(view: ReturnType<typeof buildProjects>) {
-  expect(view.lanes).toHaveLength(1)
-  expect(view.lanes[0]?.cards).toHaveLength(1)
-  return view.lanes[0]?.cards[0]
+function ticket(overrides: Partial<Ticket> = {}): Ticket {
+  return {
+    id: 'k1',
+    title: 'Stage lanes',
+    project: 'meerkat',
+    status: 'test',
+    session: null,
+    link: null,
+    createdAt: '2026-12-21T00:00:00Z',
+    updatedAt: '2026-12-21T09:00:00Z',
+    ...overrides,
+  }
 }
 
-describe('buildProjects', () => {
-  it('puts an active task in its repo lane with its links', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [
-        task({
-          pulls: ['https://github.com/hokita/lynx/pull/4'],
-          plans: ['https://claude.ai/artifact/P1'],
-        }),
-      ],
-      waiting: [],
-      sessions: [],
-    })
-
-    expect(view.lanes[0]?.repo).toBe('lynx')
-    expect(onlyCard(view)).toEqual({
-      id: 'task:0:lynx',
-      title: 'Add search',
-      status: 'in_progress',
-      reason: null,
-      waiting: [],
-      plans: ['https://claude.ai/artifact/P1'],
-      pulls: [
-        {
-          url: 'https://github.com/hokita/lynx/pull/4',
-          number: 4,
-          state: null,
-          draft: false,
-          codex: null,
-          ci: null,
-          deploy: null,
-        },
-      ],
-      worker: null,
-      date: '2026-12-10',
-    })
-  })
-
-  it.each([['done'], ['cancelled'], ['stopped'], ['failed']])('leaves out a %s task', (status) => {
-    expect(
-      buildProjects({
-        github: null,
-        now: NOW,
-        tasks: [task({ status })],
-        waiting: [],
-        sessions: [],
-      }).lanes
-    ).toEqual([])
-  })
-
-  it.each<[string, Partial<TaskRow>, AgentStatus | null, string, string | null]>([
-    ['a running task', {}, null, 'in_progress', null],
-    ['a planned task', { status: 'planned' }, null, 'planned', null],
-    [
-      'a task waiting for the user with a plan',
-      { status: 'waiting for user', plans: ['https://claude.ai/artifact/P'] },
-      null,
-      'planned',
-      null,
-    ],
-    [
-      'a task waiting for the user without a plan',
-      { status: 'waiting for user' },
-      null,
-      'blocked',
-      'waiting for you',
-    ],
-    ['a blocked task', { status: 'blocked' }, null, 'blocked', 'blocked'],
-    ['a running task whose worker is blocked', {}, 'blocked', 'blocked', null],
-    ['a running task whose worker failed', {}, 'error', 'blocked', null],
-    ['a planned task whose worker is working', { status: 'planned' }, 'working', 'planned', null],
-  ])('derives the status of %s', (_name, row, workerStatus, status, reason) => {
-    const sessions = workerStatus === null ? [] : [session('t9', workerStatus)]
-    const card = onlyCard(
-      buildProjects({ github: null, now: NOW, tasks: [task(row)], waiting: [], sessions })
-    )
-
-    expect(card).toMatchObject({ status, reason })
-  })
-
-  it('links a worker by address or by name', () => {
-    const byName = session('t20', 'working', { name: 'lynx-search' })
-    const card = onlyCard(
-      buildProjects({
-        github: null,
-        now: NOW,
-        tasks: [task({ workers: ['t1', 'lynx-search'] })],
-        waiting: [],
-        sessions: [byName],
-      })
-    )
-
-    expect(card?.worker).toEqual({ address: 't20', name: 'lynx-search', status: 'working' })
-  })
-
-  it('puts a task that names several repos in each lane and one that names none in the general lane', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [
-        task({ repos: ['lynx', 'heron'] }),
-        task({ repos: [], task: 'Audit all', date: '2026-12-01' }),
-      ],
-      waiting: [],
-      sessions: [],
-    })
-
-    expect(view.lanes.map((lane) => [lane.repo, lane.cards.map((card) => card.id)])).toEqual([
-      ['heron', ['task:0:heron']],
-      ['lynx', ['task:0:lynx']],
-      [null, ['task:1:']],
-    ])
-  })
-
-  it('badges a card with the waiting items that name its worker, pull or plan, and adds their plans', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [task({ pulls: ['https://github.com/hokita/lynx/pull/4'] })],
-      waiting: [
-        waiting(3, { task: 'lynx-search', plan: 'https://claude.ai/artifact/W3' }),
-        waiting(30, { pr: 'https://github.com/hokita/lynx/pull/4' }),
-        waiting(31, { task: 'someone-else' }),
-      ],
-      sessions: [],
-    })
-
-    expect(onlyCard(view)).toMatchObject({
-      waiting: [3, 30],
-      plans: ['https://claude.ai/artifact/W3'],
-    })
-    expect(view.waiting.map((item) => item.n)).toEqual([3, 30, 31])
-  })
-
-  it('files a task that names no repo under the repo of its waiting item', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [task({ repos: [] })],
-      waiting: [waiting(30, { task: 't9', repo: 'heron' })],
-      sessions: [],
-    })
-
-    expect(view.lanes.map((lane) => lane.repo)).toEqual(['heron'])
-  })
-
-  it('gives a named worker that no task mentions its own card while it works or is stuck', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [],
-      waiting: [],
-      sessions: [
-        session('t5', 'working', { name: 'heron-fix', repo: 'heron', title: 'Fix the login' }),
-        session('t6', 'blocked', { name: 'heron-ask', repo: 'heron' }),
-        session('t7', 'idle', { name: 'heron-idle', repo: 'heron' }),
-        session('t8', 'working', { name: null, repo: 'heron' }),
-      ],
-    })
-
-    expect(view.lanes[0]?.cards.map((card) => [card.id, card.title, card.status])).toEqual([
-      ['session:t5', 'Fix the login', 'in_progress'],
-      ['session:t6', 'heron-ask', 'blocked'],
-    ])
-  })
-
-  it('badges a standalone worker card with waiting items that name it and ranks its lane first', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [task({ repos: ['lynx'], date: '2026-12-20' })],
-      waiting: [
-        waiting(5, { task: 'heron-ask', plan: 'https://claude.ai/artifact/W5' }),
-        waiting(6, { task: 't6' }),
-      ],
-      sessions: [session('t6', 'working', { name: 'heron-ask', repo: 'heron' })],
-    })
-
-    expect(view.lanes.map((lane) => lane.repo)).toEqual(['heron', 'lynx'])
-    expect(view.lanes[0]?.cards[0]).toMatchObject({
-      id: 'session:t6',
-      waiting: [5, 6],
-      plans: ['https://claude.ai/artifact/W5'],
-    })
-  })
-
-  it('keeps a repo whose name starts with another lane name in its own lane', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [task({ workers: ['t1'] })],
-      waiting: [],
-      sessions: [session('t5', 'working', { name: 'tools-fix', repo: 'lynx-tools' })],
-    })
-
-    expect(view.lanes.map((lane) => lane.repo)).toEqual(['lynx', 'lynx-tools'])
-  })
-
-  it('orders lanes by waiting items, then blocked cards, then the latest task date', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [
-        task({ repos: ['old'], date: '2026-12-01', workers: ['a'] }),
-        task({ repos: ['new'], date: '2026-12-20', workers: ['b'] }),
-        task({ repos: ['stuck'], date: '2026-11-01', workers: ['c'], status: 'blocked' }),
-        task({ repos: ['asks'], date: '2026-10-01', workers: ['d'] }),
-      ],
-      waiting: [waiting(1, { task: 'd' })],
-      sessions: [],
-    })
-
-    expect(view.lanes.map((lane) => lane.repo)).toEqual(['asks', 'stuck', 'new', 'old'])
-  })
-
-  it('orders cards in a lane by status, then newest first', () => {
-    const view = buildProjects({
-      github: null,
-      now: NOW,
-      tasks: [
-        task({ task: 'older running', date: '2026-12-01', workers: ['a'] }),
-        task({ task: 'blocked', status: 'blocked', workers: ['b'] }),
-        task({ task: 'newer running', date: '2026-12-09', workers: ['c'] }),
-        task({ task: 'planned', status: 'planned', workers: ['d'] }),
-      ],
-      waiting: [],
-      sessions: [],
-    })
-
-    expect(view.lanes[0]?.cards.map((card) => card.title)).toEqual([
-      'planned',
-      'newer running',
-      'older running',
-      'blocked',
-    ])
-  })
-})
-
-function gh(overrides: Partial<GithubPull> = {}): GithubPull {
-  const number = overrides.number ?? 4
+function pull(overrides: Partial<GithubPull> = {}): GithubPull {
   return {
     repo: 'lynx',
-    url: `https://github.com/hokita/lynx/pull/${number}`,
-    number,
-    title: `Pull ${number}`,
+    url: PULL,
+    number: 4,
+    title: 'Bump vite',
     state: 'open',
     draft: false,
     mergedAt: null,
-    codex: 'waiting',
-    ci: 'passing',
+    codex: null,
+    ci: null,
     deploy: null,
     ...overrides,
   }
 }
 
-function merged(number: number, deploy: GithubPull['deploy'], daysAgo = 1): GithubPull {
-  const mergedAt = new Date(NOW - daysAgo * DAY_MS).toISOString()
-  return gh({ number, state: 'merged', mergedAt, codex: null, deploy })
+function deploy(sha: string): Deploy {
+  return { id: 'd', at: '', workflow: 'Deploy', result: 'success', url: '', sha }
 }
 
-function snapshot(pulls: GithubPull[], repos: GithubSnapshot['repos'] = []): GithubSnapshot {
-  return { repos, pulls }
+const CLEAN: LocalFacts = {
+  git: { head: 'h', clean: true, pushed: null },
+  activity: null,
+  kept: false,
 }
 
-const url = (n: number) => `https://github.com/hokita/lynx/pull/${n}`
+function build(input: Partial<ProjectsInput>) {
+  return buildProjects({
+    tasks: [],
+    waiting: [],
+    sessions: [],
+    workers: new Map(),
+    local: () => null,
+    events: new Map(),
+    github: null,
+    tickets: [],
+    now: NOW,
+    ...input,
+  })
+}
 
-describe('buildProjects with GitHub', () => {
-  it('fills a task card pull chip from GitHub', () => {
-    const view = buildProjects({
-      github: snapshot([gh({ codex: 'approved', ci: 'failing', draft: true })]),
-      now: NOW,
-      tasks: [task({ pulls: [url(4)] })],
+function only(cards: ProjectCard[]): ProjectCard {
+  expect(cards).toHaveLength(1)
+  const [card] = cards
+  if (card === undefined) throw new Error('no card')
+  return card
+}
+
+function events(partial: Partial<RepoEvents>): RepoEvents {
+  return {
+    landings: [],
+    deploys: [],
+    commits: [],
+    pending: [],
+    passed: [],
+    failed: [],
+    ...partial,
+  }
+}
+
+describe('buildProjects', () => {
+  it('places a task without a worker by its status, with its links', () => {
+    const card = only(
+      build({
+        tasks: [task({ status: 'planned', plans: ['https://claude.ai/artifact/P1'] })],
+      }).cards
+    )
+    expect(card).toEqual({
+      id: 'task:0:lynx',
+      title: 'Add search',
+      stage: 'todo',
+      repo: 'lynx',
+      pill: null,
       waiting: [],
-      sessions: [],
+      plans: ['https://claude.ai/artifact/P1'],
+      pulls: [],
+      worker: null,
+      ticket: null,
+      link: null,
+      date: '2026-12-20',
+    })
+  })
+
+  it('shows finished tasks for 7 days', () => {
+    const { cards } = build({
+      tasks: [
+        task({ status: 'done', date: '2026-12-16' }),
+        task({ status: 'done', date: '2026-12-14' }),
+      ],
+    })
+    expect(cards.map((card) => card.stage)).toEqual(['done'])
+  })
+
+  it('moves a task with a live worker by what the worker does', () => {
+    const { cards } = build({
+      tasks: [task()],
+      sessions: [session('t9', 'working')],
+      local: () => ({ ...CLEAN, activity: 'codex' }),
+    })
+    expect(only(cards)).toMatchObject({
+      stage: 'review',
+      pill: { text: 'Codex review', tone: 'plain' },
+      worker: { address: 't9', name: null, status: 'working' },
+    })
+  })
+
+  it('puts a pushed worker in Test until its deploy succeeds, and watches its repo', () => {
+    const pushed = { ...CLEAN, git: { head: 's1', clean: true, pushed: 's1' } }
+    const input = {
+      sessions: [session('t3', 'done', { name: 'lynx-fix' })],
+      local: () => pushed,
+    }
+    const running = build({ ...input, events: new Map([['lynx', events({ pending: ['s1'] })]]) })
+    const shipped = build({
+      ...input,
+      events: new Map([['lynx', events({ passed: ['s1'], deploys: [deploy('s1')] })]]),
     })
 
-    expect(view.lanes[0]?.cards[0]?.pulls).toEqual([
-      {
-        url: url(4),
-        number: 4,
-        state: 'open',
-        draft: true,
-        codex: 'approved',
-        ci: 'failing',
-        deploy: null,
-      },
+    expect(only(running.cards)).toMatchObject({ stage: 'test', pill: { text: 'CI running' } })
+    expect(running.watched).toEqual(['lynx'])
+    expect(only(shipped.cards)).toMatchObject({ stage: 'done', pill: { text: 'deployed' } })
+    expect(shipped.watched).toEqual([])
+  })
+
+  it('takes the stage label of a worker', () => {
+    const workers = new Map<string, WorkerFacts>([
+      ['t3', { address: 't3', cwd: '/w', pid: 1, stage: 'review' }],
+    ])
+    const { cards } = build({ sessions: [session('t3', 'working', { name: 'fix' })], workers })
+    expect(only(cards)).toMatchObject({ stage: 'review', pill: { text: 'set by label' } })
+  })
+
+  it('shows a named worker without a task in development, titled by its session title', () => {
+    const { cards } = build({
+      sessions: [
+        session('t3', 'idle', { name: 'lynx-fix', title: 'Fix the map' }),
+        session('t4', 'working'),
+      ],
+    })
+    expect(only(cards)).toMatchObject({
+      id: 'session:t3',
+      title: 'Fix the map',
+      stage: 'dev',
+      repo: 'lynx',
+      worker: { address: 't3', name: 'lynx-fix' },
+    })
+  })
+
+  it('links a waiting item to its worker and puts the card in Review', () => {
+    const { cards } = build({
+      sessions: [session('t3', 'done', { name: 'heron-plan' })],
+      waiting: [waiting(12, { task: 'heron-plan', plan: 'https://claude.ai/artifact/H' })],
+    })
+    expect(only(cards)).toMatchObject({
+      stage: 'review',
+      pill: null,
+      waiting: [12],
+      plans: ['https://claude.ai/artifact/H'],
+    })
+  })
+
+  it('turns a waiting item nobody works on into a To do card', () => {
+    const { cards } = build({ waiting: [waiting(3, { text: 'run aws login', repo: 'sango' })] })
+    expect(only(cards)).toMatchObject({
+      id: 'waiting:3',
+      title: 'run aws login',
+      stage: 'todo',
+      repo: 'sango',
+      waiting: [3],
+    })
+  })
+
+  it('places a ticket by its status and lets it absorb the worker and task it names', () => {
+    const { cards } = build({
+      tickets: [ticket({ session: 'lynx-search', link: 'https://claude.ai/artifact/X' })],
+      tasks: [task()],
+      sessions: [session('t9', 'working', { name: 'lynx-search' })],
+      local: () => ({ ...CLEAN, activity: 'checks' }),
+      waiting: [waiting(5, { task: 'lynx-search' })],
+    })
+    expect(only(cards)).toEqual({
+      id: 'ticket:k1',
+      title: 'Stage lanes',
+      stage: 'test',
+      repo: 'meerkat',
+      pill: { text: 'checks running', tone: 'plain' },
+      waiting: [5],
+      plans: [],
+      pulls: [],
+      worker: { address: 't9', name: 'lynx-search', status: 'working' },
+      ticket: 'k1',
+      link: 'https://claude.ai/artifact/X',
+      date: '2026-12-21',
+    })
+  })
+
+  it('gives a ticket the pull requests and plans of the task it absorbs', () => {
+    const { cards } = build({
+      tickets: [ticket({ session: 'lynx-search' })],
+      tasks: [task({ pulls: [PULL], plans: ['https://claude.ai/artifact/P'] })],
+      sessions: [session('t9', 'working', { name: 'lynx-search' })],
+      github: { repos: [], pulls: [pull({ title: 'Add search' })] },
+    })
+    expect(only(cards)).toMatchObject({
+      id: 'ticket:k1',
+      plans: ['https://claude.ai/artifact/P'],
+      pulls: [{ url: PULL, number: 4 }],
+    })
+  })
+
+  it('keeps a ticket for a session that is gone, and takes the repo of its worker when it names none', () => {
+    const { cards } = build({
+      tickets: [ticket({ session: 'gone' }), ticket({ id: 'k2', project: null, session: 't3' })],
+      sessions: [session('t3', 'working', { repo: 'heron' })],
+    })
+    expect(cards.map((card) => [card.id, card.repo, card.worker?.address ?? null])).toEqual([
+      ['ticket:k1', 'meerkat', null],
+      ['ticket:k2', 'heron', 't3'],
     ])
   })
 
-  it.each<[string, Partial<TaskRow>, GithubPull[], string, string | null]>([
-    ['a running task with an open pull', {}, [gh()], 'in_review', null],
-    ['a running task whose pulls are all merged', {}, [merged(4, 'success')], 'in_progress', null],
-    [
-      'a done task whose deploys all succeeded',
-      { status: 'done' },
-      [merged(4, 'success'), merged(5, 'none')],
-      'deployed',
-      null,
-    ],
-    [
-      'a done task with a deploy still running',
-      { status: 'done' },
-      [merged(4, 'running')],
-      'merged',
-      'deploying',
-    ],
-    [
-      'a done task in a repo without deploys',
-      { status: 'done' },
-      [merged(4, 'none')],
-      'merged',
-      'no deploy',
-    ],
-    [
-      'a done task with one pull still open',
-      { status: 'done' },
-      [merged(4, 'success'), gh({ number: 5 })],
-      'in_review',
-      null,
-    ],
-    [
-      'a task whose deploy failed',
-      { status: 'done' },
-      [merged(4, 'failed')],
-      'blocked',
-      'deploy failed',
-    ],
-    [
-      'a task waiting for the user after its deploy',
-      { status: 'waiting for user', plans: ['https://claude.ai/artifact/P'] },
-      [merged(4, 'success')],
-      'deployed',
-      null,
-    ],
-  ])('derives the status of %s', (_name, row, pulls, status, reason) => {
-    const view = buildProjects({
-      github: snapshot(pulls),
-      now: NOW,
-      tasks: [task({ ...row, pulls: pulls.map((pull) => pull.url) })],
-      waiting: [],
-      sessions: [],
+  it('places pull requests no task links', () => {
+    const { cards } = build({
+      github: {
+        repos: [],
+        pulls: [
+          pull(),
+          pull({
+            url: 'https://github.com/hokita/lynx/pull/5',
+            state: 'merged',
+            mergedAt: '2026-12-21T00:00:00Z',
+            deploy: 'success',
+          }),
+          pull({
+            url: 'https://github.com/hokita/lynx/pull/6',
+            state: 'merged',
+            mergedAt: '2026-12-01T00:00:00Z',
+          }),
+        ],
+      },
     })
-
-    expect(view.lanes[0]?.cards[0]).toMatchObject({ status, reason })
+    expect(cards.map((card) => [card.id, card.stage])).toEqual([
+      [`pull:${PULL}`, 'review'],
+      ['pull:https://github.com/hokita/lynx/pull/5', 'done'],
+    ])
   })
 
-  it('does not call a done task merged or deployed while GitHub has not returned all its pulls', () => {
-    const view = buildProjects({
-      github: snapshot([merged(4, 'success')]),
-      now: NOW,
-      tasks: [task({ status: 'done', pulls: [url(4), url(5)] })],
-      waiting: [],
-      sessions: [],
+  it('places a task without a worker by its pull requests first', () => {
+    const { cards } = build({
+      tasks: [task({ status: 'done', pulls: [PULL] })],
+      github: {
+        repos: [],
+        pulls: [pull({ state: 'merged', mergedAt: '2026-12-21T00:00:00Z', deploy: 'failed' })],
+      },
     })
-
-    expect(view.lanes[0]?.cards[0]).toMatchObject({
-      status: 'in_review',
-      reason: 'not every pull checked',
+    expect(only(cards)).toMatchObject({
+      stage: 'test',
+      pill: { text: 'deploy failed', tone: 'bad' },
     })
   })
 
-  it('drops a done task once its last pull merged more than seven days ago', () => {
-    const view = buildProjects({
-      github: snapshot([merged(4, 'success', 8)]),
-      now: NOW,
-      tasks: [task({ status: 'done', pulls: [url(4)] })],
-      waiting: [],
-      sessions: [],
+  it('orders cards by lane, then those that need you, then the newest', () => {
+    const { cards } = build({
+      tasks: [
+        task({ task: 'old', date: '2026-12-18', status: 'planned', workers: [] }),
+        task({ task: 'new', date: '2026-12-21', status: 'planned', workers: [] }),
+        task({ task: 'asks', date: '2026-12-17', status: 'blocked', workers: [] }),
+        task({ task: 'busy', date: '2026-12-19', status: 'running', workers: [] }),
+      ],
     })
-
-    expect(view.lanes).toEqual([])
-  })
-
-  it('leaves out a done task whose pulls GitHub did not return', () => {
-    const view = buildProjects({
-      github: snapshot([]),
-      now: NOW,
-      tasks: [task({ status: 'done', pulls: [url(4)] })],
-      waiting: [],
-      sessions: [],
-    })
-
-    expect(view.lanes).toEqual([])
-  })
-
-  it('gives a pull no task mentions its own card, with waiting items that name it', () => {
-    const view = buildProjects({
-      github: snapshot([
-        gh({
-          number: 9,
-          title: 'Bump lodash',
-          repo: 'heron',
-          url: 'https://github.com/hokita/heron/pull/9',
-        }),
-        merged(10, 'success', 9),
-      ]),
-      now: NOW,
-      tasks: [],
-      waiting: [waiting(2, { pr: 'https://github.com/hokita/heron/pull/9' })],
-      sessions: [],
-    })
-
-    expect(view.lanes.map((lane) => lane.repo)).toEqual(['heron'])
-    expect(view.lanes[0]?.cards[0]).toMatchObject({
-      id: 'pull:https://github.com/hokita/heron/pull/9',
-      title: 'Bump lodash',
-      status: 'in_review',
-      waiting: [2],
-    })
-  })
-
-  it('lists repos pushed in the last 90 days that have no cards as quiet, newest first', () => {
-    const view = buildProjects({
-      github: snapshot(
-        [],
-        [
-          { name: 'lynx', fullName: 'hokita/lynx', pushedAt: '2026-12-20T00:00:00Z' },
-          { name: 'heron', fullName: 'hokita/heron', pushedAt: '2026-12-21T00:00:00Z' },
-          { name: 'otter', fullName: 'hokita/otter', pushedAt: '2026-12-01T00:00:00Z' },
-          { name: 'fossil', fullName: 'hokita/fossil', pushedAt: '2026-01-01T00:00:00Z' },
-          { name: 'empty', fullName: 'hokita/empty', pushedAt: null },
-        ]
-      ),
-      now: NOW,
-      tasks: [task()],
-      waiting: [],
-      sessions: [],
-    })
-
-    expect(view.quiet).toEqual(['heron', 'otter'])
+    expect(cards.map((card) => card.title)).toEqual(['new', 'old', 'asks', 'busy'])
   })
 })

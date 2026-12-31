@@ -35,7 +35,7 @@ function deploy(
 }
 
 function events(commits: Commit[], deploys: Deploy[]): RepoEvents {
-  return { landings: [], commits, deploys, pending: [] }
+  return { landings: [], commits, deploys, pending: [], passed: [], failed: [] }
 }
 
 const LINE = [commit('c1', ['c0'], 1), commit('c2', ['c1'], 2), commit('c3', ['c2'], 3)]

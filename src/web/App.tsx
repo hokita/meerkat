@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react'
+import type { ProjectCard, Stage } from '../shared/projects'
 import type { Access } from './access'
 import { Banners } from './Banners'
 import { DeploysTab } from './Deploys'
@@ -10,6 +11,7 @@ import { TimelineTab } from './Timeline'
 import { needsSummary, shownBoard } from './SessionList'
 import { useMeerkatStream } from './useMeerkatStream'
 import { useProjects } from './useProjects'
+import { browserTicketEnv, moveCard } from './ticketsApi'
 import { useView, withView, type View } from './view'
 
 interface Tab {
@@ -51,6 +53,10 @@ function Tabs({
   )
 }
 
+function moveFromPage(card: ProjectCard, stage: Stage): Promise<string | null> {
+  return moveCard(card, stage, browserTicketEnv())
+}
+
 function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
@@ -85,7 +91,12 @@ function FullApp() {
       </header>
       <Banners herdr={herdr} stream={view === 'sessions' ? stream : 'open'} />
       {view === 'projects' && (
-        <ProjectsBoard projects={projects} onOpenSession={openSession} clock={clock} />
+        <ProjectsBoard
+          projects={projects}
+          onOpenSession={openSession}
+          onMove={moveFromPage}
+          clock={clock}
+        />
       )}
       {view === 'timeline' && <TimelineTab clock={clock} />}
       {view === 'deploys' && <DeploysTab clock={clock} />}

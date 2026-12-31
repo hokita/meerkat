@@ -1,12 +1,30 @@
-import type { ProjectCard, WorkerChip } from '../shared/projects'
-import { pullLabel, pullNeedsAttention, statusLabel, workerLabel } from './projectLabels'
+import type { DragEvent } from 'react'
+import {
+  STAGES,
+  type Pill,
+  type ProjectCard,
+  type Stage,
+  type WorkerChip,
+} from '../shared/projects'
+import { pullLabel, pullNeedsAttention, stageLabel, workerLabel } from './projectLabels'
+
+export interface CardMoves {
+  onMove: (card: ProjectCard, stage: Stage) => void
+  onDragStart: (card: ProjectCard) => void
+}
 
 interface ProjectCardViewProps {
   card: ProjectCard
   onOpenSession?: (address: string) => void
+  moves: CardMoves | null
 }
 
 const STUCK: ReadonlySet<WorkerChip['status']> = new Set(['blocked', 'error'])
+const PILL_CLASSES: Record<Pill['tone'], string> = {
+  plain: 'pill pill-idle',
+  attention: 'pill pill-attention',
+  bad: 'pill pill-bad',
+}
 
 function WorkerView({
   worker,
@@ -28,19 +46,51 @@ function planName(index: number): string {
   return index === 0 ? 'Plan' : `Plan ${index + 1}`
 }
 
-export function ProjectCardView({ card, onOpenSession }: ProjectCardViewProps) {
-  const { worker } = card
+function MoveMenu({ card, moves }: { card: ProjectCard; moves: CardMoves }) {
   return (
-    <li className="project-card">
-      <p className="project-card-title">{card.title}</p>
+    <select
+      className="move-menu"
+      aria-label={`Move ${card.title} to`}
+      value={card.stage}
+      onChange={(event) => {
+        const stage = STAGES.find((known) => known === event.target.value)
+        if (stage !== undefined && stage !== card.stage) moves.onMove(card, stage)
+      }}
+    >
+      {STAGES.map((stage) => (
+        <option key={stage} value={stage}>
+          {stageLabel(stage)}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+export function ProjectCardView({ card, onOpenSession, moves }: ProjectCardViewProps) {
+  const { worker, pill } = card
+  const startDrag = (event: DragEvent<HTMLLIElement>): void => {
+    event.dataTransfer.setData('text/plain', card.id)
+    event.dataTransfer.effectAllowed = 'move'
+    moves?.onDragStart(card)
+  }
+  return (
+    <li
+      className="project-card"
+      draggable={moves === null ? undefined : true}
+      onDragStart={moves === null ? undefined : startDrag}
+    >
+      <div className="project-card-head">
+        <p className="project-card-title">{card.title}</p>
+        {moves !== null && <MoveMenu card={card} moves={moves} />}
+      </div>
       <div className="project-chips">
-        <span className="pill pill-idle project-status">{statusLabel(card.status)}</span>
+        {card.repo !== null && <span className="project-repo">{card.repo}</span>}
+        {pill !== null && <span className={PILL_CLASSES[pill.tone]}>{pill.text}</span>}
         {card.waiting.map((n) => (
-          <span key={n} className="pill pill-error">
+          <span key={n} className="pill pill-attention">
             needs you {n}
           </span>
         ))}
-        {card.reason !== null && <span className="pill pill-error">{card.reason}</span>}
         {card.pulls.map((pull) => (
           <a
             key={pull.url}
@@ -53,6 +103,11 @@ export function ProjectCardView({ card, onOpenSession }: ProjectCardViewProps) {
           </a>
         ))}
         {worker !== null && <WorkerView worker={worker} onOpenSession={onOpenSession} />}
+        {card.link !== null && (
+          <a className="pill pill-idle" href={card.link} target="_blank" rel="noreferrer">
+            Link
+          </a>
+        )}
         {card.plans.map((plan, i) => (
           <a key={plan} className="pill pill-idle" href={plan} target="_blank" rel="noreferrer">
             {planName(i)}

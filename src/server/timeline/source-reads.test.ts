@@ -143,4 +143,46 @@ describe('createTimelineSource reads of commits', () => {
 
     expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent', 'full', 'recent'])
   })
+
+  it('takes the run outcome of a re-read commit and keeps those of commits not re-read', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      commits: [commit('new', START - MINUTE), commit('old', START - 2 * DAY)],
+      passed: ['new', 'old'],
+    })
+    await t.source.refresh()
+
+    t.advance(2 * MINUTE)
+    t.setRepos([repo('lynx', START + MINUTE)])
+    t.answer('hokita/lynx', {
+      commits: [commit('new', START - MINUTE), commit('old', START - 2 * DAY)],
+      failed: ['new'],
+    })
+    await t.source.refresh()
+    const reread = t.eventsOf('lynx')
+    t.advance(2 * MINUTE)
+    t.setRepos([repo('lynx', START + 3 * MINUTE)])
+    t.answer('hokita/lynx', { commits: [commit('new', START - MINUTE)], pending: ['new'] })
+    await t.source.refresh()
+
+    expect(reread).toMatchObject({ passed: [], failed: ['new'] })
+    expect(t.eventsOf('lynx')).toMatchObject({ pending: ['new'], passed: [], failed: [] })
+  })
+
+  it('keeps the outcome of a commit a recent read does not reach', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', {
+      commits: [commit('new', START - MINUTE), commit('old', START - 2 * DAY)],
+      passed: ['old'],
+    })
+    await t.source.refresh()
+
+    t.advance(2 * MINUTE)
+    t.setRepos([repo('lynx', START + MINUTE)])
+    t.answer('hokita/lynx', { commits: [commit('new', START - MINUTE)] })
+    await t.source.refresh()
+
+    expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent'])
+    expect(t.eventsOf('lynx')).toMatchObject({ passed: ['old'] })
+  })
 })

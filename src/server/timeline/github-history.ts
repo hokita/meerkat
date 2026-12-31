@@ -24,6 +24,8 @@ export interface RepoHistory {
   commits: Commit[]
   deploys: Deploy[]
   pending: string[]
+  passed: string[]
+  failed: string[]
 }
 
 const GITHUB_ACTIONS_APP_ID = 15368
@@ -191,20 +193,29 @@ function historyNodes(page: unknown): unknown[] {
   return nodes(target.history, 'history')
 }
 
+type RunOutcome = 'pending' | 'passed' | 'failed'
+
+function outcomeOf(runs: readonly PushRun[]): RunOutcome | null {
+  if (runs.some((run) => run.status !== 'COMPLETED')) return 'pending'
+  if (runs.some((run) => FAILED.has(run.conclusion ?? ''))) return 'failed'
+  return runs.length > 0 ? 'passed' : null
+}
+
 function historyOf(body: string): RepoHistory {
-  const history: RepoHistory = { commits: [], deploys: [], pending: [] }
+  const history: RepoHistory = { commits: [], deploys: [], pending: [], passed: [], failed: [] }
   for (const page of pages(body, 'history pages')) {
     for (const value of historyNodes(page)) {
       const node = record(value, 'commit')
       const commit = commitOf(node)
       history.commits.push(commit)
-      for (const suite of nodes(node.checkSuites, 'check suites')) {
+      const runs = nodes(node.checkSuites, 'check suites').flatMap((suite) => {
         const run = pushRunOf(suite)
-        if (run === null) continue
-        if (run.status !== 'COMPLETED' && !history.pending.includes(commit.sha)) {
-          history.pending.push(commit.sha)
-        }
-        history.deploys.push(...deploysOf(run, commit.sha))
+        return run === null ? [] : [run]
+      })
+      for (const run of runs) history.deploys.push(...deploysOf(run, commit.sha))
+      const outcome = outcomeOf(runs)
+      if (outcome !== null && !history[outcome].includes(commit.sha)) {
+        history[outcome].push(commit.sha)
       }
     }
   }

@@ -18,6 +18,11 @@ describe('readConfig', () => {
     expect(config.socketPath).toBe('/tmp/x.sock')
   })
 
+  it('keeps the token and tickets in a private state folder', () => {
+    expect(readConfig({}, '/Users/u').stateDir).toBe('/Users/u/.local/state/meerkat')
+    expect(readConfig({ MEERKAT_STATE_DIR: '/tmp/mk' }, '/Users/u').stateDir).toBe('/tmp/mk')
+  })
+
   it('reads the orchestrator folder from the environment, defaulting to the ghq checkout', () => {
     expect(readConfig({}, '/Users/u').orchDir).toBe('/Users/u/ghq/github.com/hokita/orch')
     expect(readConfig({ MEERKAT_ORCH_DIR: '/tmp/orch' }, '/Users/u').orchDir).toBe('/tmp/orch')

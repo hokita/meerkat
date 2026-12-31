@@ -2,12 +2,11 @@ import { isRecord } from '../shared/guards'
 import { isListOf, isNullableText, isSource, isText } from './parseShared'
 import type { HerdrConnection } from '../shared/types'
 import {
-  PROJECT_STATUSES,
-  type Lane,
+  isStage,
+  type Pill,
   type ProjectCard,
   type ProjectsView,
   type PullChip,
-  type WaitingItem,
   type WorkerChip,
 } from '../shared/projects'
 
@@ -23,14 +22,10 @@ const PULL_STATES: readonly unknown[] = ['open', 'merged', null]
 const CODEX_STATES: readonly unknown[] = ['waiting', 'approved', 'commented', null]
 const CI_STATES: readonly unknown[] = ['passing', 'failing', 'pending', null]
 const DEPLOY_STATES: readonly unknown[] = ['none', 'running', 'success', 'failed', null]
+const PILL_TONES: readonly unknown[] = ['plain', 'attention', 'bad']
 
-function isWaitingItem(value: unknown): value is WaitingItem {
-  return (
-    isRecord(value) &&
-    Number.isInteger(value.n) &&
-    isText(value.text) &&
-    ['repo', 'task', 'pr', 'plan', 'since'].every((key) => isNullableText(value[key]))
-  )
+function isPill(value: unknown): value is Pill {
+  return isRecord(value) && isText(value.text) && PILL_TONES.includes(value.tone)
 }
 
 function isPullChip(value: unknown): value is PullChip {
@@ -60,18 +55,17 @@ function isCard(value: unknown): value is ProjectCard {
     isRecord(value) &&
     isText(value.id) &&
     isText(value.title) &&
-    PROJECT_STATUSES.some((status) => status === value.status) &&
-    isNullableText(value.reason) &&
+    isStage(value.stage) &&
+    isNullableText(value.repo) &&
+    (value.pill === null || isPill(value.pill)) &&
     isListOf(value.waiting, (n): n is number => Number.isInteger(n)) &&
     isListOf(value.plans, isText) &&
     isListOf(value.pulls, isPullChip) &&
     (value.worker === null || isWorkerChip(value.worker)) &&
+    isNullableText(value.ticket) &&
+    isNullableText(value.link) &&
     isNullableText(value.date)
   )
-}
-
-function isLane(value: unknown): value is Lane {
-  return isRecord(value) && isNullableText(value.repo) && isListOf(value.cards, isCard)
 }
 
 const HERDR_STATES: readonly unknown[] = ['connecting', 'connected', 'disconnected']
@@ -82,15 +76,7 @@ function isHerdr(value: unknown): value is HerdrConnection {
 
 export function parseProjects(body: unknown): ProjectsView | null {
   if (!isRecord(body)) return null
-  const { waiting, lanes, quiet, herdr, sources } = body
-  if (
-    !isHerdr(herdr) ||
-    !isListOf(waiting, isWaitingItem) ||
-    !isListOf(lanes, isLane) ||
-    !isListOf(quiet, isText) ||
-    !isListOf(sources, isSource)
-  ) {
-    return null
-  }
-  return { waiting, lanes, quiet, herdr, sources }
+  const { cards, herdr, sources } = body
+  if (!isHerdr(herdr) || !isListOf(cards, isCard) || !isListOf(sources, isSource)) return null
+  return { cards, herdr, sources }
 }

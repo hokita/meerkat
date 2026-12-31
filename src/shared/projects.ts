@@ -1,15 +1,19 @@
 import type { AgentStatus, HerdrConnection } from './types.js'
 
-export const PROJECT_STATUSES = [
-  'planned',
-  'in_progress',
-  'in_review',
-  'merged',
-  'deployed',
-  'blocked',
-] as const
+export const STAGES = ['todo', 'dev', 'test', 'review', 'done'] as const
 
-export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
+export type Stage = (typeof STAGES)[number]
+
+export function isStage(value: unknown): value is Stage {
+  return STAGES.some((stage) => stage === value)
+}
+
+type PillTone = 'plain' | 'attention' | 'bad'
+
+export interface Pill {
+  text: string
+  tone: PillTone
+}
 
 export interface WaitingItem {
   n: number
@@ -44,21 +48,19 @@ export interface PullChip {
 export interface ProjectCard {
   id: string
   title: string
-  status: ProjectStatus
-  reason: string | null
+  stage: Stage
+  repo: string | null
+  pill: Pill | null
   waiting: number[]
   plans: string[]
   pulls: PullChip[]
   worker: WorkerChip | null
+  ticket: string | null
+  link: string | null
   date: string | null
 }
 
-export interface Lane {
-  repo: string | null
-  cards: ProjectCard[]
-}
-
-export type FileSourceName = 'tasks' | 'waiting'
+export type FileSourceName = 'tasks' | 'waiting' | 'tickets'
 
 export type SourceState =
   | { source: FileSourceName | 'github'; state: 'ok'; checkedAt: number }
@@ -68,9 +70,7 @@ export type SourceState =
   | { source: 'github'; state: 'unreachable'; error: string; checkedAt: number | null }
 
 export interface ProjectsView {
-  waiting: WaitingItem[]
-  lanes: Lane[]
-  quiet: string[]
+  cards: ProjectCard[]
   herdr: HerdrConnection
   sources: SourceState[]
 }

@@ -93,14 +93,14 @@ describe('GET /api/sessions/:id/output', () => {
   })
 
   it('answers 503 without calling Herdr when disconnected', async () => {
-    const h = await harness({ state: { herdr: 'disconnected', board: emptyBoard } })
+    const h = await harness({ state: { herdr: 'disconnected', board: emptyBoard, workers: [] } })
     const reply = await get(h, '/api/sessions/t11/output')
     expect(reply.status).toBe(503)
     expect(h.fake.received).toEqual([])
   })
 
   it('answers 503 without calling Herdr while still connecting', async () => {
-    const h = await harness({ state: { herdr: 'connecting', board: emptyBoard } })
+    const h = await harness({ state: { herdr: 'connecting', board: emptyBoard, workers: [] } })
     const reply = await get(h, '/api/sessions/t11/output')
     expect(reply.status).toBe(503)
     expect(h.fake.received).toEqual([])

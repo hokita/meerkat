@@ -122,6 +122,33 @@ describe('createTimelineSource', () => {
     ])
   })
 
+  it('reads a watched repo every 15 seconds even when GitHub shows no new push', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    await t.source.refresh()
+    t.watch(['lynx'])
+
+    t.advance(10 * 1000)
+    await t.source.refresh()
+    t.advance(5 * 1000)
+    await t.source.refresh()
+    t.watch([])
+    t.advance(15 * 1000)
+    await t.source.refresh()
+
+    expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent'])
+  })
+
+  it('reads a repo with an unfinished run every 15 seconds', async () => {
+    const t = setup([repo('lynx', START - DAY)])
+    t.answer('hokita/lynx', { commits: [commit('c1', START - DAY)], pending: ['c1'] })
+    await t.source.refresh()
+
+    t.advance(15 * 1000)
+    await t.source.refresh()
+
+    expect(t.calls.map(([, read]) => read)).toEqual(['full', 'recent'])
+  })
+
   it('reports GitHub unreachable when the repo list could not be read', async () => {
     const t = setup(null)
     t.failRepos('gh: not logged in')
@@ -231,6 +258,7 @@ describe('createTimelineSource', () => {
     let fetches = 0
     const source = createTimelineSource({
       repos: () => ({ state: 'ok', repos: [repo('lynx', START - DAY)] }),
+      watched: () => new Set(),
       now: () => START,
       fetchEvents: () => {
         fetches += 1

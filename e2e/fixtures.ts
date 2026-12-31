@@ -11,6 +11,14 @@ export interface Meerkat {
   fake: FakeHc
   baseURL: string
   sessionsURL: string
+  orchDir: string
+  cli: (args: string[]) => Promise<CliRun>
+}
+
+export interface CliRun {
+  code: number | null
+  stdout: string
+  stderr: string
 }
 
 interface Fixtures {
@@ -36,6 +44,7 @@ interface GithubBodies {
 const STARTUP_TIMEOUT_MS = 15_000
 const KILL_AFTER_MS = 5_000
 const MAIN_PATH = fileURLToPath(new URL('../dist/server/main.js', import.meta.url))
+const CLI_PATH = fileURLToPath(new URL('../scripts/meerkat', import.meta.url))
 
 const EMPTY_GITHUB = JSON.stringify({ data: { viewer: { repositories: { nodes: [] } } } })
 
@@ -101,6 +110,18 @@ function waitForStartup(child: ChildProcess, port: string): Promise<void> {
   })
 }
 
+function runCli(args: string[], env: NodeJS.ProcessEnv): Promise<CliRun> {
+  return new Promise<CliRun>((resolve, reject) => {
+    const child = spawn(CLI_PATH, args, { stdio: ['ignore', 'pipe', 'pipe'], env })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()))
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
+    child.once('error', reject)
+    child.once('exit', (code) => resolve({ code, stdout, stderr }))
+  })
+}
+
 async function stopChild(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
@@ -141,22 +162,27 @@ export const test = base.extend<Fixtures & Options>({
       subscribeDelayMs,
     })
     const port = readPort()
-    const child = spawn(process.execPath, [MAIN_PATH], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...Object.fromEntries(
-          Object.entries(process.env).filter(([name]) => !name.startsWith('MEERKAT_'))
-        ),
-        MEERKAT_HC_SOCKET: fake.socketPath,
-        MEERKAT_PORT: port,
-        MEERKAT_ORCH_DIR: orch.orchDir,
-        MEERKAT_GH_COMMAND: orch.gh,
-      },
-    })
+    const env = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !name.startsWith('MEERKAT_'))
+      ),
+      MEERKAT_HC_SOCKET: fake.socketPath,
+      MEERKAT_PORT: port,
+      MEERKAT_ORCH_DIR: orch.orchDir,
+      MEERKAT_GH_COMMAND: orch.gh,
+      MEERKAT_STATE_DIR: join(orch.dir, 'state'),
+    }
+    const child = spawn(process.execPath, [MAIN_PATH], { stdio: ['ignore', 'pipe', 'pipe'], env })
     try {
       await waitForStartup(child, port)
       const baseURL = `http://localhost:${port}`
-      await use({ fake, baseURL, sessionsURL: `${baseURL}/?view=sessions` })
+      await use({
+        fake,
+        baseURL,
+        sessionsURL: `${baseURL}/?view=sessions`,
+        orchDir: orch.orchDir,
+        cli: (args) => runCli(args, env),
+      })
       const rejected = fake.received
         .map((entry) => entry.method)
         .filter((m) => !READ_METHODS.has(m) && !REPLY_METHODS.has(m))

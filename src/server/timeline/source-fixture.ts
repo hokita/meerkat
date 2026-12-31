@@ -19,7 +19,14 @@ export function commit(sha: string, at: number): Commit {
   return { sha, parents: [], subject: sha, at: new Date(at).toISOString(), url: `c/${sha}` }
 }
 
-export const NO_EVENTS: RepoEvents = { landings: [], deploys: [], commits: [], pending: [] }
+export const NO_EVENTS: RepoEvents = {
+  landings: [],
+  deploys: [],
+  commits: [],
+  pending: [],
+  passed: [],
+  failed: [],
+}
 
 export function repo(name: string, pushedAt: number | null): RepoPush {
   return {
@@ -34,8 +41,10 @@ export function setup(initial: RepoPush[] | null) {
   let repos: RepoListing = initial === null ? { state: 'loading' } : { state: 'ok', repos: initial }
   const calls: [string, Read][] = []
   const answers = new Map<string, RepoEvents | Error>()
+  let watched: ReadonlySet<string> = new Set()
   const source = createTimelineSource({
     repos: () => repos,
+    watched: () => watched,
     now: () => now,
     fetchEvents: async (fullName, read) => {
       calls.push([fullName, read])
@@ -51,6 +60,9 @@ export function setup(initial: RepoPush[] | null) {
       answers.set(fullName, events instanceof Error ? events : { ...NO_EVENTS, ...events }),
     advance: (ms: number) => {
       now += ms
+    },
+    watch: (names: string[]) => {
+      watched = new Set(names)
     },
     setRepos: (next: RepoPush[]) => {
       repos = { state: 'ok', repos: next }

@@ -4,10 +4,12 @@ import type { FileSourceName, ProjectsView, SourceState } from '../../shared/pro
 import type { TimelineView } from '../../shared/timeline.js'
 import type { Card } from '../../shared/types.js'
 import type { SupervisorState } from '../supervisor.js'
+import type { TicketReading, TicketStore } from '../tickets/store.js'
 import { buildDeploys } from '../deploys/build.js'
 import { buildProjects } from './build.js'
 import { createFileSource, type FileReading } from './file-source.js'
 import type { GithubSource } from './github-source.js'
+import type { LocalWork } from './local-work.js'
 import { parseTasks } from './tasks.js'
 import { buildTimeline } from '../timeline/build.js'
 import type { TimelineSource } from '../timeline/source.js'
@@ -17,6 +19,7 @@ import { createRepoResolver } from './worktree.js'
 export interface ProjectsService {
   refresh(): Promise<void>
   view(): ProjectsView
+  watchedRepos(): ReadonlySet<string>
   timeline(): TimelineView
   deploys(): DeploysView
 }
@@ -27,6 +30,8 @@ interface ProjectsServiceOptions {
   herdr: () => SupervisorState
   github: Pick<GithubSource, 'current'>
   timeline: Pick<TimelineSource, 'current'>
+  tickets: Pick<TicketStore, 'current'>
+  local: LocalWork
   now: () => number
 }
 
@@ -52,6 +57,12 @@ function githubState(reading: GithubLikeReading): SourceState {
   }
 }
 
+function ticketsState(reading: TicketReading, checkedAt: number): SourceState {
+  return reading.state === 'ok'
+    ? { source: 'tickets', state: 'ok', checkedAt }
+    : { source: 'tickets', state: 'invalid', error: reading.error }
+}
+
 function valueOf<T>(reading: FileReading<T>, fallback: T): T {
   if (reading.state === 'missing') return fallback
   return reading.value ?? fallback
@@ -63,6 +74,8 @@ export function createProjectsService({
   herdr,
   github,
   timeline,
+  tickets,
+  local,
   now,
 }: ProjectsServiceOptions): ProjectsService {
   const tasks = createFileSource({
@@ -82,29 +95,47 @@ export function createProjectsService({
     return [...asking, ...working, ...done, ...idle]
   }
 
+  function build() {
+    const snapshot = github.current()
+    const { workers } = herdr()
+    return buildProjects({
+      tasks: valueOf(tasks.current(), []),
+      waiting: valueOf(waiting.current(), []),
+      sessions: sessions().map((session) => ({ ...session, repo: repos.repoOf(session.repo) })),
+      workers: new Map(workers.map((worker) => [worker.address, worker])),
+      local: (address) => local.current(address),
+      events: timeline.current().events,
+      github: snapshot.state === 'loading' ? null : snapshot.value,
+      tickets: tickets.current().tickets,
+      now: now(),
+    })
+  }
+
   return {
     async refresh() {
       const folders = sessions().map((session) => session.repo)
-      await Promise.all([tasks.refresh(), waiting.refresh(), repos.refresh(folders)])
+      await Promise.all([
+        tasks.refresh(),
+        waiting.refresh(),
+        repos.refresh(folders),
+        local.refresh(herdr().workers),
+      ])
     },
     view() {
       const snapshot = github.current()
-      const built = buildProjects({
-        tasks: valueOf(tasks.current(), []),
-        waiting: valueOf(waiting.current(), []),
-        sessions: sessions().map((session) => ({ ...session, repo: repos.repoOf(session.repo) })),
-        github: snapshot.state === 'loading' ? null : snapshot.value,
-        now: now(),
-      })
       return {
-        ...built,
+        cards: build().cards,
         herdr: herdr().herdr,
         sources: [
           sourceState('tasks', tasks.current()),
           sourceState('waiting', waiting.current()),
+          ticketsState(tickets.current(), now()),
           githubState(snapshot),
         ],
       }
+    },
+    watchedRepos() {
+      return new Set(build().watched)
     },
     timeline() {
       const reading = timeline.current()

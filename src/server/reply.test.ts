@@ -99,6 +99,7 @@ function setup(opts: SetupOptions = {}) {
       current: () => ({
         herdr: opts.herdr ?? 'connected',
         board: { waiting: [], done: [], working: [], idle: [] },
+        workers: [],
       }),
       recordReply: (address, summary) => {
         replies.push([address, summary])

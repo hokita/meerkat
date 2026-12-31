@@ -1,45 +1,188 @@
-import type { Lane, ProjectCard, WaitingItem, WorkerChip } from '../../shared/projects.js'
+import {
+  STAGES,
+  type ProjectCard,
+  type WaitingItem,
+  type WorkerChip,
+} from '../../shared/projects.js'
+import type { Ticket } from '../../shared/tickets.js'
 import type { Card } from '../../shared/types.js'
+import type { WorkerFacts } from '../supervisor.js'
+import type { RepoEvents } from '../timeline/github-events.js'
 import type { GithubPull, GithubSnapshot } from './github-parse.js'
-import { toLanes, type Placed } from './lanes.js'
-import { failedDeploy, isRecent, openOrShipped, pullChip, type PullsVerdict } from './pulls.js'
+import type { LocalFacts } from './local-work.js'
+import { isRecent, pullChip, pullPlacement, unfinishedPulls } from './pulls.js'
+import { shaCi, taskStage, workerStage, type Placement, type ShaCi } from './stages.js'
 import type { TaskRow } from './tasks.js'
 
 export interface ProjectsInput {
   tasks: readonly TaskRow[]
   waiting: readonly WaitingItem[]
   sessions: readonly Card[]
+  workers: ReadonlyMap<string, WorkerFacts>
+  local: (address: string) => LocalFacts | null
+  events: ReadonlyMap<string, RepoEvents>
   github: GithubSnapshot | null
+  tickets: readonly Ticket[]
   now: number
 }
 
 export interface BuiltProjects {
-  waiting: WaitingItem[]
-  lanes: Lane[]
-  quiet: string[]
+  cards: ProjectCard[]
+  watched: string[]
 }
 
-const ACTIVE_TASK = new Set(['running', 'blocked', 'waiting for user', 'planned'])
-const FINISHED_TASK = new Set(['done', 'waiting for user'])
+const ACTIVE_TASK = new Set(['running', 'blocked', 'waiting for user', 'planned', 'queued'])
+const DONE_SHOWN_MS = 7 * 24 * 60 * 60 * 1000
 const STUCK_WORKER = new Set(['blocked', 'error'])
-const SHOWN_UNLINKED_WORKER = new Set(['working', 'blocked', 'error'])
-const QUIET_MS = 90 * 24 * 60 * 60 * 1000
+const WATCHED_CI: ReadonlySet<ShaCi> = new Set(['unseen', 'running', 'deploying'])
 
 interface Context {
   input: ProjectsInput
   pulls: ReadonlyMap<string, GithubPull>
+  watched: Set<string>
+}
+
+interface Links {
+  names: string[]
+  pulls: readonly string[]
+  plans: readonly string[]
+}
+
+interface Placed {
+  card: ProjectCard
+  links: Links
 }
 
 function workerChip(session: Card): WorkerChip {
   return { address: session.address, name: session.name, status: session.status }
 }
 
-function namesSession(names: readonly string[], session: Card): boolean {
-  return names.includes(session.address) || (session.name !== null && names.includes(session.name))
+function sessionNames(session: Card): string[] {
+  return session.name === null ? [session.address] : [session.address, session.name]
+}
+
+function findSession(names: readonly string[], ctx: Context): Card | undefined {
+  return ctx.input.sessions.find((session) =>
+    sessionNames(session).some((name) => names.includes(name))
+  )
+}
+
+function isLinked(item: WaitingItem, links: Links): boolean {
+  return (
+    (item.task !== null && links.names.includes(item.task)) ||
+    (item.pr !== null && links.pulls.includes(item.pr)) ||
+    (item.plan !== null && links.plans.includes(item.plan))
+  )
+}
+
+function linkedItems(links: Links, ctx: Context): WaitingItem[] {
+  return ctx.input.waiting.filter((item) => isLinked(item, links))
 }
 
 function planLinks(items: readonly WaitingItem[]): string[] {
-  return [...new Set(items.flatMap((item) => (item.plan === null ? [] : [item.plan])))]
+  return items.flatMap((item) => (item.plan === null ? [] : [item.plan]))
+}
+
+function sessionCi(session: Card, local: LocalFacts | null, ctx: Context): ShaCi | null {
+  const sha = local?.git.pushed ?? null
+  if (sha === null) return null
+  const ci = shaCi(ctx.input.events.get(session.repo), sha)
+  if (WATCHED_CI.has(ci)) ctx.watched.add(session.repo)
+  return ci
+}
+
+function workerPlacement(
+  session: Card,
+  status: string | null,
+  linked: boolean,
+  ctx: Context
+): Placement {
+  const local = ctx.input.local(session.address)
+  return workerStage({
+    ci: sessionCi(session, local, ctx),
+    label: ctx.input.workers.get(session.address)?.stage ?? null,
+    activity: local?.activity ?? null,
+    kept: local?.kept ?? false,
+    waitingForUser: status === 'waiting for user',
+    linkedWaiting: linked,
+    taskDone: status === 'done',
+  })
+}
+
+function needsYou(card: ProjectCard): boolean {
+  const stuck = card.worker !== null && STUCK_WORKER.has(card.worker.status)
+  return stuck || card.waiting.length > 0 || (card.pill !== null && card.pill.tone !== 'plain')
+}
+
+function compareCards(a: ProjectCard, b: ProjectCard): number {
+  return (
+    STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) ||
+    Number(needsYou(b)) - Number(needsYou(a)) ||
+    (b.date ?? '').localeCompare(a.date ?? '') ||
+    a.title.localeCompare(b.title)
+  )
+}
+
+function card(fields: Partial<ProjectCard> & Pick<ProjectCard, 'id' | 'title'>): ProjectCard {
+  return {
+    stage: 'dev',
+    repo: null,
+    pill: null,
+    waiting: [],
+    plans: [],
+    pulls: [],
+    worker: null,
+    ticket: null,
+    link: null,
+    date: null,
+    ...fields,
+  }
+}
+
+function absorbedTasks(session: Card, ctx: Context): TaskRow[] {
+  return ctx.input.tasks.filter(
+    (row) =>
+      isShownTask(row, ctx.input.now) && findSession(row.workers, ctx)?.address === session.address
+  )
+}
+
+function ticketCard(ticket: Ticket, ctx: Context): Placed {
+  const session = ticket.session === null ? undefined : findSession([ticket.session], ctx)
+  const names = [
+    ...(ticket.session === null ? [] : [ticket.session]),
+    ...(session === undefined ? [] : sessionNames(session)),
+  ]
+  const rows = session === undefined ? [] : absorbedTasks(session, ctx)
+  const links = {
+    names,
+    pulls: rows.flatMap((row) => row.pulls),
+    plans: rows.flatMap((row) => row.plans),
+  }
+  const linked = linkedItems(links, ctx)
+  const placement =
+    session === undefined ? null : workerPlacement(session, null, linked.length > 0, ctx)
+  return {
+    links,
+    card: card({
+      id: `ticket:${ticket.id}`,
+      title: ticket.title,
+      stage: ticket.status,
+      repo: ticket.project ?? session?.repo ?? null,
+      pill: placement?.pill ?? null,
+      waiting: linked.map((item) => item.n),
+      plans: [...new Set([...links.plans, ...planLinks(linked)])],
+      pulls: links.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
+      worker: session === undefined ? null : workerChip(session),
+      ticket: ticket.id,
+      link: ticket.link,
+      date: ticket.updatedAt.slice(0, 10),
+    }),
+  }
+}
+
+function isShownTask(row: TaskRow, now: number): boolean {
+  if (ACTIVE_TASK.has(row.status)) return true
+  return row.status === 'done' && now - Date.parse(row.date) <= DONE_SHOWN_MS
 }
 
 function knownPulls(urls: readonly string[], ctx: Context): GithubPull[] {
@@ -49,133 +192,120 @@ function knownPulls(urls: readonly string[], ctx: Context): GithubPull[] {
   })
 }
 
-function waitingFor(row: TaskRow, worker: Card | undefined, item: WaitingItem): boolean {
-  const names = worker === undefined ? row.workers : [...row.workers, worker.address, worker.name]
-  return (
-    (item.task !== null && names.includes(item.task)) ||
-    (item.pr !== null && row.pulls.includes(item.pr)) ||
-    (item.plan !== null && row.plans.includes(item.plan))
-  )
-}
-
-function taskStatus(
+function taskPlacement(
   row: TaskRow,
-  plans: readonly string[],
-  worker: Card | undefined,
-  pulls: readonly GithubPull[]
-): PullsVerdict {
-  if (worker !== undefined && STUCK_WORKER.has(worker.status)) {
-    return { status: 'blocked', reason: null }
-  }
-  const fromPulls =
-    failedDeploy(pulls) ?? openOrShipped(pulls, FINISHED_TASK.has(row.status), row.pulls.length)
-  if (row.status === 'blocked') return { status: 'blocked', reason: 'blocked' }
-  if (fromPulls !== null) return fromPulls
-  if (row.status === 'planned') return { status: 'planned', reason: null }
-  if (row.status === 'waiting for user') {
-    return plans.length > 0
-      ? { status: 'planned', reason: null }
-      : { status: 'blocked', reason: 'waiting for you' }
-  }
-  return { status: 'in_progress', reason: null }
+  session: Card | undefined,
+  linked: boolean,
+  ctx: Context
+): Placement {
+  if (session !== undefined) return workerPlacement(session, row.status, linked, ctx)
+  return unfinishedPulls(knownPulls(row.pulls, ctx)) ?? taskStage(row.status, linked)
 }
 
-function isShown(row: TaskRow, ctx: Context): boolean {
-  if (ACTIVE_TASK.has(row.status)) return true
-  return (
-    row.status === 'done' &&
-    knownPulls(row.pulls, ctx).some((pull) => isRecent(pull, ctx.input.now))
-  )
-}
-
-function taskCards(row: TaskRow, index: number, ctx: Context): Placed[] {
-  const worker = ctx.input.sessions.find((session) => namesSession(row.workers, session))
-  const linked = ctx.input.waiting.filter((item) => waitingFor(row, worker, item))
-  const plans = [...new Set([...row.plans, ...planLinks(linked)])]
-  const card = {
-    title: row.task,
-    ...taskStatus(row, plans, worker, knownPulls(row.pulls, ctx)),
-    waiting: linked.map((item) => item.n),
-    plans,
-    pulls: row.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
-    worker: worker === undefined ? null : workerChip(worker),
-    date: row.date,
-  }
-  const waitingRepos = [
-    ...new Set(linked.flatMap((item) => (item.repo === null ? [] : [item.repo]))),
-  ]
-  const named = row.repos.length > 0 ? row.repos : waitingRepos
+function taskCards(row: TaskRow, index: number, session: Card | undefined, ctx: Context): Placed[] {
+  const names = [...row.workers, ...(session === undefined ? [] : sessionNames(session))]
+  const links = { names, pulls: row.pulls, plans: row.plans }
+  const linked = linkedItems(links, ctx)
+  const placement = taskPlacement(row, session, linked.length > 0, ctx)
+  const itemRepos = linked.flatMap((item) => (item.repo === null ? [] : [item.repo]))
+  const named = row.repos.length > 0 ? row.repos : [...new Set(itemRepos)]
   const repos = named.length > 0 ? named : [null]
-  return repos.map((repo) => ({ repo, card: { id: `task:${index}:${repo ?? ''}`, ...card } }))
+  return repos.map((repo) => ({
+    links,
+    card: card({
+      id: `task:${index}:${repo ?? ''}`,
+      title: row.task,
+      ...placement,
+      repo,
+      waiting: linked.map((item) => item.n),
+      plans: [...new Set([...row.plans, ...planLinks(linked)])],
+      pulls: row.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
+      worker: session === undefined ? null : workerChip(session),
+      date: row.date,
+    }),
+  }))
 }
 
 export function sessionCardId(address: string): string {
   return `session:${address}`
 }
 
-function sessionCard(session: Card, waiting: readonly WaitingItem[]): ProjectCard {
-  const stuck = STUCK_WORKER.has(session.status)
-  const linked = waiting.filter((item) => item.task !== null && namesSession([item.task], session))
+function sessionCard(session: Card, ctx: Context): Placed {
+  const links = { names: sessionNames(session), pulls: [], plans: [] }
+  const linked = linkedItems(links, ctx)
   return {
-    id: sessionCardId(session.address),
-    title: session.title ?? session.name ?? session.address,
-    status: stuck ? 'blocked' : 'in_progress',
-    reason: null,
-    waiting: linked.map((item) => item.n),
-    plans: planLinks(linked),
-    pulls: [],
-    worker: workerChip(session),
-    date: null,
-  }
-}
-
-function pullCard(pull: GithubPull, waiting: readonly WaitingItem[]): Placed {
-  const linked = waiting.filter((item) => item.pr === pull.url)
-  const verdict = failedDeploy([pull]) ??
-    openOrShipped([pull], true, 1) ?? { status: 'in_review', reason: null }
-  return {
-    repo: pull.repo,
-    card: {
-      id: `pull:${pull.url}`,
-      title: pull.title,
-      ...verdict,
+    links,
+    card: card({
+      id: sessionCardId(session.address),
+      title: session.title ?? session.name ?? session.address,
+      ...workerPlacement(session, null, linked.length > 0, ctx),
+      repo: session.repo,
       waiting: linked.map((item) => item.n),
       plans: planLinks(linked),
-      pulls: [pullChip(pull.url, pull)],
-      worker: null,
-      date: pull.mergedAt?.slice(0, 10) ?? null,
-    },
+      worker: workerChip(session),
+    }),
   }
 }
 
-function quietRepos(github: GithubSnapshot | null, lanes: readonly Lane[], now: number): string[] {
-  const busy = new Set(lanes.map((lane) => lane.repo))
-  return (github?.repos ?? [])
-    .flatMap(({ name, pushedAt }) => (pushedAt === null ? [] : [{ name, pushedAt }]))
-    .filter((repo) => !busy.has(repo.name) && now - Date.parse(repo.pushedAt) <= QUIET_MS)
-    .sort((a, b) => b.pushedAt.localeCompare(a.pushedAt))
-    .map((repo) => repo.name)
+function pullCard(pull: GithubPull): Placed {
+  return {
+    links: { names: [], pulls: [pull.url], plans: [] },
+    card: card({
+      id: `pull:${pull.url}`,
+      title: pull.title,
+      ...pullPlacement(pull),
+      repo: pull.repo,
+      pulls: [pullChip(pull.url, pull)],
+      date: pull.mergedAt?.slice(0, 10) ?? null,
+    }),
+  }
+}
+
+function waitingCard(item: WaitingItem): ProjectCard {
+  return card({
+    id: `waiting:${item.n}`,
+    title: item.text,
+    stage: 'todo',
+    repo: item.repo,
+    waiting: [item.n],
+    plans: planLinks([item]),
+    date: item.since,
+  })
+}
+
+function withUnlinkedPulls(placed: readonly Placed[], ctx: Context): Placed[] {
+  const linked = new Set(placed.flatMap(({ links }) => links.pulls))
+  const pulls = (ctx.input.github?.pulls ?? []).filter(
+    (pull) => !linked.has(pull.url) && isRecent(pull, ctx.input.now)
+  )
+  return [...placed, ...pulls.map(pullCard)]
+}
+
+function shownTasks(ctx: Context, claimed: Set<string>): Placed[] {
+  const { tasks, now } = ctx.input
+  return tasks.flatMap((row, index) => {
+    if (!isShownTask(row, now)) return []
+    const session = findSession(row.workers, ctx)
+    if (session !== undefined && claimed.has(session.address)) return []
+    return taskCards(row, index, session, ctx)
+  })
 }
 
 export function buildProjects(input: ProjectsInput): BuiltProjects {
   const ctx: Context = {
     input,
     pulls: new Map((input.github?.pulls ?? []).map((pull) => [pull.url, pull])),
+    watched: new Set(),
   }
-  const shown = input.tasks.flatMap((row, index) => (isShown(row, ctx) ? [{ row, index }] : []))
-  const placed = shown.flatMap(({ row, index }) => taskCards(row, index, ctx))
-  const cards = placed.map(({ card }) => card)
-  const linkedWorkers = new Set(
-    cards.flatMap((card) => (card.worker === null ? [] : [card.worker.address]))
-  )
-  const linkedPulls = new Set(shown.flatMap(({ row }) => row.pulls))
-  const workers = input.sessions
-    .filter((session) => session.name !== null && SHOWN_UNLINKED_WORKER.has(session.status))
-    .filter((session) => !linkedWorkers.has(session.address))
-    .map((session) => ({ repo: session.repo, card: sessionCard(session, input.waiting) }))
-  const pulls = (input.github?.pulls ?? [])
-    .filter((pull) => !linkedPulls.has(pull.url) && isRecent(pull, input.now))
-    .map((pull) => pullCard(pull, input.waiting))
-  const lanes = toLanes([...placed, ...workers, ...pulls])
-  return { waiting: [...input.waiting], lanes, quiet: quietRepos(input.github, lanes, input.now) }
+  const tickets = input.tickets.map((ticket) => ticketCard(ticket, ctx))
+  const claimed = new Set(tickets.flatMap(({ card: each }) => each.worker?.address ?? []))
+  const tasks = shownTasks(ctx, claimed)
+  for (const { card: each } of tasks) if (each.worker !== null) claimed.add(each.worker.address)
+  const sessions = input.sessions
+    .filter((session) => session.name !== null && !claimed.has(session.address))
+    .map((session) => sessionCard(session, ctx))
+  const placed = withUnlinkedPulls([...tickets, ...tasks, ...sessions], ctx)
+  const loose = input.waiting.filter((item) => !placed.some(({ links }) => isLinked(item, links)))
+  const cards = [...placed.map(({ card: each }) => each), ...loose.map(waitingCard)]
+  return { cards: cards.sort(compareCards), watched: [...ctx.watched].sort() }
 }

@@ -1,53 +1,51 @@
 import { describe, expect, it } from 'vitest'
-import type { ProjectsView } from '../shared/projects'
+import type { ProjectCard, ProjectsView } from '../shared/projects'
 import { parseProjects } from './parseProjects'
 
+const card: ProjectCard = {
+  id: 'ticket:k1',
+  title: 'Add search',
+  stage: 'review',
+  repo: 'lynx',
+  pill: { text: 'Codex review', tone: 'plain' },
+  waiting: [3],
+  plans: ['https://claude.ai/artifact/P'],
+  pulls: [
+    {
+      url: 'https://github.com/hokita/lynx/pull/7',
+      number: 7,
+      state: 'open',
+      draft: false,
+      codex: 'waiting',
+      ci: 'passing',
+      deploy: null,
+    },
+  ],
+  worker: { address: 't4', name: 'lynx-search', status: 'working' },
+  ticket: 'k1',
+  link: 'https://claude.ai/artifact/L',
+  date: '2026-12-20',
+}
+
 const view: ProjectsView = {
-  waiting: [
+  cards: [
+    card,
     {
-      n: 3,
-      text: 'Pick one',
-      repo: 'lynx',
-      task: null,
-      pr: null,
-      plan: 'https://claude.ai/artifact/P',
-      since: '2026-12-20',
+      ...card,
+      id: 'waiting:3',
+      repo: null,
+      pill: null,
+      worker: null,
+      ticket: null,
+      link: null,
+      date: null,
     },
   ],
-  lanes: [
-    {
-      repo: 'lynx',
-      cards: [
-        {
-          id: 'task:0:lynx',
-          title: 'Add search',
-          status: 'in_review',
-          reason: null,
-          waiting: [3],
-          plans: ['https://claude.ai/artifact/P'],
-          pulls: [
-            {
-              url: 'https://github.com/hokita/lynx/pull/7',
-              number: 7,
-              state: 'open',
-              draft: false,
-              codex: 'waiting',
-              ci: 'passing',
-              deploy: null,
-            },
-          ],
-          worker: { address: 't4', name: 'lynx-search', status: 'working' },
-          date: '2026-12-20',
-        },
-      ],
-    },
-    { repo: null, cards: [] },
-  ],
-  quiet: ['heron'],
   herdr: 'connected',
   sources: [
     { source: 'tasks', state: 'ok', checkedAt: 5 },
     { source: 'waiting', state: 'missing', path: '/o/WAITING.json' },
+    { source: 'tickets', state: 'invalid', error: 'not JSON' },
     { source: 'github', state: 'unreachable', error: 'HTTP 502', checkedAt: null },
   ],
 }
@@ -58,35 +56,17 @@ describe('parseProjects', () => {
   })
 
   it.each([
-    ['a missing list', { ...view, quiet: undefined }],
+    ['a missing card list', { ...view, cards: undefined }],
     ['an unknown Herdr state', { ...view, herdr: 'maybe' }],
-    [
-      'an unknown card status',
-      {
-        ...view,
-        lanes: [{ repo: 'lynx', cards: [{ ...view.lanes[0]?.cards[0], status: 'shipped' }] }],
-      },
-    ],
-    ['a waiting item without a number', { ...view, waiting: [{ ...view.waiting[0], n: '3' }] }],
+    ['an unknown stage', { ...view, cards: [{ ...card, stage: 'shipped' }] }],
+    ['an unknown pill tone', { ...view, cards: [{ ...card, pill: { text: 'x', tone: 'loud' } }] }],
+    ['a ticket id that is not text', { ...view, cards: [{ ...card, ticket: 1 }] }],
     ['an unknown source state', { ...view, sources: [{ source: 'tasks', state: 'weird' }] }],
     [
       'a pull with an unknown deploy state',
-      {
-        ...view,
-        lanes: [
-          {
-            repo: 'lynx',
-            cards: [
-              {
-                ...view.lanes[0]?.cards[0],
-                pulls: [{ ...view.lanes[0]?.cards[0]?.pulls[0], deploy: 'later' }],
-              },
-            ],
-          },
-        ],
-      },
+      { ...view, cards: [{ ...card, pulls: [{ ...card.pulls[0], deploy: 'maybe' }] }] },
     ],
-  ])('refuses %s', (_name, body) => {
+  ])('refuses %s', (_, body) => {
     expect(parseProjects(body)).toBeNull()
   })
 })

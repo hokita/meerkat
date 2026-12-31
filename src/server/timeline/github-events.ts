@@ -70,6 +70,8 @@ function mergeHistories(windowed: RepoHistory, newest: RepoHistory): RepoHistory
     commits: unionBy((commit) => commit.sha, windowed.commits, newest.commits),
     deploys: unionBy((deploy) => deploy.id, windowed.deploys, newest.deploys),
     pending: [...new Set([...windowed.pending, ...newest.pending])],
+    passed: [...new Set([...windowed.passed, ...newest.passed])],
+    failed: [...new Set([...windowed.failed, ...newest.failed])],
   }
 }
 

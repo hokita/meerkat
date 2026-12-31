@@ -280,11 +280,32 @@ describe('parseHistoryPages', () => {
     expect(busy.pending).toEqual(['c1'])
   })
 
+  it('lists the commits whose finished push runs passed or failed', () => {
+    const history = parse([
+      page([
+        commit('green', ['c0'], 'Green', [suite({ workflow: 'CI', jobs: [] })]),
+        commit('red', ['c0'], 'Red', [
+          suite({ workflow: 'CI', jobs: [] }),
+          suite({ workflow: 'Lint', runId: 8, conclusion: 'FAILURE', jobs: [] }),
+        ]),
+        commit('busy', ['c0'], 'Busy', [
+          suite({ workflow: 'CI', status: 'IN_PROGRESS', conclusion: null, jobs: [] }),
+        ]),
+        commit('quiet', ['c0'], 'Quiet', [suite({ workflow: 'CI', event: 'schedule', jobs: [] })]),
+      ]),
+    ])
+
+    expect(history.passed).toEqual(['green'])
+    expect(history.failed).toEqual(['red'])
+  })
+
   it('reads a repo without a main branch as empty', () => {
     expect(parse([{ data: { repository: { ref: null } } }])).toEqual({
       commits: [],
       deploys: [],
       pending: [],
+      passed: [],
+      failed: [],
     })
   })
 

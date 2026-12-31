@@ -1,118 +1,101 @@
-import { useState } from 'react'
-import {
-  PROJECT_STATUSES,
-  type Lane,
-  type ProjectStatus,
-  type ProjectsView,
-} from '../shared/projects'
-import { ProjectCardView } from './ProjectCardView'
-import { statusLabel } from './projectLabels'
+import { useRef, useState } from 'react'
+import { STAGES, type ProjectCard, type ProjectsView, type Stage } from '../shared/projects'
+import type { CardMoves } from './ProjectCardView'
+import { stageLabel } from './projectLabels'
 import { readTimes, SourceBanners } from './SourceBanners'
+import { laneId, StageLane } from './StageLane'
+import { canMove } from './ticketsApi'
 import type { ProjectsState } from './useProjects'
-import { WaitingList } from './WaitingList'
+
+type MoveCard = (card: ProjectCard, stage: Stage) => Promise<string | null>
 
 interface ProjectsBoardProps {
   projects: ProjectsState
   onOpenSession?: (address: string) => void
+  onMove?: MoveCard
   clock: (ms: number) => string
 }
 
-const FOLDED: ReadonlySet<ProjectStatus> = new Set(['merged', 'deployed'])
-const FOLDED_SHOWN = 3
-
-function laneName(lane: Lane): string {
-  return lane.repo ?? 'General'
+function byStage(cards: readonly ProjectCard[]): Record<Stage, ProjectCard[]> {
+  const lanes: Record<Stage, ProjectCard[]> = { todo: [], dev: [], test: [], review: [], done: [] }
+  for (const card of cards) lanes[card.stage].push(card)
+  return lanes
 }
 
-function Column({
-  lane,
-  status,
-  onOpenSession,
-}: {
-  lane: Lane
-  status: ProjectStatus
-  onOpenSession?: (address: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const cards = lane.cards.filter((card) => card.status === status)
-  const hidden = FOLDED.has(status) && !open ? Math.max(0, cards.length - FOLDED_SHOWN) : 0
-  const label = statusLabel(status)
+function LaneBar({ lanes }: { lanes: Record<Stage, ProjectCard[]> }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className={cards.length === 0 ? 'project-column empty-column' : 'project-column'}
-    >
-      <ul className="project-cards">
-        {cards.slice(0, cards.length - hidden).map((card) => (
-          <ProjectCardView key={card.id} card={card} onOpenSession={onOpenSession} />
-        ))}
-      </ul>
-      {hidden > 0 && (
-        <button type="button" className="button" onClick={() => setOpen(true)}>
-          Show {hidden} more
+    <nav className="lane-bar" aria-label="Lanes">
+      {STAGES.map((stage) => (
+        <button
+          key={stage}
+          type="button"
+          onClick={() => document.getElementById(laneId(stage))?.scrollIntoView({ block: 'start' })}
+        >
+          {stageLabel(stage)} <span className="stage-count">{lanes[stage].length}</span>
         </button>
-      )}
-    </div>
-  )
-}
-
-function LaneView({
-  lane,
-  onOpenSession,
-}: {
-  lane: Lane
-  onOpenSession?: (address: string) => void
-}) {
-  const name = laneName(lane)
-  const id = `lane-${name}`
-  return (
-    <section className="lane" aria-labelledby={id}>
-      <h2 id={id}>{name}</h2>
-      <div className="project-columns">
-        {PROJECT_STATUSES.map((status) => (
-          <Column key={status} lane={lane} status={status} onOpenSession={onOpenSession} />
-        ))}
-      </div>
-    </section>
+      ))}
+    </nav>
   )
 }
 
 function Board({
   view,
   onOpenSession,
+  onMove,
   clock,
 }: {
   view: ProjectsView
   onOpenSession?: (address: string) => void
+  onMove?: MoveCard
   clock: (ms: number) => string
 }) {
+  const dragged = useRef<ProjectCard | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const lanes = byStage(view.cards)
+
+  const move = (card: ProjectCard, stage: Stage): void => {
+    if (onMove === undefined) return
+    setProblem(null)
+    void onMove(card, stage).then(setProblem)
+  }
+  const cardMoves = (card: ProjectCard): CardMoves | null =>
+    onMove === undefined || !canMove(card)
+      ? null
+      : { onMove: move, onDragStart: (started) => (dragged.current = started) }
+  const drop = (stage: Stage): void => {
+    const card = dragged.current
+    dragged.current = null
+    if (card !== null && card.stage !== stage) move(card, stage)
+  }
+
   return (
     <>
-      <WaitingList items={view.waiting} />
-      {view.lanes.length === 0 ? (
-        <p className="empty">No active tasks, pull requests or workers</p>
-      ) : (
-        <>
-          <div className="project-column-heads" aria-hidden="true">
-            {PROJECT_STATUSES.map((status) => (
-              <span key={status}>{statusLabel(status)}</span>
-            ))}
-          </div>
-          {view.lanes.map((lane) => (
-            <LaneView key={laneName(lane)} lane={lane} onOpenSession={onOpenSession} />
-          ))}
-        </>
+      {problem !== null && (
+        <p className="banner" role="alert">
+          {problem}
+        </p>
       )}
+      <LaneBar lanes={lanes} />
+      <div className="stage-lanes">
+        {STAGES.map((stage) => (
+          <StageLane
+            key={stage}
+            stage={stage}
+            cards={lanes[stage]}
+            onOpenSession={onOpenSession}
+            cardMoves={cardMoves}
+            onDrop={onMove === undefined ? null : drop}
+          />
+        ))}
+      </div>
       <footer className="projects-footer">
-        {view.quiet.length > 0 && <p>Nothing open: {view.quiet.join(', ')}</p>}
         <p>{readTimes(view.sources, clock)}</p>
       </footer>
     </>
   )
 }
 
-export function ProjectsBoard({ projects, onOpenSession, clock }: ProjectsBoardProps) {
+export function ProjectsBoard({ projects, onOpenSession, onMove, clock }: ProjectsBoardProps) {
   if (projects.state === 'loading') {
     return (
       <p className="projects-loading" role="status">
@@ -124,7 +107,9 @@ export function ProjectsBoard({ projects, onOpenSession, clock }: ProjectsBoardP
   return (
     <main className="projects">
       <SourceBanners lost={projects.state === 'lost'} sources={view?.sources ?? []} clock={clock} />
-      {view !== null && <Board view={view} onOpenSession={onOpenSession} clock={clock} />}
+      {view !== null && (
+        <Board view={view} onOpenSession={onOpenSession} onMove={onMove} clock={clock} />
+      )}
     </main>
   )
 }

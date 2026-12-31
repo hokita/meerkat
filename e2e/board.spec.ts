@@ -474,16 +474,19 @@ test('leaves the list in view on a phone', async ({ page, meerkat }) => {
   await expect(page).toHaveURL(meerkat.sessionsURL)
 })
 
-test('a waiting row shows the question of its prompt', async ({ page, meerkat }) => {
-  meerkat.fake.setRead(agents.blocked.address, screen('permission-bash.txt'))
-  await page.goto(meerkat.sessionsURL)
-  await expect(page.getByRole('button', { name: /blocked-one/ })).toContainText(
-    'Bash command: Do you want to proceed?'
-  )
-  changeStatus(meerkat, agents.blocked.address, 'working')
-  await expect(
-    group(page, 'Working').getByRole('button', { name: /blocked-one/ })
-  ).not.toContainText('Do you want to proceed?')
+test.describe('with a permission prompt on screen', () => {
+  test.use({ initialReads: { [agents.blocked.address]: screen('permission-bash.txt') } })
+
+  test('a waiting row shows the question of its prompt', async ({ page, meerkat }) => {
+    await page.goto(meerkat.sessionsURL)
+    await expect(page.getByRole('button', { name: /blocked-one/ })).toContainText(
+      'Bash command: Do you want to proceed?'
+    )
+    changeStatus(meerkat, agents.blocked.address, 'working')
+    await expect(
+      group(page, 'Working').getByRole('button', { name: /blocked-one/ })
+    ).not.toContainText('Do you want to proceed?')
+  })
 })
 
 test('the header says how many sessions need you', async ({ page, meerkat }) => {

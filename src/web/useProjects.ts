@@ -1,13 +1,34 @@
+import { useEffect, useState } from 'react'
 import type { ProjectsView } from '../shared/projects'
+import { openEventStream } from './eventStream'
 import { parseProjects } from './parseProjects'
-import { usePolled, type FetchJson, type Polled } from './usePolled'
-
-export const PROJECTS_POLL_MS = 10_000
+import type { Polled } from './usePolled'
 
 export type ProjectsState = Polled<ProjectsView>
 
-const projectsInterval = (): number => PROJECTS_POLL_MS
+const PROJECTS_EVENTS = '/api/projects/events'
 
-export function useProjects(fetchProjects: FetchJson = fetch): ProjectsState {
-  return usePolled('/api/projects', parseProjects, projectsInterval, fetchProjects)
+function lost(previous: ProjectsState): ProjectsState {
+  return { state: 'lost', view: previous.state === 'loading' ? null : previous.view }
+}
+
+export function useProjects(): ProjectsState {
+  const [projects, setProjects] = useState<ProjectsState>({ state: 'loading' })
+
+  useEffect(
+    () =>
+      openEventStream(PROJECTS_EVENTS, {
+        onOpen: () => undefined,
+        onLost: () => setProjects(lost),
+        events: {
+          projects: (data) => {
+            const view = parseProjects(data)
+            if (view !== null) setProjects({ state: 'ok', view })
+          },
+        },
+      }),
+    []
+  )
+
+  return projects
 }

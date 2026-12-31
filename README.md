@@ -28,23 +28,54 @@ core itself.
 | `MEERKAT_HC_SOCKET`    | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket                                           |
 | `MEERKAT_ORCH_DIR`     | `~/ghq/github.com/hokita/orch`                   | Folder holding `TASKS.md`, `WAITING.json`                       |
 | `MEERKAT_GH_COMMAND`   | `gh`                                             | GitHub CLI to run (tests use a fake)                            |
+| `MEERKAT_STATE_DIR`    | `~/.local/state/meerkat`                         | Folder for `tickets.json` and the CLI's token file              |
 | `MEERKAT_TAILNET_HOST` | unset                                            | Tailscale IPv4 for read-only phone access                       |
 | `MEERKAT_TAILNET_NAME` | unset                                            | MagicDNS name (`*.ts.net`) the tailnet listener also answers to |
 
 ## Projects
 
-| Source                                | Read       | Gives                                                       |
-| ------------------------------------- | ---------- | ----------------------------------------------------------- |
-| `TASKS.md` in the orchestrator folder | every 5 s  | tasks: date, worker, repo, status, PR and plan links        |
-| `WAITING.json` in the same folder     | every 5 s  | numbered items waiting for me                               |
-| `gh api graphql`                      | every 60 s | open and recently merged PRs, CI, Codex review, deploy runs |
-| Herdr                                 | live       | the worker on each task and whether it is blocked           |
+Five lanes: To do, In development, Test, Review, Done. Cards move without a reload: the page holds
+`GET /api/projects/events` (server-sent events, `event: projects`, the whole view, sent only when it
+changes). The tailnet view gets the same stream with session titles removed; `/api/events` stays 403
+there.
 
-`WAITING.json` looks like
-`{"items":[{"n":30,"text":"…","repo":"meerkat","task":"t7","pr":"https://…","plan":"https://…","since":"2026-12-30"}]}`;
-only `n` and `text` are required. A missing or broken file, or GitHub being unreachable, shows as a
-banner and the board keeps the last good data. The page polls `/api/projects` every 10 s. Merged and
-deployed cards fold after three per lane. A worker chip opens that session.
+| Source                                   | Read                                                         | Gives                                                        |
+| ---------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| Herdr                                    | pushed, under 1 s                                            | live workers, their status and the `stage` label             |
+| `TASKS.md`, `WAITING.json` (orch folder) | every 2 s                                                    | tasks and the numbered items waiting for me                  |
+| Tickets (`tickets.json`)                 | on each write                                                | cards set by hand or by workers                              |
+| git and `ps` in each worker's folder     | every 2 s                                                    | pushed HEAD; Codex review or checks running under the worker |
+| GitHub history                           | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA                         |
+| `gh api graphql`                         | every 60 s                                                   | open and recently merged PRs                                 |
+
+A worker's card takes the first lane that matches: its HEAD is on `origin/main` (Test while CI or the
+deploy runs or failed, Done once deployed or passed with no deploy), then `hc label <worker>
+stage=todo|dev|test|review|done`, then Codex review running (Review), then checks running (Test),
+then a linked waiting item (Review), else In development. A review or check that ran stays shown until
+HEAD moves or the tree changes. Process command lines and folders never leave the server.
+
+### Tickets
+
+```sh
+M=~/ghq/github.com/hokita/meerkat/scripts/meerkat
+$M ticket add "Stage lanes" --project meerkat --session t7b --status dev --link https://…   # prints k1
+$M ticket move k1 review
+$M ticket list
+$M ticket rm k1
+```
+
+Fields: `title` (required, up to 200 characters), `project`, `status` (`todo` by default),
+`session` (a Herdr worker name or address), `link` (https). The lane is always the ticket's status. A
+ticket that names a live session takes over that worker's card and its task's PRs and plans; the
+worker's pill still shows. Tickets live in `~/.local/state/meerkat/tickets.json` (`MEERKAT_STATE_DIR`
+moves the folder), written only by the server. A broken file shows a banner and writes answer 503
+until it is fixed.
+
+The CLI calls `POST /api/tickets`, `PATCH /api/tickets/:id`, `DELETE /api/tickets/:id` and
+`GET /api/tickets` on localhost (`MEERKAT_PORT`, default 4321). Writes need JSON and the launch token in
+`X-Meerkat-Token`; Meerkat writes it to `~/.local/state/meerkat/token` (mode 600) at start. A request
+with an `Origin` must come from Meerkat's own page. On the local page, drag a card or use its Move to
+menu: a ticket moves; a worker card becomes a ticket for its session. The tailnet view cannot write.
 
 ## Timeline
 
