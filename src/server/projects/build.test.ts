@@ -280,6 +280,16 @@ describe('buildProjects', () => {
     })
   })
 
+  it('gives a ticket the waiting items that name its task by workspace', () => {
+    const { cards } = build({
+      tickets: [ticket({ session: 'lynx-search' })],
+      tasks: [task({ workers: ['lynx-ws', 'lynx-search'] })],
+      sessions: [session('t9', 'working', { name: 'lynx-search' })],
+      waiting: [waiting(5, { task: 'lynx-ws' })],
+    })
+    expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [{ n: 5, text: 'item 5' }] })
+  })
+
   it('gives a ticket the pull requests and plans of the task it absorbs', () => {
     const { cards } = build({
       tickets: [ticket({ session: 'lynx-search' })],

@@ -175,6 +175,28 @@ describe('ProjectsBoard', () => {
     expect(screen.queryByRole('combobox', { name: 'Move PR to' })).toBeNull()
   })
 
+  it('pins a worker card once, even when it is moved again before the board catches up', async () => {
+    const { onMove } = show({ state: 'ok', view: view([worker]) })
+    const menu = screen.getByRole('combobox', { name: 'Move lynx-fix to' })
+
+    await userEvent.selectOptions(menu, 'test')
+    await userEvent.selectOptions(menu, 'review')
+
+    expect(onMove).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a worker card move again when pinning it failed', async () => {
+    const onMove = vi.fn().mockResolvedValue('Could not move lynx-fix: Meerkat is not reachable')
+    show({ state: 'ok', view: view([worker]) }, { onMove })
+    const menu = screen.getByRole('combobox', { name: 'Move lynx-fix to' })
+
+    await userEvent.selectOptions(menu, 'test')
+    await screen.findByRole('alert')
+    await userEvent.selectOptions(menu, 'review')
+
+    expect(onMove).toHaveBeenCalledTimes(2)
+  })
+
   it('moves a card dropped on another lane', () => {
     const { onMove } = show({ state: 'ok', view: view([worker]) })
     const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }

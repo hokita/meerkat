@@ -165,7 +165,7 @@ function ticketCard(ticket: Ticket, ctx: Context): Placed {
   ]
   const rows = session === undefined ? [] : absorbedTasks(session, ctx)
   const links = {
-    names,
+    names: [...new Set([...names, ...rows.flatMap((row) => row.workers)])],
     pulls: rows.flatMap((row) => row.pulls),
     plans: rows.flatMap((row) => row.plans),
   }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { STAGES, type ProjectCard, type ProjectsView, type Stage } from '../shared/projects'
 import type { CardMoves } from './ProjectCardView'
 import { stageLabel } from './projectLabels'
@@ -50,13 +50,24 @@ function Board({
   clock: (ms: number) => string
 }) {
   const dragged = useRef<ProjectCard | null>(null)
+  const pinning = useRef(new Set<string>())
   const [problem, setProblem] = useState<string | null>(null)
   const lanes = byStage(view.cards)
 
+  useEffect(() => {
+    const shown = new Set(view.cards.map((card) => card.id))
+    for (const id of pinning.current) if (!shown.has(id)) pinning.current.delete(id)
+  }, [view.cards])
+
   const move = (card: ProjectCard, stage: Stage): void => {
-    if (onMove === undefined) return
+    if (onMove === undefined || pinning.current.has(card.id)) return
+    const pin = card.ticket === null
+    if (pin) pinning.current.add(card.id)
     setProblem(null)
-    void onMove(card, stage).then(setProblem)
+    void onMove(card, stage).then((failure) => {
+      if (failure !== null) pinning.current.delete(card.id)
+      setProblem(failure)
+    })
   }
   const cardMoves = (card: ProjectCard): CardMoves | null =>
     onMove === undefined || !canMove(card)
