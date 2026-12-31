@@ -16,16 +16,6 @@ export interface Pill {
   tone: PillTone
 }
 
-export interface WaitingFileItem {
-  n: number
-  text: string
-  repo: string | null
-  task: string | null
-  pr: string | null
-  plan: string | null
-  since: string | null
-}
-
 export interface WorkerChip {
   address: string
   name: string | null
@@ -63,7 +53,7 @@ export interface ProjectCard {
   date: string | null
 }
 
-export type FileSourceName = 'tasks' | 'waiting' | 'tickets' | 'waitingStore'
+export type FileSourceName = 'tasks' | 'tickets' | 'waitingStore'
 
 export type SourceState =
   | { source: FileSourceName; state: 'ok'; changedAt: number }

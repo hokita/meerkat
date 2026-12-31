@@ -1,5 +1,3 @@
-import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect, test, type Meerkat } from './fixtures.js'
 import { fakeTerminal } from '../test-support/fake-hc.js'
@@ -11,18 +9,6 @@ const TASKS = [
   '| 2026-12-21 | t8 | heron | heron-plan | Plan the heron map | waiting for user | plan https://claude.ai/artifact/HeronPlan |',
   '',
 ].join('\n')
-
-const WAITING = JSON.stringify({
-  items: [
-    {
-      n: 12,
-      text: 'Pick a map style',
-      repo: 'heron',
-      task: 'heron-plan',
-      plan: 'https://claude.ai/artifact/HeronPlan',
-    },
-  ],
-})
 
 const GITHUB = JSON.stringify({
   data: {
@@ -78,7 +64,7 @@ const WORKER = fakeTerminal({
 
 test.use({
   initialCore: { terminals: [WORKER] },
-  orchFiles: { 'TASKS.md': TASKS, 'WAITING.json': WAITING },
+  orchFiles: { 'TASKS.md': TASKS },
   githubBody: GITHUB,
 })
 
@@ -124,11 +110,10 @@ test('opens on the waiting section and five stage lanes with only workers in sco
   await expect(dev.getByText('Add search')).toBeVisible()
   await expect(dev.getByRole('button', { name: 't3 working' })).toBeVisible()
   await expect(dev.getByText('no ticket')).toBeVisible()
-  const waiting = lane(page, WAITING_SECTION)
-  await expect(waiting.getByText('Pick a map style')).toBeVisible()
+  await expect(lane(page, WAITING_SECTION)).toContainText('Nothing is waiting for your reply.')
   await expect(lane(page, TODO).getByText('Nothing here')).toBeVisible()
   await expect(page.getByText('Plan the heron map')).toHaveCount(0)
-  await expect(page.getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('listitem')).toHaveCount(1)
   await expect(dev.getByText('#7')).toBeVisible()
   await expect(lane(page, TEST)).toBeVisible()
   await expect(lane(page, REVIEW)).toBeVisible()
@@ -144,21 +129,6 @@ test('moves a card when its worker is labelled, without a reload', async ({ page
   meerkat.fake.pushEvent('labels', 't3')
 
   await expect(lane(page, REVIEW).getByText('Add search')).toBeVisible()
-  await stillSamePage(page)
-})
-
-test('shows a new WAITING.json item in the waiting section without a reload', async ({
-  page,
-  meerkat,
-}) => {
-  await page.goto(meerkat.baseURL)
-  await expect(lane(page, WAITING_SECTION).getByText('Pick a map style')).toBeVisible()
-  await markPage(page)
-
-  const items = [...JSON.parse(WAITING).items, { n: 13, text: 'Rotate the lynx key', repo: 'lynx' }]
-  await writeFile(join(meerkat.orchDir, 'WAITING.json'), JSON.stringify({ items }))
-
-  await expect(lane(page, WAITING_SECTION).getByText('Rotate the lynx key')).toBeVisible()
   await stillSamePage(page)
 })
 
@@ -327,35 +297,25 @@ async function rightEdge(locator: Locator): Promise<number> {
   return box.x + box.width
 }
 
-test.describe('a waiting item with a long URL', () => {
+test.describe('with a WAITING.json left in the orch folder', () => {
   test.use({
     orchFiles: {
       'TASKS.md': TASKS,
-      'WAITING.json': JSON.stringify({
-        items: [
-          {
-            n: 52,
-            text: 'Add the token at https://console.cloud.google.com/security/secret-manager/secret/switchbot-token/versions?project=gecko-913c02 then say done',
-            repo: 'gecko',
-          },
-        ],
-      }),
+      'WAITING.json': JSON.stringify({ items: [{ n: 12, text: 'Pick a map style' }] }),
     },
   })
 
-  test('wraps the URL inside its card on a phone', async ({ page, meerkat }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
+  test('ignores it', async ({ page, meerkat }) => {
     await page.goto(meerkat.baseURL)
 
-    const card = lane(page, WAITING_SECTION).getByRole('listitem')
-    const text = card.getByText(/switchbot-token/)
-    await expect(text).toBeVisible()
-    expect(await rightEdge(text)).toBeLessThanOrEqual(await rightEdge(card))
+    await expect(lane(page, WAITING_SECTION)).toContainText('Nothing is waiting for your reply.')
+    await expect(page.getByText('Pick a map style')).toHaveCount(0)
+    await expect(page.getByText(/WAITING\.json/)).toHaveCount(0)
   })
 })
 
 test.describe('without TASKS.md', () => {
-  test.use({ orchFiles: { 'WAITING.json': WAITING } })
+  test.use({ orchFiles: {} })
 
   test('keeps the cards inside a phone screen under the long banner', async ({ page, meerkat }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -369,10 +329,10 @@ test.describe('without TASKS.md', () => {
 })
 
 test.describe('with a board taller than the phone', () => {
-  const items = Array.from({ length: 30 }, (_, i) => ({ n: i + 1, text: `Item ${i + 1}` }))
-  test.use({ orchFiles: { 'TASKS.md': TASKS, 'WAITING.json': JSON.stringify({ items }) } })
-
   test('keeps the lane bar at its full height', async ({ page, meerkat }) => {
+    await Promise.all(
+      Array.from({ length: 30 }, (_, i) => meerkat.cli(['waiting', 'add', `Item ${i + 1}`]))
+    )
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(meerkat.baseURL)
 

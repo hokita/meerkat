@@ -1,5 +1,5 @@
 import { isRecord } from '../shared/guards.js'
-import type { ParseResult } from './projects/waiting.js'
+import type { ParseResult } from './parse-result.js'
 
 const LINK_MAX = 2000
 export const TICKET_ID = /^k[1-9][0-9]{0,8}$/

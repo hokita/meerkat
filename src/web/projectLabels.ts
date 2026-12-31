@@ -25,13 +25,11 @@ const DEPLOY_LABELS = {
 
 const FILE_NAMES = {
   tasks: 'TASKS.md',
-  waiting: 'WAITING.json',
   tickets: 'tickets.json',
   waitingStore: 'waiting-items.json',
 } as const
 const KEPT = {
   tasks: 'tasks',
-  waiting: 'list',
   tickets: 'tickets',
   waitingStore: 'waiting items',
 } as const
@@ -82,11 +80,7 @@ export function sourceProblem(source: SourceState, clock: (ms: number) => string
       ? base
       : `${base} — showing data from ${clock(source.checkedAt)}`
   }
-  if (source.state === 'missing') {
-    return source.source === 'tasks'
-      ? `TASKS.md not found at ${source.path}`
-      : `No waiting list file at ${source.path}`
-  }
+  if (source.state === 'missing') return `${FILE_NAMES[source.source]} not found at ${source.path}`
   const problem = `${FILE_NAMES[source.source]} is not valid (${source.error}) — showing the last good ${KEPT[source.source]}`
   return source.source === 'tickets' ? `${problem}; moves are off until it is fixed` : problem
 }

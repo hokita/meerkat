@@ -1,7 +1,7 @@
 import { isRecord } from '../shared/guards'
 import type { SourceState } from '../shared/projects'
 
-const FILE_SOURCES: readonly unknown[] = ['tasks', 'waiting', 'tickets', 'waitingStore']
+const FILE_SOURCES: readonly unknown[] = ['tasks', 'tickets', 'waitingStore']
 
 export const isText = (value: unknown): value is string => typeof value === 'string'
 export const isNullableText = (value: unknown): boolean => value === null || isText(value)

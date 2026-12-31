@@ -1,5 +1,5 @@
 import { LANDING_KINDS, type Landing, type LandingKind } from '../../shared/timeline.js'
-import type { ParseResult } from '../projects/waiting.js'
+import type { ParseResult } from '../parse-result.js'
 import { HISTORY_QUERY, parseHistoryPages, type RepoHistory } from './github-history.js'
 import { gh, id, list, pages, parsed, record, text, valueOf } from './github-json.js'
 

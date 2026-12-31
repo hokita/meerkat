@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
-import type { ParseResult } from './waiting.js'
+import type { ParseResult } from '../parse-result.js'
 
 export type FileReading<T> =
   | { state: 'ok'; value: T; changedAt: number }

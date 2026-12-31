@@ -18,7 +18,7 @@ it('calls back when a file in the folder changes', async () => {
   let changes = 0
   const stop = watchFolder(dir, () => (changes += 1))
 
-  await writeFile(join(dir, 'WAITING.json'), '{"items":[]}')
+  await writeFile(join(dir, 'TASKS.md'), '# Tasks\n')
 
   await expect.poll(() => changes, { timeout: 5000 }).toBeGreaterThan(0)
   stop()

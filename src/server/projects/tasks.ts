@@ -1,4 +1,4 @@
-import type { ParseResult } from './waiting.js'
+import type { ParseResult } from '../parse-result.js'
 
 export interface TaskRow {
   date: string

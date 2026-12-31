@@ -14,7 +14,6 @@ import type { LocalWork } from './local-work.js'
 import { parseTasks } from './tasks.js'
 import { buildTimeline } from '../timeline/build.js'
 import type { TimelineSource } from '../timeline/source.js'
-import { parseWaiting } from './waiting.js'
 import { createRepoResolver } from './worktree.js'
 
 export interface ProjectsService {
@@ -89,10 +88,6 @@ export function createProjectsService({
     path: join(orchDir, 'TASKS.md'),
     parse: parseTasks,
   })
-  const waitingFile = createFileSource({
-    path: join(orchDir, 'WAITING.json'),
-    parse: parseWaiting,
-  })
 
   const repos = createRepoResolver({ root: reposRoot })
   const sessions = (): Card[] => {
@@ -106,7 +101,6 @@ export function createProjectsService({
     return buildProjects({
       tasks: valueOf(tasks.current(), []),
       waiting: waiting.current().items,
-      waitingFile: valueOf(waitingFile.current(), []),
       sessions: sessions().map((session) => ({ ...session, repo: repos.repoOf(session.repo) })),
       workers: new Map(workers.map((worker) => [worker.address, worker])),
       local: (address) => local.current(address),
@@ -123,7 +117,6 @@ export function createProjectsService({
       const folders = sessions().map((session) => session.repo)
       await Promise.all([
         tasks.refresh(),
-        waitingFile.refresh(),
         repos.refresh(folders),
         local.refresh(herdr().workers),
         tickets.reloadIfInvalid(),
@@ -139,7 +132,6 @@ export function createProjectsService({
         herdr: herdr().herdr,
         sources: [
           sourceState('tasks', tasks.current()),
-          sourceState('waiting', waitingFile.current()),
           storeState('tickets', tickets.current()),
           githubState(snapshot),
           storeState('waitingStore', waiting.current()),

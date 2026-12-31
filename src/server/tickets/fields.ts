@@ -1,7 +1,7 @@
 import { isRecord } from '../../shared/guards.js'
 import { isStage, STAGES } from '../../shared/projects.js'
 import type { Ticket, TicketFields } from '../../shared/tickets.js'
-import type { ParseResult } from '../projects/waiting.js'
+import type { ParseResult } from '../parse-result.js'
 import { fieldsOf, InvalidField, link, matching, parsed, project, text } from '../field-readers.js'
 
 const TITLE_MAX = 200

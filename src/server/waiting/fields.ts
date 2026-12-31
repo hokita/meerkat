@@ -17,7 +17,7 @@ import {
   text,
   TICKET_ID,
 } from '../field-readers.js'
-import type { ParseResult } from '../projects/waiting.js'
+import type { ParseResult } from '../parse-result.js'
 
 export interface NewWaiting {
   fields: WaitingFields
@@ -62,7 +62,7 @@ const READERS: { [K in keyof WaitingFields]: (value: unknown) => WaitingFields[K
   link,
 }
 
-export function isDate(value: string): boolean {
+function isDate(value: string): boolean {
   if (!DATE.test(value)) return false
   const time = Date.parse(`${value}T00:00:00Z`)
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value)

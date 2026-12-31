@@ -1,10 +1,4 @@
-import {
-  STAGES,
-  type Pill,
-  type ProjectCard,
-  type WaitingFileItem,
-  type WorkerChip,
-} from '../../shared/projects.js'
+import { STAGES, type Pill, type ProjectCard, type WorkerChip } from '../../shared/projects.js'
 import type { Ticket } from '../../shared/tickets.js'
 import type { WaitingCard, WaitingItem } from '../../shared/waiting.js'
 import type { Card } from '../../shared/types.js'
@@ -12,7 +6,6 @@ import type { WorkerFacts } from '../supervisor.js'
 import type { RepoEvents } from '../timeline/github-events.js'
 import type { GithubPull, GithubSnapshot } from './github-parse.js'
 import type { LocalFacts } from './local-work.js'
-import { isDate } from '../waiting/fields.js'
 import { pullChip } from './pulls.js'
 import { shaCi, WATCHED_CI, workerStage, type Placement, type ShaCi } from './stages.js'
 import type { TaskRow } from './tasks.js'
@@ -20,7 +13,6 @@ import type { TaskRow } from './tasks.js'
 export interface ProjectsInput {
   tasks: readonly TaskRow[]
   waiting: readonly WaitingItem[]
-  waitingFile: readonly WaitingFileItem[]
   sessions: readonly Card[]
   workers: ReadonlyMap<string, WorkerFacts>
   local: (address: string) => LocalFacts | null
@@ -44,24 +36,17 @@ const NO_TICKET: Pill = { text: 'no ticket', tone: 'plain' }
 
 interface Context {
   input: ProjectsInput
-  fileItems: readonly WaitingFileItem[]
   pulls: ReadonlyMap<string, GithubPull>
   watched: Set<string>
   holders: ReadonlySet<string>
 }
 
 interface Links {
-  names: string[]
   pulls: readonly string[]
   plans: readonly string[]
 }
 
-interface Placed {
-  card: ProjectCard
-  links: Links
-}
-
-const NO_LINKS: Links = { names: [], pulls: [], plans: [] }
+const NO_LINKS: Links = { pulls: [], plans: [] }
 
 function card(fields: Partial<ProjectCard> & Pick<ProjectCard, 'id' | 'title'>): ProjectCard {
   return {
@@ -105,22 +90,6 @@ function ticketRepo(ticket: Ticket, sessions: readonly Card[]): string | null {
   return ticket.project ?? liveSession(ticket, sessions)?.repo ?? null
 }
 
-function isLinked(item: WaitingFileItem, links: Links): boolean {
-  return (
-    (item.task !== null && links.names.includes(item.task)) ||
-    (item.pr !== null && links.pulls.includes(item.pr)) ||
-    (item.plan !== null && links.plans.includes(item.plan))
-  )
-}
-
-function linkedItems(links: Links, ctx: Context): WaitingFileItem[] {
-  return ctx.fileItems.filter((item) => isLinked(item, links))
-}
-
-function planLinks(items: readonly WaitingFileItem[]): string[] {
-  return items.flatMap((item) => (item.plan === null ? [] : [item.plan]))
-}
-
 function openItems(input: ProjectsInput): WaitingItem[] {
   return input.waiting.filter((item) => item.status === 'open')
 }
@@ -129,25 +98,6 @@ function ticketNumbers(ticket: Ticket, ctx: Context): number[] {
   return openItems(ctx.input)
     .filter((item) => item.ticket === ticket.id)
     .map((item) => item.n)
-}
-
-function textOrNull(value: string | null): string | null {
-  return value === null || value === '' ? null : value
-}
-
-function fileCard(item: WaitingFileItem): WaitingCard {
-  return {
-    n: item.n,
-    title: item.text,
-    project: item.repo,
-    options: null,
-    recommendation: null,
-    impact: null,
-    detail: null,
-    ticket: null,
-    link: textOrNull(item.plan) ?? textOrNull(item.pr),
-    since: item.since !== null && isDate(item.since) ? item.since : null,
-  }
 }
 
 function itemCard(item: WaitingItem, input: ProjectsInput): WaitingCard {
@@ -167,12 +117,10 @@ function itemCard(item: WaitingItem, input: ProjectsInput): WaitingCard {
   }
 }
 
-function waitingCards(input: ProjectsInput, fileItems: readonly WaitingFileItem[]): WaitingCard[] {
-  const cards = [
-    ...openItems(input).map((item) => itemCard(item, input)),
-    ...fileItems.map(fileCard),
-  ]
-  return cards.sort((a, b) => a.n - b.n)
+function waitingCards(input: ProjectsInput): WaitingCard[] {
+  return openItems(input)
+    .map((item) => itemCard(item, input))
+    .sort((a, b) => a.n - b.n)
 }
 
 function sessionCi(session: Card, local: LocalFacts | null, ctx: Context): ShaCi | null {
@@ -221,7 +169,6 @@ function sessionLinks(session: Card, ctx: Context): Links {
       sessionIn(ctx.input.sessions, row.workers)?.address === session.address
   )
   return {
-    names: [...new Set([...sessionNames(session), ...rows.flatMap((row) => row.workers)])],
     pulls: [...new Set(rows.flatMap((row) => row.pulls))],
     plans: [...new Set(rows.flatMap((row) => row.plans))],
   }
@@ -244,71 +191,55 @@ function sessionHolders(tickets: readonly Ticket[], sessions: readonly Card[]): 
   )
 }
 
-function ticketLinks(ticket: Ticket, session: Card | undefined, ctx: Context): Links {
-  if (!ctx.holders.has(ticket.id) || ticket.session === null) return NO_LINKS
-  if (session === undefined) return { ...NO_LINKS, names: [ticket.session] }
-  const links = sessionLinks(session, ctx)
-  return { ...links, names: [...new Set([ticket.session, ...links.names])] }
+function ticketLinks(session: Card | undefined, ctx: Context): Links {
+  return session === undefined ? NO_LINKS : sessionLinks(session, ctx)
 }
 
-function ticketCard(ticket: Ticket, ctx: Context): Placed {
+function ticketCard(ticket: Ticket, ctx: Context): ProjectCard {
   const live = liveSession(ticket, ctx.input.sessions)
   const session = ctx.holders.has(ticket.id) ? live : undefined
-  const links = ticketLinks(ticket, session, ctx)
-  const linked = linkedItems(links, ctx)
-  const placement = session === undefined ? null : workerPlacement(session, linked.length > 0, ctx)
-  return {
-    links,
-    card: card({
-      id: `ticket:${ticket.id}`,
-      title: ticket.title,
-      stage: ticket.status,
-      repo: ticketRepo(ticket, ctx.input.sessions),
-      pill: placement?.pill ?? null,
-      waiting: [...ticketNumbers(ticket, ctx), ...linked.map((item) => item.n)].sort(
-        (a, b) => a - b
-      ),
-      plans: [...new Set([...links.plans, ...planLinks(linked)])],
-      pulls: links.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
-      worker: session === undefined ? null : workerChip(session),
-      ticket: ticket.id,
-      link: ticket.link,
-      date: ticket.updatedAt.slice(0, 10),
-    }),
-  }
+  const links = ticketLinks(session, ctx)
+  const waiting = ticketNumbers(ticket, ctx)
+  const placement = session === undefined ? null : workerPlacement(session, waiting.length > 0, ctx)
+  return card({
+    id: `ticket:${ticket.id}`,
+    title: ticket.title,
+    stage: ticket.status,
+    repo: ticketRepo(ticket, ctx.input.sessions),
+    pill: placement?.pill ?? null,
+    waiting,
+    plans: [...links.plans],
+    pulls: links.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
+    worker: session === undefined ? null : workerChip(session),
+    ticket: ticket.id,
+    link: ticket.link,
+    date: ticket.updatedAt.slice(0, 10),
+  })
 }
 
 export function sessionCardId(address: string): string {
   return `session:${address}`
 }
 
-function untrackedWorkerCard(session: Card, ctx: Context): Placed {
+function untrackedWorkerCard(session: Card, ctx: Context): ProjectCard {
   const links = sessionLinks(session, ctx)
-  const linked = linkedItems(links, ctx)
-  return {
-    links,
-    card: card({
-      id: sessionCardId(session.address),
-      title: session.title ?? session.name ?? session.address,
-      stage: workerPlacement(session, linked.length > 0, ctx).stage,
-      repo: session.repo,
-      pill: NO_TICKET,
-      waiting: linked.map((item) => item.n),
-      plans: [...new Set([...links.plans, ...planLinks(linked)])],
-      pulls: links.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
-      worker: workerChip(session),
-    }),
-  }
+  return card({
+    id: sessionCardId(session.address),
+    title: session.title ?? session.name ?? session.address,
+    stage: workerPlacement(session, false, ctx).stage,
+    repo: session.repo,
+    pill: NO_TICKET,
+    plans: [...links.plans],
+    pulls: links.pulls.map((url) => pullChip(url, ctx.pulls.get(url))),
+    worker: workerChip(session),
+  })
 }
 
 export function buildProjects(input: ProjectsInput): BuiltProjects {
   const inScope = (repo: string | null): boolean => repo !== null && input.projects.includes(repo)
   const tickets = input.tickets.filter((ticket) => inScope(ticketRepo(ticket, input.sessions)))
-  const held = new Set(input.waiting.map((item) => item.n))
-  const fileItems = input.waitingFile.filter((item) => !held.has(item.n))
   const ctx: Context = {
     input,
-    fileItems,
     pulls: new Map((input.github?.pulls ?? []).map((pull) => [pull.url, pull])),
     watched: new Set(),
     holders: sessionHolders(tickets, input.sessions),
@@ -319,13 +250,12 @@ export function buildProjects(input: ProjectsInput): BuiltProjects {
   const untracked = input.sessions.filter(
     (session) => session.name !== null && inScope(session.repo) && !claimed.has(session.address)
   )
-  const placed = [
+  const cards = [
     ...tickets.map((ticket) => ticketCard(ticket, ctx)),
     ...untracked.map((session) => untrackedWorkerCard(session, ctx)),
   ]
-  const cards = placed.map(({ card: each }) => each)
   return {
-    waiting: waitingCards(input, fileItems),
+    waiting: waitingCards(input),
     cards: cards.sort(compareCards),
     watched: [...ctx.watched].sort(),
   }

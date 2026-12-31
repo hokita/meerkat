@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { isRecord } from '../../shared/guards.js'
-import type { ParseResult } from '../projects/waiting.js'
+import type { ParseResult } from '../parse-result.js'
 
 export type Json = Record<string, unknown>
 

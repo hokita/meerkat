@@ -26,7 +26,7 @@ core itself.
 | ---------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
 | `MEERKAT_PORT`         | `4321`                                           | Port, an integer from 1-65535                                   |
 | `MEERKAT_HC_SOCKET`    | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket                                           |
-| `MEERKAT_ORCH_DIR`     | `~/ghq/github.com/hokita/orch`                   | Folder holding `TASKS.md`, `WAITING.json`                       |
+| `MEERKAT_ORCH_DIR`     | `~/ghq/github.com/hokita/orch`                   | Folder holding `TASKS.md`                                       |
 | `MEERKAT_PROJECTS`     | `aoharu,meerkat`                                 | Projects whose tickets and workers the board shows              |
 | `MEERKAT_GH_COMMAND`   | `gh`                                             | GitHub CLI to run (tests use a fake)                            |
 | `MEERKAT_STATE_DIR`    | `~/.local/state/meerkat`                         | Folder for `tickets.json` and the CLI's token file              |
@@ -44,8 +44,8 @@ Review, Done. The lanes show exactly two kinds of card:
 | Ticket                  | Its project, or with none its live worker's repo, is in `MEERKAT_PROJECTS`        |
 | Worker without a ticket | A named live session in a project in scope that no ticket names; pill `no ticket` |
 
-A card gets a `needs you N` pill, linking to item N in the section, for each open item that names its
-ticket, and for each `WAITING.json` item that names its task, PR or plan.
+A ticket card gets a `needs you N` pill, linking to item N in the section, for each open item that
+names the ticket.
 
 TASKS.md rows and pull requests never become cards: a row only lends a ticket or worker the aliases,
 PRs and plans of its task, and a PR shows as a chip there. Cards move without a reload: the page holds
@@ -55,20 +55,20 @@ send a visible `event: ping` every 15 s; the page reopens a stream that has been
 wake (tab shown, `online`, `pageshow`) after 20 s of silence, and the first message is the whole view.
 The tailnet view gets the same stream with session titles removed; `/api/events` stays 403 there.
 
-| Source                                   | Read                                                         | Gives                                                        |
-| ---------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| Herdr                                    | pushed, under 1 s                                            | live workers, their status and the `stage` label             |
-| `TASKS.md`, `WAITING.json` (orch folder) | on change (folder watch), and every 2 s                      | task aliases and the numbered items waiting for me           |
-| Tickets (`tickets.json`)                 | on each write                                                | cards set by hand or by workers                              |
-| Waiting items (`waiting-items.json`)     | on each write                                                | the numbered items waiting for me                            |
-| git and `ps` in each worker's folder     | every 2 s                                                    | pushed HEAD; Codex review or checks running under the worker |
-| GitHub history                           | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA                         |
-| `gh api graphql`                         | every 60 s                                                   | state of the PRs a card links                                |
+| Source                               | Read                                                         | Gives                                                        |
+| ------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| Herdr                                | pushed, under 1 s                                            | live workers, their status and the `stage` label             |
+| `TASKS.md` (orch folder)             | on change (folder watch), and every 2 s                      | task aliases, PRs and plans                                  |
+| Tickets (`tickets.json`)             | on each write                                                | cards set by hand or by workers                              |
+| Waiting items (`waiting-items.json`) | on each write                                                | the numbered items waiting for me                            |
+| git and `ps` in each worker's folder | every 2 s                                                    | pushed HEAD; Codex review or checks running under the worker |
+| GitHub history                       | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA                         |
+| `gh api graphql`                     | every 60 s                                                   | state of the PRs a card links                                |
 
 A worker's card takes the first lane that matches: its HEAD is on `origin/main` (Test while CI or the
 deploy runs or failed, Done once deployed or passed with no deploy), then `hc label <worker>
 stage=todo|dev|test|review|done`, then Codex review running (Review), then checks running (Test),
-then a linked waiting item (Review), then Herdr status `blocked` (Review, waiting for you), then Herdr
+then an open waiting item on its ticket (Review), then Herdr status `blocked` (Review, waiting for you), then Herdr
 status `done` (Review, worker done), else In development. A ticket's lane is its status; these rules
 give its pill and place a worker without a ticket. A review
 or check that ran stays shown until HEAD moves or the tree changes. Process command lines and folders
@@ -78,7 +78,7 @@ A worker chip shows the status and the time since it last changed (`t6b working 
 `t79 done · 12m ago`); three dots pulse only while the session is working (still under
 `prefers-reduced-motion`).
 
-A session's pill, waiting items and chip go to its unfinished tickets, or to its newest ticket when all
+A session's pill and chip go to its unfinished tickets, or to its newest ticket when all
 are done. The footer says when each file last changed and when GitHub was last read.
 
 ### Tickets
@@ -129,8 +129,8 @@ Items live in `~/.local/state/meerkat/waiting-items.json`, written only by the s
 `GET /api/waiting[?status=open|closed|all]`, `POST /api/waiting`, `PATCH /api/waiting/:n` (fields, or
 `{"status":"closed"}`) and `POST /api/waiting/next`, with the same token rules as tickets. Ticket lists
 (`GET /api/tickets`, `ticket list`, `ticket_list`) add `needsYou` and `waiting`, the open item numbers
-that name the ticket. Until the orchestrator stops writing `WAITING.json`, its items also show in the
-section, unless Meerkat holds an item with the same number.
+that name the ticket. Meerkat no longer reads `WAITING.json`; the orchestrator writes items only through
+these commands.
 
 ### MCP server
 

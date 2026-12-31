@@ -108,7 +108,7 @@ describe('createProjectsService', () => {
     )
   })
 
-  it('reports both files as missing before they exist', async () => {
+  it('reports TASKS.md as missing before it exists', async () => {
     const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW })
     const waiting = createWaitingStore({ path: join(dir, 'waiting-items.json'), now: () => NOW })
     await tickets.load()
@@ -123,7 +123,6 @@ describe('createProjectsService', () => {
       herdr: 'connected',
       sources: [
         { source: 'tasks', state: 'missing', path: join(dir, 'TASKS.md') },
-        { source: 'waiting', state: 'missing', path: join(dir, 'WAITING.json') },
         { source: 'tickets', state: 'ok', changedAt: NOW },
         { source: 'github', state: 'loading' },
         { source: 'waitingStore', state: 'ok', changedAt: NOW },
@@ -131,52 +130,43 @@ describe('createProjectsService', () => {
     })
   })
 
-  it('lists the open items of the waiting store with WAITING.json items it does not hold', async () => {
-    await writeFile(
-      join(dir, 'WAITING.json'),
-      JSON.stringify({
-        items: [
-          { n: 3, text: 'Sign in' },
-          { n: 30, text: 'old' },
-        ],
-      })
-    )
+  it('lists the open items of the waiting store and never reads WAITING.json', async () => {
+    await writeFile(join(dir, 'WAITING.json'), JSON.stringify({ items: [{ n: 3, text: 'old' }] }))
     const waiting = createWaitingStore({ path: join(dir, 'waiting-items.json'), now: () => NOW })
     await waiting.load()
     await waiting.add({ fields: { ...NO_FIELDS, title: 'Add the token' }, n: 30, since: null })
+    await waiting.add({ fields: { ...NO_FIELDS, title: 'Answered' }, n: null, since: null })
+    await waiting.update(31, { status: 'closed' })
     const projects = service(emptyBoard, undefined, undefined, undefined, { waiting })
 
     await projects.refresh()
 
     expect(projects.view().waiting.map(({ n, title }) => [n, title])).toEqual([
-      [3, 'Sign in'],
       [30, 'Add the token'],
+    ])
+    expect(projects.view().sources.map((source) => source.source)).toEqual([
+      'tasks',
+      'tickets',
+      'github',
+      'waitingStore',
     ])
   })
 
-  it('builds cards from tickets, WAITING.json and the live sessions, with TASKS.md aliases', async () => {
+  it('builds cards from tickets and the live sessions, with TASKS.md aliases', async () => {
     await writeFile(join(dir, 'TASKS.md'), TASKS)
-    await writeFile(
-      join(dir, 'WAITING.json'),
-      JSON.stringify({ items: [{ n: 3, text: 'Pick one', task: 't9' }] })
-    )
     await utimes(join(dir, 'TASKS.md'), 1000, 1000)
-    await utimes(join(dir, 'WAITING.json'), 2000, 2000)
     const projects = service({ ...emptyBoard, working: [worker()] })
 
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.sources.slice(0, 2)).toEqual([
-      { source: 'tasks', state: 'ok', changedAt: 1_000_000 },
-      { source: 'waiting', state: 'ok', changedAt: 2_000_000 },
-    ])
+    expect(view.sources[0]).toEqual({ source: 'tasks', state: 'ok', changedAt: 1_000_000 })
     expect(view.cards).toMatchObject([
       {
         id: 'session:t9',
-        stage: 'review',
+        stage: 'dev',
         pill: { text: 'no ticket' },
-        waiting: [3],
+        waiting: [],
         worker: { address: 't9' },
       },
     ])
@@ -251,7 +241,7 @@ describe('createProjectsService', () => {
     await tickets.load()
     const projects = service(emptyBoard, undefined, undefined, undefined, { tickets })
 
-    expect(projects.view().sources[2]).toMatchObject({ source: 'tickets', state: 'invalid' })
+    expect(projects.view().sources[1]).toMatchObject({ source: 'tickets', state: 'invalid' })
   })
 
   it('dates the tickets source by the store, so an unchanged view stays the same', async () => {
@@ -260,7 +250,7 @@ describe('createProjectsService', () => {
     await tickets.load()
     const projects = service(emptyBoard, undefined, undefined, undefined, { tickets })
 
-    expect(projects.view().sources[2]).toEqual({
+    expect(projects.view().sources[1]).toEqual({
       source: 'tickets',
       state: 'ok',
       changedAt: loadedAt,
@@ -277,33 +267,34 @@ describe('createProjectsService', () => {
 
     await projects.refresh()
 
-    expect(projects.view().sources[2]).toMatchObject({ source: 'tickets', state: 'ok' })
+    expect(projects.view().sources[1]).toMatchObject({ source: 'tickets', state: 'ok' })
   })
 
-  it('keeps the last good waiting list and reports the error when WAITING.json breaks', async () => {
-    const path = join(dir, 'WAITING.json')
-    await writeFile(path, JSON.stringify({ items: [{ n: 3, text: 'Pick one' }] }))
-    const projects = service()
-    await projects.refresh()
+  it('keeps the last good waiting items and reports the error when waiting-items.json breaks', async () => {
+    const path = join(dir, 'waiting-items.json')
+    const waiting = createWaitingStore({ path, now: () => NOW })
+    await waiting.load()
+    await waiting.add({ fields: { ...NO_FIELDS, title: 'Pick one' }, n: 3, since: null })
+    await writeFile(path, '{"next": 4, "items": [{}]}')
+    await waiting.load()
+    const projects = service(emptyBoard, undefined, undefined, undefined, { waiting })
 
-    await writeFile(path, JSON.stringify({ items: [{ n: 3 }] }))
     await projects.refresh()
     const view = projects.view()
 
     expect(view.waiting.map((item) => item.n)).toEqual([3])
-    expect(view.sources[1]).toEqual({
-      source: 'waiting',
+    expect(view.sources[3]).toEqual({
+      source: 'waitingStore',
       state: 'invalid',
-      error: 'item 1: text must not be empty',
+      error: 'item 1 is malformed',
     })
   })
 
   it('keeps the last good tasks and reports the error when TASKS.md loses its table', async () => {
     const path = join(dir, 'TASKS.md')
-    await writeFile(path, TASKS)
     await writeFile(
-      join(dir, 'WAITING.json'),
-      JSON.stringify({ items: [{ n: 3, text: 'Pick', task: 'lynx-search' }] })
+      path,
+      TASKS.replace('| running | |', '| running | plan https://claude.ai/artifact/P |')
     )
     const projects = service({ ...emptyBoard, working: [worker({ name: 't9' })] })
     await projects.refresh()
@@ -312,7 +303,9 @@ describe('createProjectsService', () => {
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.cards.map((card) => [card.id, card.waiting.length])).toEqual([['session:t9', 1]])
+    expect(view.cards.map((card) => [card.id, card.plans])).toEqual([
+      ['session:t9', ['https://claude.ai/artifact/P']],
+    ])
     expect(view.sources[0]).toEqual({
       source: 'tasks',
       state: 'invalid',
@@ -351,7 +344,7 @@ describe('createProjectsService', () => {
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.sources[3]).toEqual({
+    expect(view.sources[2]).toEqual({
       source: 'github',
       state: 'unreachable',
       error: 'HTTP 502',
@@ -368,7 +361,7 @@ describe('createProjectsService', () => {
 
     await projects.refresh()
 
-    expect(projects.view().sources[3]).toEqual({ source: 'github', state: 'ok', checkedAt: 88 })
+    expect(projects.view().sources[2]).toEqual({ source: 'github', state: 'ok', checkedAt: 88 })
   })
 })
 

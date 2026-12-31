@@ -1,5 +1,5 @@
 import type { Deploy, DeployResult } from '../../shared/timeline.js'
-import type { ParseResult } from '../projects/waiting.js'
+import type { ParseResult } from '../parse-result.js'
 import {
   id,
   invalid,

@@ -90,12 +90,8 @@ describe('sourceProblem', () => {
       'TASKS.md not found at /o/TASKS.md',
     ],
     [
-      { source: 'waiting', state: 'missing', path: '/o/WAITING.json' },
-      'No waiting list file at /o/WAITING.json',
-    ],
-    [
-      { source: 'waiting', state: 'invalid', error: 'item 1: text must not be empty' },
-      'WAITING.json is not valid (item 1: text must not be empty) — showing the last good list',
+      { source: 'waitingStore', state: 'invalid', error: 'item 1 is malformed' },
+      'waiting-items.json is not valid (item 1 is malformed) — showing the last good waiting items',
     ],
     [
       { source: 'tickets', state: 'invalid', error: 'not JSON' },

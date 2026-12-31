@@ -1,6 +1,6 @@
 import type { CiState, CodexState, DeployState } from '../../shared/projects.js'
 import { isRecord } from '../../shared/guards.js'
-import type { ParseResult } from './waiting.js'
+import type { ParseResult } from '../parse-result.js'
 
 interface GithubRepo {
   name: string
