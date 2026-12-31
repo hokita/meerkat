@@ -62,7 +62,7 @@ const READERS: { [K in keyof WaitingFields]: (value: unknown) => WaitingFields[K
   link,
 }
 
-function isDate(value: string): boolean {
+export function isDate(value: string): boolean {
   if (!DATE.test(value)) return false
   const time = Date.parse(`${value}T00:00:00Z`)
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value)
@@ -78,6 +78,10 @@ function since(value: unknown): string | null {
 
 export function isWaitingNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= N_MAX
+}
+
+export function isNextNumber(value: unknown): value is number {
+  return value === N_MAX + 1 || isWaitingNumber(value)
 }
 
 function number(value: unknown): number | null {

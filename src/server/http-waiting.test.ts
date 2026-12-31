@@ -110,11 +110,15 @@ describe('the waiting API', () => {
     const missing = await write(h, 'PATCH', '/api/waiting/9', { impact: 'x' })
     const notNumber = await write(h, 'PATCH', '/api/waiting/k1', { impact: 'x' })
     const badList = await get(h, '/api/waiting?status=shut')
+    const inherited = await get(h, '/api/waiting?status=toString')
+    const proto = await get(h, '/api/waiting?status=__proto__')
 
     expect(json(bad)).toEqual({ error: 'invalid', message: 'options must be a list of up to 6' })
     expect(missing.status).toBe(404)
     expect(notNumber.status).toBe(404)
     expect(badList.status).toBe(400)
+    expect(inherited.status).toBe(400)
+    expect(proto.status).toBe(400)
   })
 
   it('refuses a write without the token', async () => {

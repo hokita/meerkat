@@ -413,6 +413,17 @@ describe('buildProjects', () => {
     expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [5], worker: null })
   })
 
+  it('drops a WAITING.json since that is not a date', () => {
+    const view = build({
+      waitingFile: [
+        fileItem(1, { since: '' }),
+        fileItem(2, { since: '2026-12-29T10:00:00Z' }),
+        fileItem(3, { since: 'soon' }),
+      ],
+    })
+    expect(view.waiting.map((each) => each.since)).toEqual([null, null, null])
+  })
+
   it('lets a number Meerkat holds replace the WAITING.json item of that number', () => {
     const { cards } = build({
       tickets: [ticket({ session: 'gone', status: 'review' })],

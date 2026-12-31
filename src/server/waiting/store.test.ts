@@ -132,6 +132,21 @@ describe('createWaitingStore', () => {
     expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ next: 2 })
   })
 
+  it('reloads a store whose numbers are used up and refuses more items', async () => {
+    const { waiting } = await store()
+    await waiting.add(draft({ n: 999_999_999 }))
+
+    const reread = createWaitingStore({ path, now: () => NOW })
+    await reread.load()
+
+    expect(reread.current()).toMatchObject({ state: 'ok', next: 1_000_000_000 })
+    expect(await reread.add(draft())).toEqual({
+      ok: false,
+      error: 'number_taken',
+      next: 1_000_000_000,
+    })
+  })
+
   it('refuses writes while the file is broken', async () => {
     const broken = join(dir, 'w.json')
     await writeFile(broken, '{"next": 0, "items": []}')

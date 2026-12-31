@@ -19,11 +19,11 @@ export interface WaitingRouteDeps {
 }
 
 const NUMBER = /^[1-9][0-9]{0,8}$/
-const LISTS: Record<string, (item: WaitingItem) => boolean> = {
-  open: (item) => item.status === 'open',
-  closed: (item) => item.status === 'closed',
-  all: () => true,
-}
+const LISTS = new Map<string, (item: WaitingItem) => boolean>([
+  ['open', (item) => item.status === 'open'],
+  ['closed', (item) => item.status === 'closed'],
+  ['all', () => true],
+])
 
 function refused(written: Exclude<WaitingWrite, { ok: true }>): ApiAnswer {
   if (written.error === 'number_taken') {
@@ -76,7 +76,7 @@ async function moveNext(deps: WaitingRouteDeps, req: Readable): Promise<ApiAnswe
 }
 
 export function listWaiting(deps: WaitingRouteDeps, status: string | null): ApiAnswer {
-  const shown = LISTS[status ?? 'open']
+  const shown = LISTS.get(status ?? 'open')
   if (shown === undefined) return invalid('status must be open, closed or all')
   return { status: 200, body: { items: deps.waiting.current().items.filter(shown) } }
 }

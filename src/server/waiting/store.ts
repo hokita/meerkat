@@ -2,7 +2,7 @@ import { isRecord } from '../../shared/guards.js'
 import type { WaitingChange, WaitingItem } from '../../shared/waiting.js'
 import type { Subscribe } from '../changes.js'
 import { createSavedFile, parseJson, type Edit } from '../saved-file.js'
-import { isWaitingNumber, parseStoredWaiting, type NewWaiting } from './fields.js'
+import { isNextNumber, isWaitingNumber, parseStoredWaiting, type NewWaiting } from './fields.js'
 
 type WaitingReading =
   | { state: 'ok'; items: WaitingItem[]; next: number; changedAt: number }
@@ -36,7 +36,7 @@ function parseSaved(text: string): Saved | string {
   if (typeof json === 'string') return json
   const body = json.value
   if (!isRecord(body) || !Array.isArray(body.items)) return 'items must be a list'
-  if (!isWaitingNumber(body.next)) return 'next must be a positive whole number'
+  if (!isNextNumber(body.next)) return 'next must be a positive whole number'
   const items = body.items.map(parseStoredWaiting)
   const bad = items.findIndex((item) => item === null)
   if (bad >= 0) return `item ${bad + 1} is malformed`
@@ -87,7 +87,7 @@ export function createWaitingStore({
     add({ fields, since, n }) {
       return file.edit((saved): Edit<Saved, WaitingWrite> => {
         const number = n ?? saved.next
-        if (number < saved.next) return taken(saved.next)
+        if (number < saved.next || !isWaitingNumber(number)) return taken(saved.next)
         const at = stamp()
         const item: WaitingItem = {
           n: number,

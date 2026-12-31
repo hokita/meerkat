@@ -12,6 +12,7 @@ import type { WorkerFacts } from '../supervisor.js'
 import type { RepoEvents } from '../timeline/github-events.js'
 import type { GithubPull, GithubSnapshot } from './github-parse.js'
 import type { LocalFacts } from './local-work.js'
+import { isDate } from '../waiting/fields.js'
 import { pullChip } from './pulls.js'
 import { shaCi, WATCHED_CI, workerStage, type Placement, type ShaCi } from './stages.js'
 import type { TaskRow } from './tasks.js'
@@ -145,7 +146,7 @@ function fileCard(item: WaitingFileItem): WaitingCard {
     detail: null,
     ticket: null,
     link: textOrNull(item.plan) ?? textOrNull(item.pr),
-    since: item.since,
+    since: item.since !== null && isDate(item.since) ? item.since : null,
   }
 }
 
