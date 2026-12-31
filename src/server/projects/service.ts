@@ -30,7 +30,7 @@ interface ProjectsServiceOptions {
   herdr: () => SupervisorState
   github: Pick<GithubSource, 'current'>
   timeline: Pick<TimelineSource, 'current'>
-  tickets: Pick<TicketStore, 'current'>
+  tickets: Pick<TicketStore, 'current' | 'reloadIfInvalid'>
   local: LocalWork
   now: () => number
 }
@@ -57,9 +57,9 @@ function githubState(reading: GithubLikeReading): SourceState {
   }
 }
 
-function ticketsState(reading: TicketReading, checkedAt: number): SourceState {
+function ticketsState(reading: TicketReading): SourceState {
   return reading.state === 'ok'
-    ? { source: 'tickets', state: 'ok', checkedAt }
+    ? { source: 'tickets', state: 'ok', checkedAt: reading.checkedAt }
     : { source: 'tickets', state: 'invalid', error: reading.error }
 }
 
@@ -119,6 +119,7 @@ export function createProjectsService({
         waiting.refresh(),
         repos.refresh(folders),
         local.refresh(herdr().workers),
+        tickets.reloadIfInvalid(),
       ])
     },
     view() {
@@ -129,7 +130,7 @@ export function createProjectsService({
         sources: [
           sourceState('tasks', tasks.current()),
           sourceState('waiting', waiting.current()),
-          ticketsState(tickets.current(), now()),
+          ticketsState(tickets.current()),
           githubState(snapshot),
         ],
       }

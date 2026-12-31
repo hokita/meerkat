@@ -64,7 +64,7 @@ describe('the tickets API', () => {
     expect(JSON.parse(moved.body)).toMatchObject({ ticket: { id: 'k1', status: 'review' } })
     expect(JSON.parse(listed.body)).toMatchObject({ tickets: [{ id: 'k1', status: 'review' }] })
     expect(removed.status).toBe(204)
-    expect(h.tickets.current()).toEqual({ state: 'ok', tickets: [] })
+    expect(h.tickets.current()).toMatchObject({ state: 'ok', tickets: [] })
   })
 
   it('says which field is wrong and which ticket is unknown', async () => {
@@ -101,7 +101,7 @@ describe('the tickets API', () => {
     const reply = await write(h, 'POST', '/api/tickets', { title: 'x' }, headers)
 
     expect(reply.status).toBe(status)
-    expect(h.tickets.current()).toEqual({ state: 'ok', tickets: [] })
+    expect(h.tickets.current()).toMatchObject({ state: 'ok', tickets: [] })
   })
 
   it('refuses writes while the tickets file is broken', async () => {

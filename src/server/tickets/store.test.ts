@@ -36,7 +36,7 @@ describe('createTicketStore', () => {
   it('starts empty when the file does not exist yet', async () => {
     const { tickets } = store()
     await tickets.load()
-    expect(tickets.current()).toEqual({ state: 'ok', tickets: [] })
+    expect(tickets.current()).toEqual({ state: 'ok', tickets: [], checkedAt: NOW })
   })
 
   it('adds tickets with short ids and keeps them in the file', async () => {
@@ -103,6 +103,31 @@ describe('createTicketStore', () => {
     expect(tickets.current()).toMatchObject({ state: 'invalid', tickets: [{ id: 'k1' }] })
     expect(await tickets.add(FIELDS)).toEqual({ ok: false, error: 'store_invalid' })
     expect(await readFile(path, 'utf8')).toBe('{"tickets": [')
+  })
+
+  it('dates the tickets by the last read or write, not by when they are asked for', async () => {
+    const { tickets, later } = store()
+    await tickets.load()
+    later()
+    expect(tickets.current()).toMatchObject({ checkedAt: NOW })
+
+    await tickets.add(FIELDS)
+    expect(tickets.current()).toMatchObject({ checkedAt: NOW + 60_000 })
+  })
+
+  it('takes a repaired file back on the next load', async () => {
+    const { tickets } = store()
+    await tickets.load()
+    await tickets.add(FIELDS)
+    const good = await readFile(path, 'utf8')
+    await writeFile(path, 'nope')
+    await tickets.load()
+    await writeFile(path, good)
+
+    await tickets.reloadIfInvalid()
+
+    expect(tickets.current()).toMatchObject({ state: 'ok', tickets: [{ id: 'k1' }] })
+    expect(await tickets.add(FIELDS)).toMatchObject({ ok: true, ticket: { id: 'k2' } })
   })
 
   it('refuses a file whose tickets are malformed', async () => {

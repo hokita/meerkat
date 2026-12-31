@@ -5,7 +5,8 @@ import type { Ticket, TicketFields } from '../../shared/tickets.js'
 import { parseNewTicket } from './fields.js'
 
 export type TicketReading =
-  { state: 'ok'; tickets: Ticket[] } | { state: 'invalid'; error: string; tickets: Ticket[] }
+  | { state: 'ok'; tickets: Ticket[]; checkedAt: number }
+  | { state: 'invalid'; error: string; tickets: Ticket[] }
 
 type TicketWrite =
   { ok: true; ticket: Ticket } | { ok: false; error: 'not_found' | 'store_invalid' }
@@ -14,6 +15,7 @@ type TicketRemoval = { ok: true } | { ok: false; error: 'not_found' | 'store_inv
 
 export interface TicketStore {
   load(): Promise<void>
+  reloadIfInvalid(): Promise<void>
   current(): TicketReading
   add(fields: TicketFields): Promise<TicketWrite>
   update(id: string, change: Partial<TicketFields>): Promise<TicketWrite>
@@ -62,6 +64,7 @@ function parseSaved(text: string): Saved | string {
 export function createTicketStore({ path, now }: { path: string; now: () => number }): TicketStore {
   let saved: Saved = { next: 1, tickets: [] }
   let problem: string | null = null
+  let checkedAt = 0
   let queue: Promise<unknown> = Promise.resolve()
 
   async function persist(next: Saved): Promise<void> {
@@ -70,6 +73,7 @@ export function createTicketStore({ path, now }: { path: string; now: () => numb
     await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: FILE_MODE })
     await rename(temporary, path)
     saved = next
+    checkedAt = now()
   }
 
   function serial<T>(write: () => Promise<T>): Promise<T> {
@@ -82,27 +86,32 @@ export function createTicketStore({ path, now }: { path: string; now: () => numb
     return new Date(now()).toISOString()
   }
 
-  return {
-    async load() {
-      let text: string
-      try {
-        text = await readFile(path, 'utf8')
-      } catch (error) {
-        if (!isFileMissing(error)) throw error
-        problem = null
-        return
-      }
-      const parsed = parseSaved(text)
-      if (typeof parsed === 'string') {
-        problem = parsed
-        return
-      }
+  async function load(): Promise<void> {
+    let text: string
+    try {
+      text = await readFile(path, 'utf8')
+    } catch (error) {
+      if (!isFileMissing(error)) throw error
       problem = null
-      saved = parsed
-    },
+      checkedAt = now()
+      return
+    }
+    const parsed = parseSaved(text)
+    if (typeof parsed === 'string') {
+      problem = parsed
+      return
+    }
+    problem = null
+    saved = parsed
+    checkedAt = now()
+  }
+
+  return {
+    load: () => serial(load),
+    reloadIfInvalid: () => serial(async () => (problem === null ? undefined : load())),
     current() {
       return problem === null
-        ? { state: 'ok', tickets: saved.tickets }
+        ? { state: 'ok', tickets: saved.tickets, checkedAt }
         : { state: 'invalid', error: problem, tickets: saved.tickets }
     },
     add(fields) {

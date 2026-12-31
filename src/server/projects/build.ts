@@ -247,14 +247,18 @@ function sessionCard(session: Card, ctx: Context): Placed {
   }
 }
 
-function pullCard(pull: GithubPull): Placed {
+function pullCard(pull: GithubPull, ctx: Context): Placed {
+  const links = { names: [], pulls: [pull.url], plans: [] }
+  const linked = linkedItems(links, ctx)
   return {
-    links: { names: [], pulls: [pull.url], plans: [] },
+    links,
     card: card({
       id: `pull:${pull.url}`,
       title: pull.title,
       ...pullPlacement(pull),
       repo: pull.repo,
+      waiting: linked.map((item) => item.n),
+      plans: planLinks(linked),
       pulls: [pullChip(pull.url, pull)],
       date: pull.mergedAt?.slice(0, 10) ?? null,
     }),
@@ -278,7 +282,7 @@ function withUnlinkedPulls(placed: readonly Placed[], ctx: Context): Placed[] {
   const pulls = (ctx.input.github?.pulls ?? []).filter(
     (pull) => !linked.has(pull.url) && isRecent(pull, ctx.input.now)
   )
-  return [...placed, ...pulls.map(pullCard)]
+  return [...placed, ...pulls.map((pull) => pullCard(pull, ctx))]
 }
 
 function shownTasks(ctx: Context, claimed: Set<string>): Placed[] {

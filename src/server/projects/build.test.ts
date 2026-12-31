@@ -293,6 +293,18 @@ describe('buildProjects', () => {
     ])
   })
 
+  it('shows a waiting item and its plan on the pull request card it names', () => {
+    const { cards } = build({
+      github: { repos: [], pulls: [pull()] },
+      waiting: [waiting(7, { pr: PULL, plan: 'https://claude.ai/artifact/P' })],
+    })
+    expect(only(cards)).toMatchObject({
+      id: `pull:${PULL}`,
+      waiting: [7],
+      plans: ['https://claude.ai/artifact/P'],
+    })
+  })
+
   it('places pull requests no task links', () => {
     const { cards } = build({
       github: {

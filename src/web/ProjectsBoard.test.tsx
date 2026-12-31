@@ -147,6 +147,12 @@ describe('ProjectsBoard', () => {
     )
 
     expect(onMove).toHaveBeenCalledWith(ticket, 'done')
+    const menu = screen.getByRole('combobox', { name: 'Move Stage lanes to' })
+    expect(
+      within(menu)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['Move', 'To do', 'In development', 'Test', 'Done'])
     expect(screen.getByRole('combobox', { name: 'Move lynx-fix to' })).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Move PR to' })).toBeNull()
   })

@@ -51,13 +51,16 @@ function MoveMenu({ card, moves }: { card: ProjectCard; moves: CardMoves }) {
     <select
       className="move-menu"
       aria-label={`Move ${card.title} to`}
-      value={card.stage}
+      value=""
       onChange={(event) => {
         const stage = STAGES.find((known) => known === event.target.value)
-        if (stage !== undefined && stage !== card.stage) moves.onMove(card, stage)
+        if (stage !== undefined) moves.onMove(card, stage)
       }}
     >
-      {STAGES.map((stage) => (
+      <option value="" disabled>
+        Move
+      </option>
+      {STAGES.filter((stage) => stage !== card.stage).map((stage) => (
         <option key={stage} value={stage}>
           {stageLabel(stage)}
         </option>

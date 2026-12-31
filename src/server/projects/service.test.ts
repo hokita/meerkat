@@ -94,7 +94,9 @@ describe('createProjectsService', () => {
   })
 
   it('reports both files as missing before they exist', async () => {
-    const projects = service()
+    const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW })
+    await tickets.load()
+    const projects = service(emptyBoard, undefined, undefined, undefined, { tickets })
 
     await projects.refresh()
 
@@ -195,6 +197,32 @@ describe('createProjectsService', () => {
     const projects = service(emptyBoard, undefined, undefined, undefined, { tickets })
 
     expect(projects.view().sources[2]).toMatchObject({ source: 'tickets', state: 'invalid' })
+  })
+
+  it('dates the tickets source by the store, so an unchanged view stays the same', async () => {
+    const loadedAt = NOW - 5000
+    const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => loadedAt })
+    await tickets.load()
+    const projects = service(emptyBoard, undefined, undefined, undefined, { tickets })
+
+    expect(projects.view().sources[2]).toEqual({
+      source: 'tickets',
+      state: 'ok',
+      checkedAt: loadedAt,
+    })
+  })
+
+  it('takes a repaired tickets file back on refresh', async () => {
+    const path = join(dir, 'tickets.json')
+    await writeFile(path, 'nope')
+    const tickets = createTicketStore({ path, now: () => NOW })
+    await tickets.load()
+    const projects = service(emptyBoard, undefined, undefined, undefined, { tickets })
+    await writeFile(path, JSON.stringify({ next: 1, tickets: [] }))
+
+    await projects.refresh()
+
+    expect(projects.view().sources[2]).toMatchObject({ source: 'tickets', state: 'ok' })
   })
 
   it('keeps the last good waiting list and reports the error when WAITING.json breaks', async () => {

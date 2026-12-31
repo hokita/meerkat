@@ -126,7 +126,6 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
     now: Date.now,
   })
   const token = createToken()
-  await writeTokenFile(config.stateDir, token)
   const serverOptions = {
     supervisor,
     client,
@@ -176,6 +175,7 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
     await supervisor.stop()
     throw error
   }
+  await writeTokenFile(config.stateDir, token)
   console.log(`Meerkat on http://localhost:${config.port}`)
   if (tailnet !== null) console.log(`Read-only on http://${tailnet.host}:${config.port}`)
 

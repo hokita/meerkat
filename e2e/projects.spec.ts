@@ -221,7 +221,9 @@ test('stacks the lanes on a phone, with a bar that jumps to each', async ({ page
     'Done 0',
   ])
   await bar.getByRole('button', { name: 'Review 1' }).click()
-  await expect(lane(page, REVIEW).getByText('Plan the heron map')).toBeInViewport()
+  const card = lane(page, REVIEW).getByRole('listitem')
+  await expect(card.getByText('Plan the heron map')).toBeInViewport()
+  expect(await rightEdge(card)).toBeLessThanOrEqual(390)
   const width = await page.evaluate('document.documentElement.scrollWidth')
   expect(width).toBeLessThanOrEqual(390)
 })
@@ -295,5 +297,19 @@ test.describe('a waiting item with a long URL', () => {
     const text = card.getByText(/switchbot-token/)
     await expect(text).toBeVisible()
     expect(await rightEdge(text)).toBeLessThanOrEqual(await rightEdge(card))
+  })
+})
+
+test.describe('without TASKS.md', () => {
+  test.use({ orchFiles: { 'WAITING.json': WAITING } })
+
+  test('keeps the cards inside a phone screen under the long banner', async ({ page, meerkat }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(meerkat.baseURL)
+
+    await expect(page.getByText(/TASKS.md not found at/)).toBeVisible()
+    const card = lane(page, DEV).getByRole('listitem')
+    await expect(card).toBeVisible()
+    expect(await rightEdge(card)).toBeLessThanOrEqual(390)
   })
 })
