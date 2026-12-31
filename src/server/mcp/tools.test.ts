@@ -46,7 +46,14 @@ describe('meerkat MCP tools', () => {
     const move = tools.find((tool) => tool.name === 'ticket_move')
     expect(move?.inputSchema).toMatchObject({
       required: ['id', 'status'],
-      properties: { status: { enum: ['todo', 'dev', 'test', 'review', 'done'] } },
+      properties: {
+        status: { enum: ['todo', 'dev', 'test', 'review', 'pre-deploy', 'deploying', 'done'] },
+      },
+    })
+    expect(move?.inputSchema.properties?.status).toMatchObject({
+      description: expect.stringMatching(
+        /review: a review is running.*pre-deploy: finished and reviewed.*deploying: being landed/
+      ),
     })
     expect(move?.outputSchema).toMatchObject({ required: ['ticket'] })
     expect(tools.find((tool) => tool.name === 'ticket_list')?.annotations).toMatchObject({

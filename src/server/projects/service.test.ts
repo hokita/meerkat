@@ -229,8 +229,8 @@ describe('createProjectsService', () => {
     )
 
     expect(projects.view().cards.map((card) => [card.id, card.stage])).toEqual([
-      ['session:t9', 'test'],
       ['ticket:k1', 'review'],
+      ['session:t9', 'deploying'],
     ])
     expect(projects.watchedRepos()).toEqual(new Set(['lynx']))
   })

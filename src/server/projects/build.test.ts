@@ -194,7 +194,7 @@ describe('buildProjects', () => {
     const labelled = build({ sessions: [session('t3', 'working', { name: 'fix' })], workers })
     const asking = build({ sessions: [session('t3', 'blocked', { name: 'fix' })] })
     expect(only(labelled.cards).stage).toBe('review')
-    expect(only(asking.cards).stage).toBe('review')
+    expect(only(asking.cards).stage).toBe('dev')
   })
 
   it('gives a worker without a ticket the plans of its task, through its aliases too', () => {
@@ -205,7 +205,7 @@ describe('buildProjects', () => {
       ],
     })
     expect(only(cards)).toMatchObject({
-      stage: 'review',
+      stage: 'dev',
       waiting: [],
       plans: ['https://claude.ai/artifact/P'],
     })
@@ -381,6 +381,24 @@ describe('buildProjects', () => {
     ])
   })
 
+  it('counts Deploying as active and gives Pre-deploy the worker only when nothing is active', () => {
+    const sessions = [session('t7k', 'idle', { name: 'aoharu-trick-plan' })]
+    const holder = (tickets: Ticket[]) =>
+      build({ tickets, sessions }).cards.flatMap((each) => (each.worker === null ? [] : [each.id]))
+    const queued = ticket({
+      id: 'k45',
+      status: 'pre-deploy',
+      session: 't7k',
+      updatedAt: '2026-12-31T10:00:00Z',
+    })
+    const landing = ticket({ id: 'k54', status: 'deploying', session: 't7k' })
+    const building = ticket({ id: 'k55', status: 'dev', session: 't7k' })
+    const shipped = ticket({ id: 'k44', status: 'done', session: 't7k' })
+    expect(holder([queued, landing])).toEqual(['ticket:k54'])
+    expect(holder([queued, building])).toEqual(['ticket:k55'])
+    expect(holder([queued, shipped])).toEqual(['ticket:k45'])
+  })
+
   it('shows a worker whose tickets are all todo or done on none of them', () => {
     const { cards } = build({
       tickets: [
@@ -434,10 +452,23 @@ describe('buildProjects', () => {
         ticket({ id: 'k2', title: 'new', status: 'todo', updatedAt: '2026-12-21T00:00:00Z' }),
         ticket({ id: 'k3', title: 'asks', status: 'dev', session: 'gone' }),
         ticket({ id: 'k4', title: 'busy', status: 'dev', updatedAt: '2026-12-22T00:00:00Z' }),
+        ticket({ id: 'k5', title: 'shipped', status: 'done' }),
+        ticket({ id: 'k6', title: 'landing', status: 'deploying' }),
+        ticket({ id: 'k7', title: 'queued', status: 'pre-deploy' }),
+        ticket({ id: 'k8', title: 'reviewing', status: 'review' }),
       ],
       waiting: [item(1, { ticket: 'k3' })],
     })
-    expect(cards.map((each) => each.title)).toEqual(['new', 'old', 'asks', 'busy'])
+    expect(cards.map((each) => each.title)).toEqual([
+      'new',
+      'old',
+      'asks',
+      'busy',
+      'reviewing',
+      'queued',
+      'landing',
+      'shipped',
+    ])
   })
 
   it('shows no card for a worker in scope whose ticket belongs to another project', () => {

@@ -7,6 +7,8 @@ const STAGE_LABELS: Record<Stage, string> = {
   dev: 'In development',
   test: 'Test',
   review: 'Review',
+  'pre-deploy': 'Pre-deploy',
+  deploying: 'Deploying',
   done: 'Done',
 }
 

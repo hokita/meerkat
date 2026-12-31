@@ -1,7 +1,7 @@
 import type { AgentStatus, HerdrConnection } from './types.js'
 import type { WaitingCard } from './waiting.js'
 
-export const STAGES = ['todo', 'dev', 'test', 'review', 'done'] as const
+export const STAGES = ['todo', 'dev', 'test', 'review', 'pre-deploy', 'deploying', 'done'] as const
 
 export type Stage = (typeof STAGES)[number]
 

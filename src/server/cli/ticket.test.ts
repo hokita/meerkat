@@ -54,12 +54,15 @@ describe('meerkat ticket', () => {
     await cli(h, ['ticket', 'add', 'Stage lanes', '--project', 'meerkat'])
     await cli(h, ['ticket', 'add', 'Second'])
 
-    const moved = await cli(h, ['ticket', 'move', 'k1', 'review'])
+    const moved = await cli(h, ['ticket', 'move', 'k1', 'pre-deploy'])
     const listed = await cli(h, ['ticket', 'list'])
     const removed = await cli(h, ['ticket', 'rm', 'k2'])
 
-    expect(moved).toEqual({ code: 0, out: ['k1 review'], err: [] })
-    expect(listed.out).toEqual(['k1  review  meerkat  -  Stage lanes', 'k2  todo  -  -  Second'])
+    expect(moved).toEqual({ code: 0, out: ['k1 pre-deploy'], err: [] })
+    expect(listed.out).toEqual([
+      'k1  pre-deploy  meerkat  -  Stage lanes',
+      'k2  todo  -  -  Second',
+    ])
     expect(removed).toEqual({ code: 0, out: ['removed k2'], err: [] })
   })
 
@@ -74,7 +77,7 @@ describe('meerkat ticket', () => {
     expect(await cli(h, ['ticket', 'add', 'x', '--status', 'shipping'])).toEqual({
       code: 1,
       out: [],
-      err: ['meerkat: status must be one of todo, dev, test, review, done'],
+      err: ['meerkat: status must be one of todo, dev, test, review, pre-deploy, deploying, done'],
     })
   })
 
@@ -103,5 +106,8 @@ describe('meerkat ticket', () => {
     const result = await cli(null, args)
     expect(result.code).toBe(2)
     expect(result.err[0]).toMatch(/^usage: meerkat ticket /)
+    expect(result.err[1]).toBe(
+      '       meerkat ticket move <id> <todo|dev|test|review|pre-deploy|deploying|done>'
+    )
   })
 })

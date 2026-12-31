@@ -20,11 +20,22 @@ describe('parseNewTicket', () => {
     expect(parseNewTicket(body)).toEqual({ ok: true, value: body })
   })
 
+  it.each(['pre-deploy', 'deploying'])('takes the landing lane %s', (status) => {
+    expect(parseNewTicket({ title: 'Golden hour', status })).toMatchObject({
+      ok: true,
+      value: { status },
+    })
+    expect(parseTicketChange({ status })).toEqual({ ok: true, value: { status } })
+  })
+
   it.each([
     [{}, 'title must be text'],
     [{ title: ' ' }, 'title must not be empty'],
     [{ title: 'x'.repeat(201) }, 'title must be at most 200 characters'],
-    [{ title: 'a', status: 'shipping' }, 'status must be one of todo, dev, test, review, done'],
+    [
+      { title: 'a', status: 'shipping' },
+      'status must be one of todo, dev, test, review, pre-deploy, deploying, done',
+    ],
     [{ title: 'a', project: 'my repo' }, 'project must be a repo name'],
     [{ title: 'a', session: 't7b; rm' }, 'session must be a worker name or address'],
     [{ title: 'a', link: 'http://example.com' }, 'link must be an https URL'],

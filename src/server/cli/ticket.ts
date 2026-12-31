@@ -1,3 +1,4 @@
+import { STAGES } from '../../shared/projects.js'
 import type { ListedTicket } from '../../shared/tickets.js'
 import { createTicketClient, type TicketDraft } from '../tickets/client.js'
 import { readFlags, text, UsageError } from './flags.js'
@@ -5,7 +6,7 @@ import type { Job } from './run.js'
 
 export const TICKET_USAGE = [
   'usage: meerkat ticket add <title> [--project <repo>] [--status <stage>] [--session <worker>] [--link <https url>]',
-  '       meerkat ticket move <id> <todo|dev|test|review|done>',
+  `       meerkat ticket move <id> <${STAGES.join('|')}>`,
   '       meerkat ticket list',
   '       meerkat ticket rm <id>',
 ]

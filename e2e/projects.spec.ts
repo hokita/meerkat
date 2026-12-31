@@ -87,6 +87,7 @@ const WAITING_SECTION = /^Waiting for your reply \d+$/
 const DEV = /^In development \d+$/
 const TEST = /^Test \d+$/
 const REVIEW = /^Review \d+$/
+const PRE_DEPLOY = /^Pre-deploy \d+$/
 const DONE = /^Done \d+$/
 
 async function markPage(page: Page): Promise<void> {
@@ -157,6 +158,15 @@ test('creates and moves tickets from the CLI, live on the page', async ({ page, 
   expect(await meerkat.cli(['ticket', 'move', 'k1', 'test'])).toMatchObject({ code: 0 })
   await expect(lane(page, TEST).getByText('Search ranking')).toBeVisible()
 
+  expect(await meerkat.cli(['ticket', 'move', 'k1', 'pre-deploy'])).toEqual({
+    code: 0,
+    stdout: 'k1 pre-deploy\n',
+    stderr: '',
+  })
+  const preDeploy = lane(page, PRE_DEPLOY)
+  await expect(preDeploy.getByText('Search ranking')).toBeVisible()
+  await expect(preDeploy.getByRole('button', { name: 't3 working' })).toBeVisible()
+
   expect(await meerkat.cli(['ticket', 'move', 'k9', 'done'])).toEqual({
     code: 1,
     stdout: '',
@@ -183,7 +193,7 @@ test('animates a worker mark only while it works, and stills it under reduced mo
   meerkat.fake.setTerminals([{ ...WORKER, status: { app: 'claude-code', state: 'blocked' } }])
   meerkat.fake.pushStatus('t3', 'blocked')
 
-  const asking = lane(page, REVIEW).getByRole('button', { name: /^t3 waiting for input · / })
+  const asking = lane(page, DEV).getByRole('button', { name: /^t3 waiting for input · / })
   await expect(asking.locator('.activity-blocked')).toBeVisible()
   await expect(page.locator('.activity-working')).toHaveCount(0)
   await stillSamePage(page)
@@ -225,10 +235,10 @@ test('drags a worker card to another lane and moves it back from its menu', asyn
 
   await expect(lane(page, TEST).getByText('lynx-search', { exact: true })).toBeVisible()
   await expect(page.getByText('no ticket')).toHaveCount(0)
-  await page.getByRole('combobox', { name: 'Move lynx-search to' }).selectOption('review')
-  await expect(lane(page, REVIEW).getByText('lynx-search', { exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Move lynx-search to' }).selectOption('pre-deploy')
+  await expect(lane(page, PRE_DEPLOY).getByText('lynx-search', { exact: true })).toBeVisible()
   expect(await meerkat.cli(['ticket', 'list'])).toMatchObject({
-    stdout: 'k1  review  lynx  lynx-search  lynx-search\n',
+    stdout: 'k1  pre-deploy  lynx  lynx-search  lynx-search\n',
   })
 })
 
@@ -242,11 +252,17 @@ test('stacks the lanes on a phone, with a bar that jumps to each', async ({ page
     'In development 1',
     'Test 0',
     'Review 0',
+    'Pre-deploy 0',
+    'Deploying 0',
     'Done 0',
   ])
+  expect(await rightEdge(bar.getByRole('button', { name: 'Done 0' }))).toBeLessThanOrEqual(390)
   await bar.getByRole('button', { name: 'In development 1' }).click()
   const card = lane(page, DEV).getByRole('listitem')
   await expect(card.getByText('Add search')).toBeInViewport()
+  const heading = await laidOut(lane(page, DEV).getByRole('heading'))
+  const barBox = await laidOut(bar)
+  expect(heading.y).toBeGreaterThanOrEqual(barBox.y + barBox.height)
   expect(await rightEdge(card)).toBeLessThanOrEqual(390)
   const width = await page.evaluate('document.documentElement.scrollWidth')
   expect(width).toBeLessThanOrEqual(390)
@@ -291,9 +307,14 @@ test('back from the projects tab returns to the open session', async ({ page, me
   await expect(page.getByRole('region', { name: 'Session lynx-search' })).toBeVisible()
 })
 
-async function rightEdge(locator: Locator): Promise<number> {
+async function laidOut(locator: Locator) {
   const box = await locator.boundingBox()
   if (box === null) throw new Error('element is not laid out')
+  return box
+}
+
+async function rightEdge(locator: Locator): Promise<number> {
+  const box = await laidOut(locator)
   return box.x + box.width
 }
 

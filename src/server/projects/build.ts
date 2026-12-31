@@ -180,7 +180,9 @@ function sessionLinks(session: Card, ctx: Context): Links {
   }
 }
 
-const ACTIVE_STAGES: ReadonlySet<Stage> = new Set(['dev', 'test', 'review'])
+const ACTIVE_STAGES: ReadonlySet<Stage> = new Set(['dev', 'test', 'review', 'deploying'])
+const WAITING_TO_LAND: ReadonlySet<Stage> = new Set(['pre-deploy'])
+const FINISHED: ReadonlySet<Stage> = new Set(['done'])
 
 interface Holders {
   worker: ReadonlySet<string>
@@ -204,10 +206,12 @@ function newestPerSession(
 
 function sessionHolders(tickets: readonly Ticket[], sessions: readonly Card[]): Holders {
   const active = newestPerSession(tickets, sessions, ACTIVE_STAGES)
-  const done = newestPerSession(tickets, sessions, new Set(['done']))
-  const linked = new Map([...done, ...active])
+  const queued = newestPerSession(tickets, sessions, WAITING_TO_LAND)
+  const done = newestPerSession(tickets, sessions, FINISHED)
+  const working = new Map([...queued, ...active])
+  const linked = new Map([...done, ...working])
   return {
-    worker: new Set([...active.values()].map((ticket) => ticket.id)),
+    worker: new Set([...working.values()].map((ticket) => ticket.id)),
     links: new Set([...linked.values()].map((ticket) => ticket.id)),
   }
 }

@@ -1,7 +1,7 @@
 # Meerkat
 
 A small local web app that answers two questions at a glance: how is each project going, and what needs
-my attention? It opens on a **Projects** board: the tickets of the projects in scope in five stage
+my attention? It opens on a **Projects** board: the tickets of the projects in scope in seven stage
 lanes, plus every numbered item waiting for me. The
 **Timeline** tab shows when things happened: landings on `main`, deploys and tasks per repository. The
 **Deploys** tab lists each deploy with the commits it shipped. The
@@ -36,8 +36,17 @@ core itself.
 ## Projects
 
 Above the lanes, "Waiting for your reply" lists every open waiting item by number (see
-[Waiting items](#waiting-items)); it stays when empty. Five lanes follow: To do, In development, Test,
-Review, Done. The lanes show exactly two kinds of card:
+[Waiting items](#waiting-items)); it stays when empty. Seven lanes follow: To do, In development, Test,
+Review, Pre-deploy, Deploying, Done. The three before Done mean:
+
+| Lane       | Status       | Means                                                                                     |
+| ---------- | ------------ | ----------------------------------------------------------------------------------------- |
+| Review     | `review`     | A Codex review (or another review step) is running now                                    |
+| Pre-deploy | `pre-deploy` | Finished and reviewed; waits only for its turn in the one-at-a-time perf landing order    |
+| Deploying  | `deploying`  | Being landed now: merged to `main`, CI running, deploy in progress, then the iPhone check |
+
+Pre-deploy shows no position: the landing order is chosen by the orchestrator, and Meerkat stores
+none. The lanes show exactly two kinds of card:
 
 | Card                    | Shown when                                                                        |
 | ----------------------- | --------------------------------------------------------------------------------- |
@@ -67,11 +76,11 @@ The tailnet view gets the same stream with session titles removed; `/api/events`
 | GitHub history                       | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA                         |
 | `gh api graphql`                     | every 60 s                                                   | state of the PRs a card links                                |
 
-A worker's card takes the first lane that matches: its HEAD is on `origin/main` (Test while CI or the
-deploy runs or failed, Done once deployed or passed with no deploy), then `hc label <worker>
-stage=todo|dev|test|review|done`, then Codex review running (Review), then checks running (Test),
-then an open waiting item on its ticket (Review), then Herdr status `blocked` (Review, waiting for you), then Herdr
-status `done` (Review, worker done), else In development. A ticket's lane is its status; these rules
+A worker's card takes the first lane that matches: its HEAD is on `origin/main` (Deploying while CI or
+the deploy runs or failed, Done once deployed or passed with no deploy), then `hc label <worker>
+stage=todo|dev|test|review|pre-deploy|deploying|done`, then Codex review running (Review), then checks
+running (Test), else In development, where an open waiting item on its ticket clears the pill, Herdr
+status `blocked` shows waiting for you, and Herdr status `done` shows worker done. A ticket's lane is its status; these rules
 give its pill and place a worker without a ticket. A review
 or check that ran stays shown until HEAD moves or the tree changes. Process command lines and folders
 never leave the server.
@@ -80,16 +89,17 @@ A worker chip shows the status and the time since it last changed (`t6b working 
 `t79 done · 12m ago`); three dots pulse only while the session is working (still under
 `prefers-reduced-motion`).
 
-A session's pill and chip go only to the ticket it is on: of its tickets in In development, Test or
-Review, the one moved last. Its To do and Done tickets never get them. Its task's PRs and plans go
-to that ticket too, or with none active to its Done ticket moved last. The footer says when each file last changed and when GitHub was last read.
+A session's pill and chip go only to the ticket it is on: of its tickets in In development, Test,
+Review or Deploying, the one moved last; with none of those, its Pre-deploy ticket moved last, so the
+worker that will land it shows. Its To do and Done tickets never get them. Its task's PRs and plans go
+to that ticket too, or with none of those to its Done ticket moved last. The footer says when each file last changed and when GitHub was last read.
 
 ### Tickets
 
 ```sh
 M=~/ghq/github.com/hokita/meerkat/scripts/meerkat
 $M ticket add "Stage lanes" --project meerkat --session t7b --status dev --link https://…   # prints k1
-$M ticket move k1 review
+$M ticket move k1 pre-deploy
 $M ticket list
 $M ticket rm k1
 ```

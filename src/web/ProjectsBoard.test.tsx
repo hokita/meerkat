@@ -107,6 +107,7 @@ describe('ProjectsBoard', () => {
         worker,
         card(),
         card({ id: 'ticket:k2', title: 'Pick a name', stage: 'todo', repo: null }),
+        card({ id: 'ticket:k10', title: 'Golden hour', stage: 'pre-deploy' }),
       ]),
     })
 
@@ -114,7 +115,22 @@ describe('ProjectsBoard', () => {
     expect(within(lane('In development 1')).getByText('lynx-fix')).toBeInTheDocument()
     expect(within(lane('Test 0')).queryAllByRole('listitem')).toHaveLength(0)
     expect(within(lane('Review 1')).getByText('Add search')).toBeInTheDocument()
+    expect(within(lane('Pre-deploy 1')).getByText('Golden hour')).toBeInTheDocument()
+    expect(within(lane('Deploying 0')).getByText('Nothing here')).toBeInTheDocument()
     expect(within(lane('Done 0')).getByText('Nothing here')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('navigation', { name: 'Lanes' }))
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual([
+      'To do 1',
+      'In development 1',
+      'Test 0',
+      'Review 1',
+      'Pre-deploy 1',
+      'Deploying 0',
+      'Done 0',
+    ])
   })
 
   it('shows the repo, the reason pill and what waits for the user', () => {
@@ -258,16 +274,16 @@ describe('ProjectsBoard', () => {
 
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: 'Move Stage lanes to' }),
-      'done'
+      'pre-deploy'
     )
 
-    expect(onMove).toHaveBeenCalledWith(ticket, 'done')
+    expect(onMove).toHaveBeenCalledWith(ticket, 'pre-deploy')
     const menu = screen.getByRole('combobox', { name: 'Move Stage lanes to' })
     expect(
       within(menu)
         .getAllByRole('option')
         .map((option) => option.textContent)
-    ).toEqual(['Move', 'To do', 'In development', 'Test', 'Done'])
+    ).toEqual(['Move', 'To do', 'In development', 'Test', 'Pre-deploy', 'Deploying', 'Done'])
     expect(screen.getByRole('combobox', { name: 'Move lynx-fix to' })).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Move PR to' })).toBeNull()
   })
@@ -299,10 +315,10 @@ describe('ProjectsBoard', () => {
     const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
 
     fireEvent.dragStart(screen.getByRole('listitem'), { dataTransfer })
-    fireEvent.dragOver(lane('Test 0'), { dataTransfer })
-    fireEvent.drop(lane('Test 0'), { dataTransfer })
+    fireEvent.dragOver(lane('Deploying 0'), { dataTransfer })
+    fireEvent.drop(lane('Deploying 0'), { dataTransfer })
 
-    expect(onMove).toHaveBeenCalledWith(worker, 'test')
+    expect(onMove).toHaveBeenCalledWith(worker, 'deploying')
   })
 
   it('ignores a drop on the lane the card is already in', () => {

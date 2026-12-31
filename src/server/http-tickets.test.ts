@@ -82,7 +82,7 @@ describe('the tickets API', () => {
     expect(bad.status).toBe(400)
     expect(JSON.parse(bad.body)).toEqual({
       error: 'invalid',
-      message: 'status must be one of todo, dev, test, review, done',
+      message: 'status must be one of todo, dev, test, review, pre-deploy, deploying, done',
     })
     expect(unknown.status).toBe(404)
     expect(gone.status).toBe(404)

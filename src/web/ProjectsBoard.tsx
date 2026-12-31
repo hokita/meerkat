@@ -18,7 +18,15 @@ interface ProjectsBoardProps {
 }
 
 function byStage(cards: readonly ProjectCard[]): Record<Stage, ProjectCard[]> {
-  const lanes: Record<Stage, ProjectCard[]> = { todo: [], dev: [], test: [], review: [], done: [] }
+  const lanes: Record<Stage, ProjectCard[]> = {
+    todo: [],
+    dev: [],
+    test: [],
+    review: [],
+    'pre-deploy': [],
+    deploying: [],
+    done: [],
+  }
   for (const card of cards) lanes[card.stage].push(card)
   return lanes
 }

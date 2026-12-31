@@ -51,7 +51,15 @@ describe('pullLabel', () => {
 
 describe('stageLabel', () => {
   it('names every lane in sentence case', () => {
-    expect(STAGES.map(stageLabel)).toEqual(['To do', 'In development', 'Test', 'Review', 'Done'])
+    expect(STAGES.map(stageLabel)).toEqual([
+      'To do',
+      'In development',
+      'Test',
+      'Review',
+      'Pre-deploy',
+      'Deploying',
+      'Done',
+    ])
   })
 })
 

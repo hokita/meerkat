@@ -25,11 +25,11 @@ const attention = (text: string): Pill => ({ text, tone: 'attention' })
 const bad = (text: string): Pill => ({ text, tone: 'bad' })
 
 const CI_PLACEMENTS: Record<ShaCi, Placement> = {
-  unseen: { stage: 'test', pill: plain('waiting for CI') },
-  running: { stage: 'test', pill: plain('CI running') },
-  deploying: { stage: 'test', pill: plain('deploying') },
-  failed: { stage: 'test', pill: bad('CI failed') },
-  deploy_failed: { stage: 'test', pill: bad('deploy failed') },
+  unseen: { stage: 'deploying', pill: plain('waiting for CI') },
+  running: { stage: 'deploying', pill: plain('CI running') },
+  deploying: { stage: 'deploying', pill: plain('deploying') },
+  failed: { stage: 'deploying', pill: bad('CI failed') },
+  deploy_failed: { stage: 'deploying', pill: bad('deploy failed') },
   deployed: { stage: 'done', pill: plain('deployed') },
   passed: { stage: 'done', pill: plain('no deploy') },
 }
@@ -53,6 +53,12 @@ export function shaCi(events: RepoEvents | undefined, sha: string): ShaCi {
   return events.passed.includes(sha) ? 'passed' : 'unseen'
 }
 
+function idlePill(signals: WorkerSignals): Pill | null {
+  if (signals.linkedWaiting) return null
+  if (signals.status === 'blocked') return attention('waiting for you')
+  return signals.status === 'done' ? plain('worker done') : null
+}
+
 export function workerStage(signals: WorkerSignals): Placement {
   if (signals.ci !== null) return CI_PLACEMENTS[signals.ci]
   if (signals.label !== null) return { stage: signals.label, pill: plain('set by label') }
@@ -62,8 +68,5 @@ export function workerStage(signals: WorkerSignals): Placement {
   if (signals.activity === 'checks') {
     return { stage: 'test', pill: plain(signals.kept ? 'checks ran' : 'checks running') }
   }
-  if (signals.linkedWaiting) return { stage: 'review', pill: null }
-  if (signals.status === 'blocked') return { stage: 'review', pill: attention('waiting for you') }
-  if (signals.status === 'done') return { stage: 'review', pill: plain('worker done') }
-  return { stage: 'dev', pill: null }
+  return { stage: 'dev', pill: idlePill(signals) }
 }

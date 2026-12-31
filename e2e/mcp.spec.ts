@@ -40,6 +40,11 @@ test('creates, moves and lists a ticket through the MCP server, live on the page
     expect(listed.structuredContent).toMatchObject({
       tickets: [{ id: 'k1', status: 'review' }],
     })
+
+    await client.callTool({ name: 'ticket_move', arguments: { id: 'k1', status: 'deploying' } })
+    await expect(
+      page.getByRole('region', { name: /^Deploying \d+$/ }).getByText('Typed tickets')
+    ).toBeVisible()
     expect(
       await client.callTool({ name: 'ticket_move', arguments: { id: 'k9', status: 'done' } })
     ).toMatchObject({ isError: true, content: [{ type: 'text', text: 'no ticket k9' }] })

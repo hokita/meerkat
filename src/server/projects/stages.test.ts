@@ -42,22 +42,23 @@ describe('shaCi', () => {
 
 describe('workerStage', () => {
   it.each([
-    [{ ci: 'running' }, 'test', 'CI running', 'plain'],
-    [{ ci: 'deploying' }, 'test', 'deploying', 'plain'],
-    [{ ci: 'unseen' }, 'test', 'waiting for CI', 'plain'],
-    [{ ci: 'failed' }, 'test', 'CI failed', 'bad'],
-    [{ ci: 'deploy_failed' }, 'test', 'deploy failed', 'bad'],
+    [{ ci: 'running' }, 'deploying', 'CI running', 'plain'],
+    [{ ci: 'deploying' }, 'deploying', 'deploying', 'plain'],
+    [{ ci: 'unseen' }, 'deploying', 'waiting for CI', 'plain'],
+    [{ ci: 'failed' }, 'deploying', 'CI failed', 'bad'],
+    [{ ci: 'deploy_failed' }, 'deploying', 'deploy failed', 'bad'],
     [{ ci: 'deployed' }, 'done', 'deployed', 'plain'],
     [{ ci: 'passed' }, 'done', 'no deploy', 'plain'],
     [{ label: 'review' }, 'review', 'set by label', 'plain'],
+    [{ label: 'pre-deploy' }, 'pre-deploy', 'set by label', 'plain'],
     [{ activity: 'codex' }, 'review', 'Codex review', 'plain'],
     [{ activity: 'codex', kept: true }, 'review', 'Codex reviewed', 'plain'],
     [{ activity: 'checks' }, 'test', 'checks running', 'plain'],
     [{ activity: 'checks', kept: true }, 'test', 'checks ran', 'plain'],
-    [{ linkedWaiting: true }, 'review', null, null],
-    [{ status: 'blocked' }, 'review', 'waiting for you', 'attention'],
-    [{ status: 'done' }, 'review', 'worker done', 'plain'],
-    [{ status: 'done', linkedWaiting: true }, 'review', null, null],
+    [{ linkedWaiting: true }, 'dev', null, null],
+    [{ status: 'blocked' }, 'dev', 'waiting for you', 'attention'],
+    [{ status: 'done' }, 'dev', 'worker done', 'plain'],
+    [{ status: 'done', linkedWaiting: true }, 'dev', null, null],
     [{ status: 'idle' }, 'dev', null, null],
     [{}, 'dev', null, null],
   ] as const)('%j is %s', (signals, stage, text, tone) => {
@@ -68,7 +69,7 @@ describe('workerStage', () => {
   })
 
   it('puts GitHub facts above a label, and a label above what runs locally', () => {
-    expect(workerStage({ ...QUIET, ci: 'failed', label: 'done' }).stage).toBe('test')
+    expect(workerStage({ ...QUIET, ci: 'failed', label: 'done' }).stage).toBe('deploying')
     expect(workerStage({ ...QUIET, label: 'dev', activity: 'codex' }).stage).toBe('dev')
     expect(workerStage({ ...QUIET, activity: 'checks', status: 'blocked' }).stage).toBe('test')
   })

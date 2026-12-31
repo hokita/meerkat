@@ -9,6 +9,8 @@ import { answer } from './answer.js'
 const TITLE_MAX = 200
 
 const stage = z.enum(STAGES)
+const LANE_MEANINGS =
+  'review: a review is running now; pre-deploy: finished and reviewed, waiting for its turn in the one-at-a-time landing order; deploying: being landed now (merge to main, CI, deploy)'
 const ticket = z.object({
   id: z.string(),
   title: z.string(),
@@ -27,13 +29,13 @@ const ticketList = z.object({
 const createInput = z.object({
   title: z.string().min(1).max(TITLE_MAX).describe('What the work is, up to 200 characters'),
   project: z.string().optional().describe('Repository name, e.g. meerkat'),
-  status: stage.optional().describe('Lane to start in; todo when left out'),
+  status: stage.optional().describe(`Lane to start in; todo when left out. ${LANE_MEANINGS}`),
   session: z.string().optional().describe('Herdr worker name or address doing the work'),
   link: z.string().optional().describe('https link to the plan, PR or artifact'),
 })
 const moveInput = z.object({
   id: z.string().describe('Ticket id, e.g. k12'),
-  status: stage.describe('Lane to move the ticket to'),
+  status: stage.describe(`Lane to move the ticket to. ${LANE_MEANINGS}`),
 })
 const listInput = z.object({
   project: z.string().optional().describe('Only tickets of this repository'),
