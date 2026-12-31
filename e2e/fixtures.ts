@@ -171,6 +171,7 @@ export const test = base.extend<Fixtures & Options>({
       MEERKAT_ORCH_DIR: orch.orchDir,
       MEERKAT_GH_COMMAND: orch.gh,
       MEERKAT_STATE_DIR: join(orch.dir, 'state'),
+      MEERKAT_PROJECTS: 'lynx,heron',
     }
     const child = spawn(process.execPath, [MAIN_PATH], { stdio: ['ignore', 'pipe', 'pipe'], env })
     try {

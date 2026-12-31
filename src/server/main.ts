@@ -23,6 +23,7 @@ export interface MeerkatConfig {
   port: number
   socketPath: string
   orchDir: string
+  projects: string[]
   ghCommand: string
   tailnetHost: string | null
   tailnetName: string | null
@@ -41,6 +42,18 @@ const IPV4 = /^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0
 const TAILSCALE_FIRST_OCTET = 100
 const TAILSCALE_SECOND_OCTETS = { from: 64, to: 127 }
 const MAGIC_DNS_NAME = /^([a-z0-9](-*[a-z0-9])*\.)+ts\.net$/
+
+const DEFAULT_PROJECTS = ['aoharu', 'meerkat']
+
+function parseProjects(value: string | undefined): string[] {
+  if (value === undefined) return DEFAULT_PROJECTS
+  const projects = value
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '')
+  if (projects.length === 0) throw new Error('MEERKAT_PROJECTS names no project')
+  return projects
+}
 
 function parsePort(value: string | undefined): number {
   if (value === undefined) return DEFAULT_PORT
@@ -86,6 +99,7 @@ export function readConfig(env: NodeJS.ProcessEnv, home: string): MeerkatConfig 
       env.MEERKAT_HC_SOCKET ??
       path.join(home, '.local', 'state', 'herdr-core', 'default', 'default.sock'),
     orchDir: env.MEERKAT_ORCH_DIR ?? path.join(home, 'ghq', 'github.com', 'hokita', 'orch'),
+    projects: parseProjects(env.MEERKAT_PROJECTS),
     ghCommand: env.MEERKAT_GH_COMMAND ?? 'gh',
     tailnetHost,
     tailnetName: parseTailnetName(env.MEERKAT_TAILNET_NAME, tailnetHost),
@@ -120,6 +134,7 @@ export async function run(env: NodeJS.ProcessEnv, home: string): Promise<void> {
   const projects = createProjectsService({
     orchDir: config.orchDir,
     reposRoot: path.dirname(config.orchDir),
+    projects: config.projects,
     herdr: () => supervisor.current(),
     github,
     timeline,

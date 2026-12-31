@@ -11,9 +11,7 @@ export interface WorkerSignals {
   label: Stage | null
   activity: Activity | null
   kept: boolean
-  waitingForUser: boolean
   linkedWaiting: boolean
-  taskDone: boolean
   status: AgentStatus
 }
 
@@ -55,12 +53,8 @@ export function shaCi(events: RepoEvents | undefined, sha: string): ShaCi {
   return events.passed.includes(sha) ? 'passed' : 'unseen'
 }
 
-export function ciPlacement(ci: ShaCi): Placement {
-  return CI_PLACEMENTS[ci]
-}
-
 export function workerStage(signals: WorkerSignals): Placement {
-  if (signals.ci !== null) return ciPlacement(signals.ci)
+  if (signals.ci !== null) return CI_PLACEMENTS[signals.ci]
   if (signals.label !== null) return { stage: signals.label, pill: plain('set by label') }
   if (signals.activity === 'codex') {
     return { stage: 'review', pill: plain(signals.kept ? 'Codex reviewed' : 'Codex review') }
@@ -69,25 +63,7 @@ export function workerStage(signals: WorkerSignals): Placement {
     return { stage: 'test', pill: plain(signals.kept ? 'checks ran' : 'checks running') }
   }
   if (signals.linkedWaiting) return { stage: 'review', pill: null }
-  if (signals.waitingForUser || signals.status === 'blocked') {
-    return { stage: 'review', pill: attention('waiting for you') }
-  }
-  if (signals.taskDone) return { stage: 'done', pill: null }
+  if (signals.status === 'blocked') return { stage: 'review', pill: attention('waiting for you') }
   if (signals.status === 'done') return { stage: 'review', pill: plain('worker done') }
   return { stage: 'dev', pill: null }
-}
-
-const TASK_PLACEMENTS: Record<string, Placement> = {
-  planned: { stage: 'todo', pill: null },
-  queued: { stage: 'todo', pill: null },
-  running: { stage: 'dev', pill: plain('no worker') },
-  blocked: { stage: 'dev', pill: attention('blocked') },
-  done: { stage: 'done', pill: null },
-}
-
-export function taskStage(status: string, linkedWaiting: boolean): Placement {
-  if (status === 'waiting for user') {
-    return { stage: 'review', pill: linkedWaiting ? null : attention('waiting for you') }
-  }
-  return TASK_PLACEMENTS[status] ?? { stage: 'dev', pill: null }
 }

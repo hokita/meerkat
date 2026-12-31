@@ -70,6 +70,8 @@ const GITHUB = JSON.stringify({
 const WORKER = fakeTerminal({
   address: 't3',
   name: 'lynx-search',
+  title: 'Add search',
+  cwd: '/Users/u/ghq/github.com/hokita/lynx',
   status: { app: 'claude-code', state: 'working' },
   foreground: null,
 })
@@ -108,7 +110,7 @@ async function stillSamePage(page: Page): Promise<void> {
   expect(await page.evaluate('window.meerkatNoReload === true')).toBe(true)
 }
 
-test('opens on five stage lanes with each card where its work is', async ({
+test('opens on five stage lanes with only workers in scope and waiting items, not tasks or pull requests', async ({
   page,
   request,
   meerkat,
@@ -120,12 +122,15 @@ test('opens on five stage lanes with each card where its work is', async ({
   const dev = lane(page, DEV)
   await expect(dev.getByText('Add search')).toBeVisible()
   await expect(dev.getByRole('button', { name: 't3 working' })).toBeVisible()
-  const review = lane(page, REVIEW)
-  await expect(review.getByText('Plan the heron map')).toBeVisible()
-  await expect(review.getByText('needs you 12')).toBeVisible()
-  await expect(review.getByText('Pick a map style')).toBeVisible()
-  await expect(lane(page, TODO)).toBeVisible()
+  await expect(dev.getByText('no ticket')).toBeVisible()
+  const todo = lane(page, TODO)
+  await expect(todo.getByText('Pick a map style')).toBeVisible()
+  await expect(todo.getByText('needs you 12')).toBeVisible()
+  await expect(page.getByText('Plan the heron map')).toHaveCount(0)
+  await expect(page.getByRole('listitem')).toHaveCount(2)
+  await expect(dev.getByText('#7')).toBeVisible()
   await expect(lane(page, TEST)).toBeVisible()
+  await expect(lane(page, REVIEW)).toBeVisible()
   await expect(lane(page, DONE)).toBeVisible()
 })
 
@@ -138,7 +143,6 @@ test('moves a card when its worker is labelled, without a reload', async ({ page
   meerkat.fake.pushEvent('labels', 't3')
 
   await expect(lane(page, REVIEW).getByText('Add search')).toBeVisible()
-  await expect(lane(page, REVIEW).getByText('set by label')).toBeVisible()
   await stillSamePage(page)
 })
 
@@ -147,7 +151,7 @@ test('shows a new waiting item as soon as WAITING.json changes, without a reload
   meerkat,
 }) => {
   await page.goto(meerkat.baseURL)
-  await expect(lane(page, REVIEW).getByText('Plan the heron map')).toBeVisible()
+  await expect(lane(page, TODO).getByText('Pick a map style')).toBeVisible()
   await markPage(page)
 
   const items = [...JSON.parse(WAITING).items, { n: 13, text: 'Rotate the lynx key', repo: 'lynx' }]
@@ -201,7 +205,7 @@ test('animates a worker mark only while it works, and stills it under reduced mo
     page
       .locator(selector)
       .first()
-      .evaluate((dot) => getComputedStyle(dot).animationName)
+      .evaluate((dot) => dot.ownerDocument.defaultView?.getComputedStyle(dot).animationName)
   expect(await animation('.activity-working span')).toBe('activity-pulse')
   await markPage(page)
 
@@ -226,7 +230,9 @@ test('catches up after the network drops, without a reload', async ({ page, meer
   await markPage(page)
 
   await page.context().setOffline(true)
-  expect(await meerkat.cli(['ticket', 'add', 'Offline move', '--status', 'review'])).toMatchObject({
+  expect(
+    await meerkat.cli(['ticket', 'add', 'Offline move', '--project', 'lynx', '--status', 'review'])
+  ).toMatchObject({
     code: 0,
   })
   await page.context().setOffline(false)
@@ -246,11 +252,12 @@ test('drags a worker card to another lane and moves it back from its menu', asyn
 
   await card.dragTo(lane(page, TEST))
 
-  await expect(lane(page, TEST).getByText('Add search')).toBeVisible()
-  await page.getByRole('combobox', { name: 'Move Add search to' }).selectOption('review')
-  await expect(lane(page, REVIEW).getByText('Add search')).toBeVisible()
+  await expect(lane(page, TEST).getByText('lynx-search', { exact: true })).toBeVisible()
+  await expect(page.getByText('no ticket')).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Move lynx-search to' }).selectOption('review')
+  await expect(lane(page, REVIEW).getByText('lynx-search', { exact: true })).toBeVisible()
   expect(await meerkat.cli(['ticket', 'list'])).toMatchObject({
-    stdout: 'k1  review  lynx  lynx-search  Add search\n',
+    stdout: 'k1  review  lynx  lynx-search  lynx-search\n',
   })
 })
 
@@ -260,15 +267,15 @@ test('stacks the lanes on a phone, with a bar that jumps to each', async ({ page
 
   const bar = page.getByRole('navigation', { name: 'Lanes' })
   await expect(bar.getByRole('button')).toHaveText([
-    'To do 0',
+    'To do 1',
     'In development 1',
     'Test 0',
-    'Review 1',
+    'Review 0',
     'Done 0',
   ])
-  await bar.getByRole('button', { name: 'Review 1' }).click()
-  const card = lane(page, REVIEW).getByRole('listitem')
-  await expect(card.getByText('Plan the heron map')).toBeInViewport()
+  await bar.getByRole('button', { name: 'In development 1' }).click()
+  const card = lane(page, DEV).getByRole('listitem')
+  await expect(card.getByText('Add search')).toBeInViewport()
   expect(await rightEdge(card)).toBeLessThanOrEqual(390)
   const width = await page.evaluate('document.documentElement.scrollWidth')
   expect(width).toBeLessThanOrEqual(390)

@@ -108,7 +108,7 @@ function build(input: Partial<ProjectsInput>) {
     events: new Map(),
     github: null,
     tickets: [],
-    herdrConnected: true,
+    projects: ['meerkat', 'lynx', 'heron'],
     now: NOW,
     ...input,
   })
@@ -133,95 +133,40 @@ function events(partial: Partial<RepoEvents>): RepoEvents {
   }
 }
 
+const PUSHED: LocalFacts = { ...CLEAN, git: { head: 's1', clean: true, pushed: 's1' } }
+
 describe('buildProjects', () => {
-  it('places a task without a worker by its status, with its links', () => {
-    const card = only(
-      build({
-        tasks: [task({ status: 'planned', plans: ['https://claude.ai/artifact/P1'] })],
-      }).cards
-    )
-    expect(card).toEqual({
-      id: 'task:0:lynx',
-      title: 'Add search',
-      stage: 'todo',
-      repo: 'lynx',
-      pill: null,
-      waiting: [],
-      plans: ['https://claude.ai/artifact/P1'],
-      pulls: [],
-      worker: null,
-      ticket: null,
-      link: null,
-      date: '2026-12-20',
-    })
-  })
-
-  it('shows finished tasks for 7 days', () => {
+  it('shows only tickets of the projects in scope, taking the worker repo when a ticket names none', () => {
     const { cards } = build({
-      tasks: [
-        task({ status: 'done', date: '2026-12-16' }),
-        task({ status: 'done', date: '2026-12-14' }),
+      tickets: [
+        ticket({ id: 'k1', project: 'meerkat' }),
+        ticket({ id: 'k2', project: 'corgi' }),
+        ticket({ id: 'k3', project: null, session: 't3' }),
+        ticket({ id: 'k4', project: null, session: 't4' }),
+        ticket({ id: 'k5', project: null }),
       ],
+      sessions: [session('t3', 'working'), session('t4', 'working', { repo: 'gecko' })],
     })
-    expect(cards.map((card) => card.stage)).toEqual(['done'])
-  })
-
-  it('moves a task with a live worker by what the worker does', () => {
-    const { cards } = build({
-      tasks: [task()],
-      sessions: [session('t9', 'working')],
-      local: () => ({ ...CLEAN, activity: 'codex' }),
-    })
-    expect(only(cards)).toMatchObject({
-      stage: 'review',
-      pill: { text: 'Codex review', tone: 'plain' },
-      worker: { address: 't9', name: null, status: 'working' },
-    })
-  })
-
-  it('puts a pushed worker in Test until its deploy succeeds, and watches its repo', () => {
-    const pushed = { ...CLEAN, git: { head: 's1', clean: true, pushed: 's1' } }
-    const input = {
-      sessions: [session('t3', 'done', { name: 'lynx-fix' })],
-      local: () => pushed,
-    }
-    const running = build({ ...input, events: new Map([['lynx', events({ pending: ['s1'] })]]) })
-    const shipped = build({
-      ...input,
-      events: new Map([['lynx', events({ passed: ['s1'], deploys: [deploy('s1')] })]]),
-    })
-
-    expect(only(running.cards)).toMatchObject({ stage: 'test', pill: { text: 'CI running' } })
-    expect(running.watched).toEqual(['lynx'])
-    expect(only(shipped.cards)).toMatchObject({ stage: 'done', pill: { text: 'deployed' } })
-    expect(shipped.watched).toEqual([])
-  })
-
-  it('keeps watching the repo of a pushed worker whose CI failed, so a retry is seen', () => {
-    const pushed = { ...CLEAN, git: { head: 's1', clean: true, pushed: 's1' } }
-    const failed = build({
-      sessions: [session('t3', 'done', { name: 'lynx-fix' })],
-      local: () => pushed,
-      events: new Map([['lynx', events({ failed: ['s1'] })]]),
-    })
-
-    expect(only(failed.cards)).toMatchObject({ stage: 'test', pill: { text: 'CI failed' } })
-    expect(failed.watched).toEqual(['lynx'])
-  })
-
-  it('takes the stage label of a worker', () => {
-    const workers = new Map<string, WorkerFacts>([
-      ['t3', { address: 't3', cwd: '/w', pid: 1, stage: 'review' }],
+    expect(cards.map((each) => [each.id, each.repo])).toEqual([
+      ['ticket:k1', 'meerkat'],
+      ['ticket:k3', 'lynx'],
     ])
-    const { cards } = build({ sessions: [session('t3', 'working', { name: 'fix' })], workers })
-    expect(only(cards)).toMatchObject({ stage: 'review', pill: { text: 'set by label' } })
   })
 
-  it('shows a named worker without a task in development, titled by its session title', () => {
+  it('never turns TASKS.md rows or pull requests into cards', () => {
+    const { cards } = build({
+      tasks: [task({ status: 'running' }), task({ status: 'planned', workers: [] })],
+      github: { repos: [], pulls: [pull(), pull({ url: `${PULL}5`, state: 'merged' })] },
+    })
+    expect(cards).toEqual([])
+  })
+
+  it('shows a live worker of a project in scope that has no ticket, marked so', () => {
     const { cards } = build({
       sessions: [
         session('t3', 'idle', { name: 'lynx-fix', title: 'Fix the map' }),
         session('t4', 'working'),
+        session('t5', 'working', { name: 'corgi-plan', repo: 'corgi' }),
       ],
     })
     expect(only(cards)).toMatchObject({
@@ -229,32 +174,48 @@ describe('buildProjects', () => {
       title: 'Fix the map',
       stage: 'dev',
       repo: 'lynx',
-      worker: { address: 't3', name: 'lynx-fix' },
+      pill: { text: 'no ticket', tone: 'plain' },
+      worker: { address: 't3', name: 'lynx-fix', status: 'idle' },
     })
   })
 
-  it('links a waiting item to its worker and puts the card in Review', () => {
+  it('places a worker without a ticket by what it does', () => {
+    const workers = new Map<string, WorkerFacts>([
+      ['t3', { address: 't3', cwd: '/w', pid: 1, stage: 'review' }],
+    ])
+    const labelled = build({ sessions: [session('t3', 'working', { name: 'fix' })], workers })
+    const asking = build({ sessions: [session('t3', 'blocked', { name: 'fix' })] })
+    expect(only(labelled.cards).stage).toBe('review')
+    expect(only(asking.cards).stage).toBe('review')
+  })
+
+  it('links a waiting item to a worker without a ticket, through its task aliases too', () => {
     const { cards } = build({
-      sessions: [session('t3', 'done', { name: 'heron-plan' })],
-      waiting: [waiting(12, { task: 'heron-plan', plan: 'https://claude.ai/artifact/H' })],
+      sessions: [session('t9', 'done', { name: 'lynx-search' })],
+      tasks: [
+        task({ workers: ['lynx-ws', 'lynx-search'], plans: ['https://claude.ai/artifact/P'] }),
+      ],
+      waiting: [waiting(12, { task: 'lynx-ws', plan: 'https://claude.ai/artifact/H' })],
     })
     expect(only(cards)).toMatchObject({
       stage: 'review',
-      pill: null,
       waiting: [{ n: 12, text: 'item 12' }],
-      plans: ['https://claude.ai/artifact/H'],
+      plans: ['https://claude.ai/artifact/P', 'https://claude.ai/artifact/H'],
     })
   })
 
-  it('turns a waiting item nobody works on into a To do card', () => {
-    const { cards } = build({ waiting: [waiting(3, { text: 'run aws login', repo: 'sango' })] })
-    expect(only(cards)).toMatchObject({
-      id: 'waiting:3',
-      title: 'run aws login',
-      stage: 'todo',
-      repo: 'sango',
-      waiting: [{ n: 3, text: 'run aws login' }],
+  it('turns a waiting item no card in scope names into a To do card', () => {
+    const { cards } = build({
+      sessions: [session('t5', 'done', { name: 'remo-plan', repo: 'gecko' })],
+      waiting: [
+        waiting(3, { text: 'run aws login', repo: 'sango' }),
+        waiting(30, { text: 'add the Remo token', repo: 'gecko', task: 'remo-plan' }),
+      ],
     })
+    expect(cards.map((each) => [each.id, each.stage, each.title])).toEqual([
+      ['waiting:30', 'todo', 'add the Remo token'],
+      ['waiting:3', 'todo', 'run aws login'],
+    ])
   })
 
   it('places a ticket by its status and lets it absorb the worker and task it names', () => {
@@ -311,141 +272,47 @@ describe('buildProjects', () => {
     })
   })
 
-  it('keeps a ticket for a session that is gone, and takes the repo of its worker when it names none', () => {
-    const { cards } = build({
-      tickets: [ticket({ session: 'gone' }), ticket({ id: 'k2', project: null, session: 't3' })],
-      sessions: [session('t3', 'working', { repo: 'heron' })],
-    })
-    expect(cards.map((card) => [card.id, card.repo, card.worker?.address ?? null])).toEqual([
-      ['ticket:k1', 'meerkat', null],
-      ['ticket:k2', 'heron', 't3'],
-    ])
-  })
-
-  it('shows a waiting item and its plan on the pull request card it names', () => {
-    const { cards } = build({
-      github: { repos: [], pulls: [pull()] },
-      waiting: [waiting(7, { pr: PULL, plan: 'https://claude.ai/artifact/P' })],
-    })
-    expect(only(cards)).toMatchObject({
-      id: `pull:${PULL}`,
-      waiting: [{ n: 7, text: 'item 7' }],
-      plans: ['https://claude.ai/artifact/P'],
-    })
-  })
-
-  it('places pull requests no task links', () => {
-    const { cards } = build({
-      github: {
-        repos: [],
-        pulls: [
-          pull(),
-          pull({
-            url: 'https://github.com/hokita/lynx/pull/5',
-            state: 'merged',
-            mergedAt: '2026-12-21T00:00:00Z',
-            deploy: 'success',
-          }),
-          pull({
-            url: 'https://github.com/hokita/lynx/pull/6',
-            state: 'merged',
-            mergedAt: '2026-12-01T00:00:00Z',
-          }),
-        ],
-      },
-    })
-    expect(cards.map((card) => [card.id, card.stage])).toEqual([
-      [`pull:${PULL}`, 'review'],
-      ['pull:https://github.com/hokita/lynx/pull/5', 'done'],
-    ])
-  })
-
-  it('places a task without a worker by its pull requests first', () => {
-    const { cards } = build({
-      tasks: [task({ status: 'done', pulls: [PULL] })],
-      github: {
-        repos: [],
-        pulls: [pull({ state: 'merged', mergedAt: '2026-12-21T00:00:00Z', deploy: 'failed' })],
-      },
-    })
-    expect(only(cards)).toMatchObject({
-      stage: 'test',
-      pill: { text: 'deploy failed', tone: 'bad' },
-    })
-  })
-
-  it('orders cards by lane, then those that need you, then the newest', () => {
-    const { cards } = build({
-      tasks: [
-        task({ task: 'old', date: '2026-12-18', status: 'planned', workers: [] }),
-        task({ task: 'new', date: '2026-12-21', status: 'planned', workers: [] }),
-        task({ task: 'asks', date: '2026-12-17', status: 'blocked', workers: [] }),
-        task({ task: 'busy', date: '2026-12-19', status: 'running', workers: [] }),
-      ],
-    })
-    expect(cards.map((card) => card.title)).toEqual(['new', 'old', 'asks', 'busy'])
-  })
-
-  it('adds a card for each day of commits on main and watches a repo whose run is going', () => {
-    const { cards, watched } = build({
-      events: new Map([
-        [
-          'lynx',
-          events({
-            commits: [
-              {
-                sha: 's1',
-                parents: [],
-                subject: 'Fix the map',
-                at: '2026-12-21T12:00:00Z',
-                url: 'https://github.com/hokita/lynx/commit/s1',
-              },
-            ],
-            pending: ['s1'],
-          }),
-        ],
-      ]),
-    })
-    expect(only(cards)).toMatchObject({ id: 'landing:lynx:2026-12-21', stage: 'test' })
-    expect(watched).toEqual(['lynx'])
-  })
-
-  it.each(['running', 'waiting for user'])(
-    'calls a %s task finished once its worker is gone and nothing waits on it',
-    (status) => {
-      const { cards } = build({ tasks: [task({ status })] })
-      expect(only(cards)).toMatchObject({
-        stage: 'done',
-        pill: { text: 'worker closed', tone: 'plain' },
-      })
+  it('shows CI on the ticket of a pushed worker and watches its repo until it is deployed', () => {
+    const input = {
+      tickets: [ticket({ session: 't3' })],
+      sessions: [session('t3', 'done', { name: 'lynx-fix' })],
+      local: () => PUSHED,
     }
-  )
-
-  it('keeps a task without a worker where it was while Herdr is not connected', () => {
-    const { cards } = build({ tasks: [task({ status: 'running' })], herdrConnected: false })
-    expect(only(cards)).toMatchObject({ stage: 'dev', pill: { text: 'no worker' } })
-  })
-
-  it('keeps a task without a worker open while a waiting item names it, and a blocked one as it is', () => {
-    const { cards } = build({
-      tasks: [
-        task({ status: 'waiting for user', task: 'asks' }),
-        task({ status: 'blocked', task: 'stuck', workers: ['t8'] }),
-      ],
-      waiting: [waiting(4, { task: 'lynx-search' })],
+    const running = build({ ...input, events: new Map([['lynx', events({ pending: ['s1'] })]]) })
+    const failed = build({ ...input, events: new Map([['lynx', events({ failed: ['s1'] })]]) })
+    const shipped = build({
+      ...input,
+      events: new Map([['lynx', events({ passed: ['s1'], deploys: [deploy('s1')] })]]),
     })
-    expect(cards.map((card) => [card.title, card.stage, card.pill?.text ?? null])).toEqual([
-      ['stuck', 'dev', 'blocked'],
-      ['asks', 'review', null],
-    ])
+
+    expect(only(running.cards).pill).toEqual({ text: 'CI running', tone: 'plain' })
+    expect(running.watched).toEqual(['lynx'])
+    expect(only(failed.cards).pill).toEqual({ text: 'CI failed', tone: 'bad' })
+    expect(failed.watched).toEqual(['lynx'])
+    expect(only(shipped.cards).pill).toEqual({ text: 'deployed', tone: 'plain' })
+    expect(shipped.watched).toEqual([])
   })
 
   it.each([
     ['done', 'worker done', 'plain'],
     ['blocked', 'waiting for you', 'attention'],
-  ] as const)('puts a worker Herdr calls %s in Review', (status, text, tone) => {
-    const { cards } = build({ sessions: [session('t3', status, { name: 'lynx-plan' })] })
-    expect(only(cards)).toMatchObject({ stage: 'review', pill: { text, tone } })
+  ] as const)('says on its ticket that a worker is %s', (status, text, tone) => {
+    const { cards } = build({
+      tickets: [ticket({ session: 't3' })],
+      sessions: [session('t3', status, { name: 'lynx-plan' })],
+    })
+    expect(only(cards).pill).toEqual({ text, tone })
+  })
+
+  it('keeps a ticket for a session that is gone, and takes the repo of its worker when it names none', () => {
+    const { cards } = build({
+      tickets: [ticket({ session: 'gone' }), ticket({ id: 'k2', project: null, session: 't3' })],
+      sessions: [session('t3', 'working', { repo: 'heron' })],
+    })
+    expect(cards.map((each) => [each.id, each.repo, each.worker?.address ?? null])).toEqual([
+      ['ticket:k1', 'meerkat', null],
+      ['ticket:k2', 'heron', 't3'],
+    ])
   })
 
   it('gives a worker and its waiting items only to its unfinished tickets', () => {
@@ -459,7 +326,7 @@ describe('buildProjects', () => {
       waiting: [waiting(5, { task: 't9' })],
     })
     expect(
-      cards.map((card) => [card.id, card.worker?.address ?? null, card.waiting.length, card.pill])
+      cards.map((each) => [each.id, each.worker?.address ?? null, each.waiting.length, each.pill])
     ).toEqual([
       ['ticket:k2', 't9', 1, { text: 'checks running', tone: 'plain' }],
       ['ticket:k1', null, 0, null],
@@ -476,7 +343,7 @@ describe('buildProjects', () => {
       waiting: [waiting(5, { task: 't9' })],
     })
     expect(
-      cards.map((card) => [card.id, card.worker?.address ?? null, card.waiting.length])
+      cards.map((each) => [each.id, each.worker?.address ?? null, each.waiting.length])
     ).toEqual([
       ['ticket:k2', 't9', 1],
       ['ticket:k1', null, 0],
@@ -489,5 +356,18 @@ describe('buildProjects', () => {
       waiting: [waiting(5, { task: 'gone' })],
     })
     expect(only(cards)).toMatchObject({ id: 'ticket:k1', waiting: [{ n: 5 }], worker: null })
+  })
+
+  it('orders cards by lane, then those that need you, then the newest', () => {
+    const { cards } = build({
+      tickets: [
+        ticket({ id: 'k1', title: 'old', status: 'todo', updatedAt: '2026-12-18T00:00:00Z' }),
+        ticket({ id: 'k2', title: 'new', status: 'todo', updatedAt: '2026-12-21T00:00:00Z' }),
+        ticket({ id: 'k3', title: 'asks', status: 'dev', session: 'gone' }),
+        ticket({ id: 'k4', title: 'busy', status: 'dev', updatedAt: '2026-12-22T00:00:00Z' }),
+      ],
+      waiting: [waiting(1, { task: 'gone' })],
+    })
+    expect(cards.map((each) => each.title)).toEqual(['new', 'old', 'asks', 'busy'])
   })
 })

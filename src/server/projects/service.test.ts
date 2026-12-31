@@ -50,6 +50,7 @@ function service(
   const projects = createProjectsService({
     orchDir: dir,
     reposRoot: dir,
+    projects: ['lynx'],
     herdr: () => ({ herdr, board, workers: extras.workers ?? [] }),
     github: { current: () => github },
     timeline: { current: () => timeline },
@@ -93,19 +94,6 @@ describe('createProjectsService', () => {
     )
   })
 
-  it('keeps a running task without a worker open while Herdr is not connected', async () => {
-    await writeFile(join(dir, 'TASKS.md'), TASKS)
-    const connected = service()
-    const disconnected = service(emptyBoard, { state: 'loading' }, 'disconnected')
-
-    await Promise.all([connected.refresh(), disconnected.refresh()])
-
-    expect(connected.view().cards).toMatchObject([
-      { stage: 'done', pill: { text: 'worker closed' } },
-    ])
-    expect(disconnected.view().cards).toMatchObject([{ stage: 'dev', pill: { text: 'no worker' } }])
-  })
-
   it('reports both files as missing before they exist', async () => {
     const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW })
     await tickets.load()
@@ -125,7 +113,7 @@ describe('createProjectsService', () => {
     })
   })
 
-  it('builds cards from TASKS.md, WAITING.json and the live sessions', async () => {
+  it('builds cards from tickets, WAITING.json and the live sessions, with TASKS.md aliases', async () => {
     await writeFile(join(dir, 'TASKS.md'), TASKS)
     await writeFile(
       join(dir, 'WAITING.json'),
@@ -142,8 +130,9 @@ describe('createProjectsService', () => {
     ])
     expect(view.cards).toMatchObject([
       {
-        title: 'Add search',
+        id: 'session:t9',
         stage: 'review',
+        pill: { text: 'no ticket' },
         waiting: [{ n: 3, text: 'Pick one' }],
         worker: { address: 't9' },
       },
@@ -170,17 +159,22 @@ describe('createProjectsService', () => {
     await projects.refresh()
 
     expect(projects.refreshed).toEqual([[facts]])
-    expect(projects.view().cards).toMatchObject([
-      { stage: 'test', pill: { text: 'checks running' } },
-    ])
+    expect(projects.view().cards).toMatchObject([{ id: 'session:t9', stage: 'test' }])
   })
 
-  it('shows tickets and says which repos wait on CI', async () => {
+  it('shows the tickets of projects in scope and says which repos wait on CI', async () => {
     const tickets = createTicketStore({ path: join(dir, 'tickets.json'), now: () => NOW })
     await tickets.load()
     await tickets.add({
       title: 'Lanes',
-      project: 'meerkat',
+      project: 'lynx',
+      status: 'review',
+      session: null,
+      link: null,
+    })
+    await tickets.add({
+      title: 'Elsewhere',
+      project: 'corgi',
       status: 'review',
       session: null,
       link: null,
@@ -264,14 +258,18 @@ describe('createProjectsService', () => {
   it('keeps the last good tasks and reports the error when TASKS.md loses its table', async () => {
     const path = join(dir, 'TASKS.md')
     await writeFile(path, TASKS)
-    const projects = service()
+    await writeFile(
+      join(dir, 'WAITING.json'),
+      JSON.stringify({ items: [{ n: 3, text: 'Pick', task: 'lynx-search' }] })
+    )
+    const projects = service({ ...emptyBoard, working: [worker({ name: 't9' })] })
     await projects.refresh()
 
     await writeFile(path, '# Tasks\n\nmid-edit\n')
     await projects.refresh()
     const view = projects.view()
 
-    expect(view.cards.map((card) => card.repo)).toEqual(['lynx'])
+    expect(view.cards.map((card) => [card.id, card.waiting.length])).toEqual([['session:t9', 1]])
     expect(view.sources[0]).toEqual({
       source: 'tasks',
       state: 'invalid',

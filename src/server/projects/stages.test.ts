@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Deploy } from '../../shared/timeline.js'
 import type { RepoEvents } from '../timeline/github-events.js'
-import { shaCi, taskStage, workerStage, type WorkerSignals } from './stages.js'
+import { shaCi, workerStage, type WorkerSignals } from './stages.js'
 
 const QUIET: WorkerSignals = {
   ci: null,
   label: null,
   activity: null,
   kept: false,
-  waitingForUser: false,
   linkedWaiting: false,
-  taskDone: false,
   status: 'working',
 }
 
@@ -56,13 +54,9 @@ describe('workerStage', () => {
     [{ activity: 'codex', kept: true }, 'review', 'Codex reviewed', 'plain'],
     [{ activity: 'checks' }, 'test', 'checks running', 'plain'],
     [{ activity: 'checks', kept: true }, 'test', 'checks ran', 'plain'],
-    [{ waitingForUser: true }, 'review', 'waiting for you', 'attention'],
-    [{ waitingForUser: true, linkedWaiting: true }, 'review', null, null],
     [{ linkedWaiting: true }, 'review', null, null],
-    [{ taskDone: true }, 'done', null, null],
     [{ status: 'blocked' }, 'review', 'waiting for you', 'attention'],
     [{ status: 'done' }, 'review', 'worker done', 'plain'],
-    [{ status: 'done', taskDone: true }, 'done', null, null],
     [{ status: 'done', linkedWaiting: true }, 'review', null, null],
     [{ status: 'idle' }, 'dev', null, null],
     [{}, 'dev', null, null],
@@ -76,20 +70,6 @@ describe('workerStage', () => {
   it('puts GitHub facts above a label, and a label above what runs locally', () => {
     expect(workerStage({ ...QUIET, ci: 'failed', label: 'done' }).stage).toBe('test')
     expect(workerStage({ ...QUIET, label: 'dev', activity: 'codex' }).stage).toBe('dev')
-    expect(workerStage({ ...QUIET, activity: 'checks', waitingForUser: true }).stage).toBe('test')
-  })
-})
-
-describe('taskStage', () => {
-  it.each([
-    ['planned', false, 'todo', null],
-    ['queued', false, 'todo', null],
-    ['running', false, 'dev', { text: 'no worker', tone: 'plain' }],
-    ['blocked', false, 'dev', { text: 'blocked', tone: 'attention' }],
-    ['waiting for user', true, 'review', null],
-    ['waiting for user', false, 'review', { text: 'waiting for you', tone: 'attention' }],
-    ['done', false, 'done', null],
-  ] as const)('%s is %s', (status, linked, stage, pill) => {
-    expect(taskStage(status, linked)).toEqual({ stage, pill })
+    expect(workerStage({ ...QUIET, activity: 'checks', status: 'blocked' }).stage).toBe('test')
   })
 })

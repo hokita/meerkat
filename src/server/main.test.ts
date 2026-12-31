@@ -28,6 +28,17 @@ describe('readConfig', () => {
     expect(readConfig({ MEERKAT_ORCH_DIR: '/tmp/orch' }, '/Users/u').orchDir).toBe('/tmp/orch')
   })
 
+  it('shows the projects in MEERKAT_PROJECTS on the board, aoharu and meerkat by default', () => {
+    expect(readConfig({}, '/Users/u').projects).toEqual(['aoharu', 'meerkat'])
+    expect(readConfig({ MEERKAT_PROJECTS: 'lynx, heron' }, '/Users/u').projects).toEqual([
+      'lynx',
+      'heron',
+    ])
+    expect(() => readConfig({ MEERKAT_PROJECTS: ' , ' }, '/Users/u')).toThrow(
+      'MEERKAT_PROJECTS names no project'
+    )
+  })
+
   it('listens on a tailnet address only when MEERKAT_TAILNET_HOST names one', () => {
     expect(readConfig({}, '/Users/u').tailnetHost).toBeNull()
     expect(readConfig({ MEERKAT_TAILNET_HOST: '100.64.0.1' }, '/Users/u').tailnetHost).toBe(

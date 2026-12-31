@@ -1,8 +1,8 @@
 # Meerkat
 
 A small local web app that answers two questions at a glance: how is each project going, and what needs
-my attention? It opens on a **Projects** board: one lane per repository with tasks and pull requests in
-Planned, In progress, In review, Merged, Deployed and Blocked, plus the numbered items waiting for me. The
+my attention? It opens on a **Projects** board: the tickets of the projects in scope in five stage
+lanes, plus every numbered item waiting for me. The
 **Timeline** tab shows when things happened: landings on `main`, deploys and tasks per repository. The
 **Deploys** tab lists each deploy with the commits it shipped. The
 **Sessions** tab shows the agent sessions of desktop [Herdr](https://herdr.dev) (Herdr.app and its core,
@@ -27,6 +27,7 @@ core itself.
 | `MEERKAT_PORT`         | `4321`                                           | Port, an integer from 1-65535                                   |
 | `MEERKAT_HC_SOCKET`    | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket                                           |
 | `MEERKAT_ORCH_DIR`     | `~/ghq/github.com/hokita/orch`                   | Folder holding `TASKS.md`, `WAITING.json`                       |
+| `MEERKAT_PROJECTS`     | `aoharu,meerkat`                                 | Projects whose tickets and workers the board shows              |
 | `MEERKAT_GH_COMMAND`   | `gh`                                             | GitHub CLI to run (tests use a fake)                            |
 | `MEERKAT_STATE_DIR`    | `~/.local/state/meerkat`                         | Folder for `tickets.json` and the CLI's token file              |
 | `MEERKAT_TAILNET_HOST` | unset                                            | Tailscale IPv4 for read-only phone access                       |
@@ -34,7 +35,16 @@ core itself.
 
 ## Projects
 
-Five lanes: To do, In development, Test, Review, Done. Cards move without a reload: the page holds
+Five lanes: To do, In development, Test, Review, Done. The board shows exactly three kinds of card:
+
+| Card                    | Shown when                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| Ticket                  | Its project, or with none its live worker's repo, is in `MEERKAT_PROJECTS`                               |
+| Worker without a ticket | A named live session in a project in scope that no ticket names; pill `no ticket`                        |
+| Waiting item            | Always: a `needs you N` pill on the card it names by task, PR or plan, otherwise a To do card of its own |
+
+TASKS.md rows and pull requests never become cards: a row only lends a ticket or worker the aliases,
+PRs and plans of its task, and a PR shows as a chip there. Cards move without a reload: the page holds
 `GET /api/projects/events` (server-sent events, `event: projects`, the whole view, sent only when it
 changes: on a Herdr event, a ticket write, a change in the orch folder, or a source read). Both streams
 send a visible `event: ping` every 15 s; the page reopens a stream that has been silent for 35 s, or on
@@ -44,17 +54,18 @@ The tailnet view gets the same stream with session titles removed; `/api/events`
 | Source                                   | Read                                                         | Gives                                                        |
 | ---------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
 | Herdr                                    | pushed, under 1 s                                            | live workers, their status and the `stage` label             |
-| `TASKS.md`, `WAITING.json` (orch folder) | on change (folder watch), and every 2 s                      | tasks and the numbered items waiting for me                  |
+| `TASKS.md`, `WAITING.json` (orch folder) | on change (folder watch), and every 2 s                      | task aliases and the numbered items waiting for me           |
 | Tickets (`tickets.json`)                 | on each write                                                | cards set by hand or by workers                              |
 | git and `ps` in each worker's folder     | every 2 s                                                    | pushed HEAD; Codex review or checks running under the worker |
-| GitHub history                           | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA; landings on `main`     |
-| `gh api graphql`                         | every 60 s                                                   | open and recently merged PRs                                 |
+| GitHub history                           | every 15 s for a repo with a run in flight, else as Timeline | CI and deploy result of a pushed SHA                         |
+| `gh api graphql`                         | every 60 s                                                   | state of the PRs a card links                                |
 
 A worker's card takes the first lane that matches: its HEAD is on `origin/main` (Test while CI or the
 deploy runs or failed, Done once deployed or passed with no deploy), then `hc label <worker>
 stage=todo|dev|test|review|done`, then Codex review running (Review), then checks running (Test),
-then a linked waiting item (Review), then Herdr status `blocked` (Review, waiting for you), then a
-task marked done (Done), then Herdr status `done` (Review, worker done), else In development. A review
+then a linked waiting item (Review), then Herdr status `blocked` (Review, waiting for you), then Herdr
+status `done` (Review, worker done), else In development. A ticket's lane is its status; these rules
+give its pill and place a worker without a ticket. A review
 or check that ran stays shown until HEAD moves or the tree changes. Process command lines and folders
 never leave the server.
 
@@ -62,15 +73,8 @@ A worker chip shows the status and the time since it last changed (`t6b working 
 `t79 done · 12m ago`); three dots pulse only while the session is working (still under
 `prefers-reduced-motion`).
 
-A TASKS.md row marked running or waiting for user whose workers are not live and that no waiting item
-names counts as finished (Done, worker closed), but only while Herdr is connected. A session's pill,
-waiting items and chip go to its unfinished tickets, or to its newest ticket when all are done.
-
-Commits on `main` of one repo and day in the last 7 days get a landing card (`main: <newest subject>
-(+N more)`), placed by the newest commit's CI and deploy; squash merges of a pull request (subject
-ending `(#N)`) are left to the pull request's card. A commit GitHub shows no run for counts as waiting
-for CI for 15 minutes, then as done with no CI run. The footer says when each file last changed and
-when GitHub was last read.
+A session's pill, waiting items and chip go to its unfinished tickets, or to its newest ticket when all
+are done. The footer says when each file last changed and when GitHub was last read.
 
 ### Tickets
 

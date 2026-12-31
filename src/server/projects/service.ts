@@ -27,6 +27,7 @@ export interface ProjectsService {
 interface ProjectsServiceOptions {
   orchDir: string
   reposRoot: string
+  projects: readonly string[]
   herdr: () => SupervisorState
   github: Pick<GithubSource, 'current'>
   timeline: Pick<TimelineSource, 'current'>
@@ -71,6 +72,7 @@ function valueOf<T>(reading: FileReading<T>, fallback: T): T {
 export function createProjectsService({
   orchDir,
   reposRoot,
+  projects,
   herdr,
   github,
   timeline,
@@ -97,7 +99,7 @@ export function createProjectsService({
 
   function build() {
     const snapshot = github.current()
-    const { workers, herdr: connection } = herdr()
+    const { workers } = herdr()
     return buildProjects({
       tasks: valueOf(tasks.current(), []),
       waiting: valueOf(waiting.current(), []),
@@ -107,7 +109,7 @@ export function createProjectsService({
       events: timeline.current().events,
       github: snapshot.state === 'loading' ? null : snapshot.value,
       tickets: tickets.current().tickets,
-      herdrConnected: connection === 'connected',
+      projects,
       now: now(),
     })
   }
