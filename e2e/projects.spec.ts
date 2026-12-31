@@ -190,6 +190,51 @@ test('creates and moves tickets from the CLI, live on the page', async ({ page, 
   await stillSamePage(page)
 })
 
+test('animates a worker mark only while it works, and stills it under reduced motion', async ({
+  page,
+  meerkat,
+}) => {
+  await page.goto(meerkat.baseURL)
+  const chip = lane(page, DEV).getByRole('button', { name: /^t3 working · / })
+  await expect(chip.locator('.activity-working')).toBeVisible()
+  const animation = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((dot) => getComputedStyle(dot).animationName)
+  expect(await animation('.activity-working span')).toBe('activity-pulse')
+  await markPage(page)
+
+  meerkat.fake.setTerminals([{ ...WORKER, status: { app: 'claude-code', state: 'blocked' } }])
+  meerkat.fake.pushStatus('t3', 'blocked')
+
+  const asking = lane(page, REVIEW).getByRole('button', { name: /^t3 waiting for input · / })
+  await expect(asking.locator('.activity-blocked')).toBeVisible()
+  await expect(page.locator('.activity-working')).toHaveCount(0)
+  await stillSamePage(page)
+
+  meerkat.fake.setTerminals([WORKER])
+  meerkat.fake.pushStatus('t3', 'working')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.activity-working')).toBeVisible()
+  expect(await animation('.activity-working span')).toBe('none')
+})
+
+test('catches up after the network drops, without a reload', async ({ page, meerkat }) => {
+  await page.goto(meerkat.baseURL)
+  await expect(lane(page, DEV).getByText('Add search')).toBeVisible()
+  await markPage(page)
+
+  await page.context().setOffline(true)
+  expect(await meerkat.cli(['ticket', 'add', 'Offline move', '--status', 'review'])).toMatchObject({
+    code: 0,
+  })
+  await page.context().setOffline(false)
+
+  await expect(lane(page, REVIEW).getByText('Offline move')).toBeVisible()
+  await stillSamePage(page)
+})
+
 test('drags a worker card to another lane and moves it back from its menu', async ({
   page,
   meerkat,
