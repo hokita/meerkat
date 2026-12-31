@@ -53,6 +53,8 @@ PRs and plans of its task, and a PR shows as a chip there. Cards move without a 
 changes: on a Herdr event, a ticket write, a change in the orch folder, or a source read). Both streams
 send a visible `event: ping` every 15 s; the page reopens a stream that has been silent for 35 s, or on
 wake (tab shown, `online`, `pageshow`) after 20 s of silence, and the first message is the whole view.
+"Meerkat server not reachable" shows only when a stream stays down for 8 s, so a restart or a phone
+waking up does not raise it.
 The tailnet view gets the same stream with session titles removed; `/api/events` stays 403 there.
 
 | Source                               | Read                                                         | Gives                                                        |
@@ -78,8 +80,9 @@ A worker chip shows the status and the time since it last changed (`t6b working 
 `t79 done · 12m ago`); three dots pulse only while the session is working (still under
 `prefers-reduced-motion`).
 
-A session's pill and chip go to its unfinished tickets, or to its newest ticket when all
-are done. The footer says when each file last changed and when GitHub was last read.
+A session's pill and chip go only to the ticket it is on: of its tickets in In development, Test or
+Review, the one moved last. Its To do and Done tickets never get them. Its task's PRs and plans go
+to that ticket too, or with none active to its Done ticket moved last. The footer says when each file last changed and when GitHub was last read.
 
 ### Tickets
 

@@ -87,12 +87,37 @@ describe('useMeerkatStream', () => {
     expect(result.current.herdr).toBe('connected')
   })
 
-  it('becomes lost on error and open again on reopen', () => {
+  it('stays open through an error when the stream opens again within 8 s, as after a restart', () => {
+    vi.useFakeTimers()
     const { result } = renderHook(() => useMeerkatStream())
-    act(() => StubEventSource.instances[0]?.emit('error'))
-    expect(result.current.stream).toBe('lost')
-    act(() => StubEventSource.instances[0]?.emit('open'))
+    act(() => latest().emit('open'))
+    act(() => latest().emit('error'))
+    act(() => vi.advanceTimersByTime(7_999))
     expect(result.current.stream).toBe('open')
+    act(() => latest().emit('open'))
+    act(() => vi.advanceTimersByTime(20_000))
+    expect(result.current.stream).toBe('open')
+  })
+
+  it('becomes lost 8 s after an error that does not reopen, and open again on reopen', () => {
+    vi.useFakeTimers()
+    const { result } = renderHook(() => useMeerkatStream())
+    act(() => latest().emit('open'))
+    act(() => latest().emit('error'))
+    act(() => vi.advanceTimersByTime(8_000))
+    expect(result.current.stream).toBe('lost')
+    act(() => latest().emit('open'))
+    expect(result.current.stream).toBe('open')
+  })
+
+  it('becomes lost 8 s after a closed source, while recreating it', () => {
+    vi.useFakeTimers()
+    const { result } = renderHook(() => useMeerkatStream())
+    act(() => latest().failForGood())
+    act(() => vi.advanceTimersByTime(7_999))
+    expect(result.current.stream).toBe('connecting')
+    act(() => vi.advanceTimersByTime(1))
+    expect(result.current.stream).toBe('lost')
   })
 
   it('leaves reconnecting to the browser while the source is still retrying', () => {
@@ -105,11 +130,10 @@ describe('useMeerkatStream', () => {
 
   it('recreates a source closed for good with a doubling backoff capped at 10 s', () => {
     vi.useFakeTimers()
-    const { result } = renderHook(() => useMeerkatStream())
+    renderHook(() => useMeerkatStream())
     for (const [index, delay] of [1000, 2000, 4000, 8000, 10_000, 10_000].entries()) {
       closeAndWait(delay)
       expect(StubEventSource.instances).toHaveLength(index + 1)
-      expect(result.current.stream).toBe('lost')
       act(() => vi.advanceTimersByTime(1))
       expect(StubEventSource.instances).toHaveLength(index + 2)
       expect(latest().url).toBe('/api/events')

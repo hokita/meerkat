@@ -38,10 +38,12 @@ describe('useProjects', () => {
   })
 
   it('keeps the last view while the stream is down, and recovers', () => {
+    vi.useFakeTimers()
     const { result } = renderHook(() => useProjects())
     act(() => source().emit('projects', JSON.stringify(view)))
 
     act(() => source().emit('error'))
+    act(() => vi.advanceTimersByTime(8_000))
     expect(result.current).toEqual({ state: 'lost', view })
 
     act(() => source().emit('projects', JSON.stringify(view)))
@@ -49,8 +51,10 @@ describe('useProjects', () => {
   })
 
   it('is lost with nothing to show when the stream fails before any view', () => {
+    vi.useFakeTimers()
     const { result } = renderHook(() => useProjects())
     act(() => source().emit('error'))
+    act(() => vi.advanceTimersByTime(8_000))
     expect(result.current).toEqual({ state: 'lost', view: null })
   })
 
@@ -98,5 +102,18 @@ describe('useProjects', () => {
     act(() => vi.advanceTimersByTime(16_000))
     act(() => document.dispatchEvent(new Event('visibilitychange')))
     expect(StubEventSource.instances).toHaveLength(2)
+  })
+
+  it('keeps the view without alarm when a woken page gets the stream back within 8 s', () => {
+    vi.useFakeTimers()
+    const { result } = renderHook(() => useProjects())
+    act(() => source().emit('projects', JSON.stringify(view)))
+    act(() => vi.advanceTimersByTime(30_000))
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    act(() => vi.advanceTimersByTime(3_000))
+    expect(result.current).toEqual({ state: 'ok', view })
+    act(() => source().emit('projects', JSON.stringify(view)))
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current).toEqual({ state: 'ok', view })
   })
 })

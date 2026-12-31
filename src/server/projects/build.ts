@@ -1,4 +1,10 @@
-import { STAGES, type Pill, type ProjectCard, type WorkerChip } from '../../shared/projects.js'
+import {
+  STAGES,
+  type Pill,
+  type ProjectCard,
+  type Stage,
+  type WorkerChip,
+} from '../../shared/projects.js'
 import type { Ticket } from '../../shared/tickets.js'
 import type { WaitingCard, WaitingItem } from '../../shared/waiting.js'
 import type { Card } from '../../shared/types.js'
@@ -38,7 +44,7 @@ interface Context {
   input: ProjectsInput
   pulls: ReadonlyMap<string, GithubPull>
   watched: Set<string>
-  holders: ReadonlySet<string>
+  holders: Holders
 }
 
 interface Links {
@@ -174,31 +180,48 @@ function sessionLinks(session: Card, ctx: Context): Links {
   }
 }
 
-function sessionHolders(tickets: readonly Ticket[], sessions: readonly Card[]): Set<string> {
-  const bySession = new Map<string, Ticket[]>()
-  for (const ticket of tickets) {
-    if (ticket.session === null) continue
-    const key = liveSession(ticket, sessions)?.address ?? ticket.session
-    bySession.set(key, [...(bySession.get(key) ?? []), ticket])
-  }
-  return new Set(
-    [...bySession.values()].flatMap((held) => {
-      const open = held.filter((ticket) => ticket.status !== 'done')
-      if (open.length > 0) return open.map((ticket) => ticket.id)
-      const newest = held.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a))
-      return [newest.id]
-    })
-  )
+const ACTIVE_STAGES: ReadonlySet<Stage> = new Set(['dev', 'test', 'review'])
+
+interface Holders {
+  worker: ReadonlySet<string>
+  links: ReadonlySet<string>
 }
 
-function ticketLinks(session: Card | undefined, ctx: Context): Links {
-  return session === undefined ? NO_LINKS : sessionLinks(session, ctx)
+function newestPerSession(
+  tickets: readonly Ticket[],
+  sessions: readonly Card[],
+  stages: ReadonlySet<Stage>
+): Map<string, Ticket> {
+  const onSession = new Map<string, Ticket>()
+  for (const ticket of tickets) {
+    if (ticket.session === null || !stages.has(ticket.status)) continue
+    const key = liveSession(ticket, sessions)?.address ?? ticket.session
+    const held = onSession.get(key)
+    if (held === undefined || ticket.updatedAt > held.updatedAt) onSession.set(key, ticket)
+  }
+  return onSession
+}
+
+function sessionHolders(tickets: readonly Ticket[], sessions: readonly Card[]): Holders {
+  const active = newestPerSession(tickets, sessions, ACTIVE_STAGES)
+  const done = newestPerSession(tickets, sessions, new Set(['done']))
+  const linked = new Map([...done, ...active])
+  return {
+    worker: new Set([...active.values()].map((ticket) => ticket.id)),
+    links: new Set([...linked.values()].map((ticket) => ticket.id)),
+  }
+}
+
+function ticketLinks(ticket: Ticket, live: Card | undefined, ctx: Context): Links {
+  return live === undefined || !ctx.holders.links.has(ticket.id)
+    ? NO_LINKS
+    : sessionLinks(live, ctx)
 }
 
 function ticketCard(ticket: Ticket, ctx: Context): ProjectCard {
   const live = liveSession(ticket, ctx.input.sessions)
-  const session = ctx.holders.has(ticket.id) ? live : undefined
-  const links = ticketLinks(session, ctx)
+  const session = ctx.holders.worker.has(ticket.id) ? live : undefined
+  const links = ticketLinks(ticket, live, ctx)
   const waiting = ticketNumbers(ticket, ctx)
   const placement = session === undefined ? null : workerPlacement(session, waiting.length > 0, ctx)
   return card({

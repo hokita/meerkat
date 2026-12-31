@@ -282,6 +282,31 @@ describe('buildProjects', () => {
     })
   })
 
+  it('keeps the task links on the ticket the worker is on, else on its newest done ticket, never on todo', () => {
+    const links = (status: 'dev' | 'done') =>
+      build({
+        tickets: [
+          ticket({ id: 'k1', status, session: 'lynx-search' }),
+          ticket({
+            id: 'k2',
+            status: 'todo',
+            session: 'lynx-search',
+            updatedAt: '2026-12-22T00:00:00Z',
+          }),
+        ],
+        tasks: [task({ pulls: [PULL], plans: ['https://claude.ai/artifact/P'] })],
+        sessions: [session('t9', 'done', { name: 'lynx-search' })],
+      }).cards.map((each) => [each.id, each.plans, each.pulls.length, each.worker?.address ?? null])
+    expect(links('dev')).toEqual([
+      ['ticket:k2', [], 0, null],
+      ['ticket:k1', ['https://claude.ai/artifact/P'], 1, 't9'],
+    ])
+    expect(links('done')).toEqual([
+      ['ticket:k2', [], 0, null],
+      ['ticket:k1', ['https://claude.ai/artifact/P'], 1, null],
+    ])
+  })
+
   it('shows CI on the ticket of a pushed worker and watches its repo until it is deployed', () => {
     const input = {
       tickets: [ticket({ session: 't3' })],
@@ -325,38 +350,63 @@ describe('buildProjects', () => {
     ])
   })
 
-  it('gives a worker and its waiting items only to its unfinished tickets', () => {
+  it('gives a worker, its activity pill and chip only to the ticket it is on, never to todo or done', () => {
     const { cards } = build({
       tickets: [
         ticket({ id: 'k1', status: 'done', session: 't9' }),
         ticket({ id: 'k2', status: 'dev', session: 't9' }),
+        ticket({ id: 'k3', status: 'todo', session: 't9', updatedAt: '2026-12-22T09:00:00Z' }),
       ],
       sessions: [session('t9', 'working', { name: 'lynx-search' })],
       local: () => ({ ...CLEAN, activity: 'checks' }),
-      waiting: [item(5, { ticket: 'k2' })],
     })
-    expect(
-      cards.map((each) => [each.id, each.worker?.address ?? null, each.waiting.length, each.pill])
-    ).toEqual([
-      ['ticket:k2', 't9', 1, { text: 'checks running', tone: 'plain' }],
-      ['ticket:k1', null, 0, null],
+    expect(cards.map((each) => [each.id, each.worker?.address ?? null, each.pill])).toEqual([
+      ['ticket:k3', null, null],
+      ['ticket:k2', 't9', { text: 'checks running', tone: 'plain' }],
+      ['ticket:k1', null, null],
     ])
   })
 
-  it('gives a worker whose tickets are all done to the newest of them', () => {
+  it('gives a worker on several active tickets to the one moved last', () => {
     const { cards } = build({
       tickets: [
-        ticket({ id: 'k1', status: 'done', session: 't9', updatedAt: '2026-12-21T09:00:00Z' }),
-        ticket({ id: 'k2', status: 'done', session: 't9', updatedAt: '2026-12-21T10:00:00Z' }),
+        ticket({ id: 'k40', status: 'test', session: 't7k', updatedAt: '2026-12-31T08:00:00Z' }),
+        ticket({ id: 'k41', status: 'review', session: 't7k', updatedAt: '2026-12-31T09:00:00Z' }),
       ],
-      sessions: [session('t9', 'done', { name: 'lynx-search' })],
-      waiting: [item(5, { ticket: 'k2' })],
+      sessions: [session('t7k', 'working', { name: 'aoharu-trick-plan' })],
     })
-    expect(
-      cards.map((each) => [each.id, each.worker?.address ?? null, each.waiting.length])
-    ).toEqual([
-      ['ticket:k2', 't9', 1],
-      ['ticket:k1', null, 0],
+    expect(cards.map((each) => [each.id, each.worker?.address ?? null])).toEqual([
+      ['ticket:k40', null],
+      ['ticket:k41', 't7k'],
+    ])
+  })
+
+  it('shows a worker whose tickets are all todo or done on none of them', () => {
+    const { cards } = build({
+      tickets: [
+        ticket({ id: 'k1', status: 'done', session: 't9' }),
+        ticket({ id: 'k2', status: 'todo', session: 't9' }),
+      ],
+      sessions: [session('t9', 'blocked', { name: 'lynx-search' })],
+    })
+    expect(cards.map((each) => [each.id, each.worker, each.pill])).toEqual([
+      ['ticket:k2', null, null],
+      ['ticket:k1', null, null],
+    ])
+  })
+
+  it('puts a waiting item only on the ticket it names', () => {
+    const { cards } = build({
+      tickets: [
+        ticket({ id: 'k40', status: 'test', session: 't7k' }),
+        ticket({ id: 'k42', status: 'todo', session: 't7k' }),
+      ],
+      sessions: [session('t7k', 'working', { name: 'aoharu-trick-plan' })],
+      waiting: [item(82, { ticket: 'k40' })],
+    })
+    expect(cards.map((each) => [each.id, each.waiting])).toEqual([
+      ['ticket:k42', []],
+      ['ticket:k40', [82]],
     ])
   })
 
