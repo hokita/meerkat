@@ -314,3 +314,21 @@ test.describe('without TASKS.md', () => {
     expect(await rightEdge(card)).toBeLessThanOrEqual(390)
   })
 })
+
+test.describe('with a board taller than the phone', () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ n: i + 1, text: `Item ${i + 1}` }))
+  test.use({ orchFiles: { 'TASKS.md': TASKS, 'WAITING.json': JSON.stringify({ items }) } })
+
+  test('keeps the lane bar at its full height', async ({ page, meerkat }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(meerkat.baseURL)
+
+    const bar = page.getByRole('navigation', { name: 'Lanes' })
+    const button = bar.getByRole('button', { name: 'To do 30' })
+    await expect(button).toBeVisible()
+    const barBox = await bar.boundingBox()
+    const buttonBox = await button.boundingBox()
+    if (barBox === null || buttonBox === null) throw new Error('lane bar is not laid out')
+    expect(barBox.y + barBox.height).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height)
+  })
+})
