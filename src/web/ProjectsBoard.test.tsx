@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectCard, ProjectsView, Stage } from '../shared/projects'
 import type { WaitingCard } from '../shared/waiting'
 import { ProjectsBoard } from './ProjectsBoard'
@@ -44,6 +44,8 @@ function view(cards: ProjectCard[], overrides: Partial<ProjectsView> = {}): Proj
   return {
     waiting: [],
     cards,
+    projects: ['lynx', 'heron'],
+    hidden: [],
     herdr: 'connected',
     sources: [
       { source: 'tasks', state: 'ok', changedAt: 1 },
@@ -94,7 +96,26 @@ const worker = card({
   pill: { text: 'checks running', tone: 'plain' },
 })
 
+function repoFilter(): HTMLElement {
+  return screen.getByRole('group', { name: 'Repo' })
+}
+
+function swatch(name: string): string {
+  const repo = screen.getAllByText(name, { selector: '.project-repo' })[0]
+  const mark = repo?.querySelector('.repo-swatch')
+  if (!(mark instanceof HTMLElement)) throw new Error(`no swatch for ${name}`)
+  return mark.style.backgroundColor
+}
+
+const mixed = [
+  card({ id: 'ticket:k1', title: 'Add search', stage: 'dev', repo: 'lynx' }),
+  card({ id: 'ticket:k2', title: 'Map tiles', stage: 'done', repo: 'lynx' }),
+  card({ id: 'ticket:k3', title: 'Nest cam', stage: 'dev', repo: 'heron' }),
+]
+
 describe('ProjectsBoard', () => {
+  beforeEach(() => localStorage.clear())
+
   it('shows one loading line before the first view', () => {
     show({ state: 'loading' })
     expect(screen.getByRole('status')).toHaveTextContent('Loading projects')
@@ -357,15 +378,91 @@ describe('ProjectsBoard', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
   })
 
-  it('shows five done cards until asked for the rest', async () => {
-    const done = Array.from({ length: 7 }, (_, i) =>
+  it('shows five done cards, then twenty more a click, and folds them again', async () => {
+    const done = Array.from({ length: 30 }, (_, i) =>
       card({ id: `pull:${i}`, title: `Done ${i}`, stage: 'done' })
     )
     show({ state: 'ok', view: view(done) })
+    const shown = () => within(lane('Done 30')).getAllByRole('listitem')
 
-    expect(within(lane('Done 7')).getAllByRole('listitem')).toHaveLength(5)
-    await userEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
-    expect(within(lane('Done 7')).getAllByRole('listitem')).toHaveLength(7)
+    expect(shown()).toHaveLength(5)
+    expect(screen.queryByRole('button', { name: 'Show fewer' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Show 20 more' }))
+    expect(shown()).toHaveLength(25)
+    await userEvent.click(screen.getByRole('button', { name: 'Show 5 more' }))
+    expect(shown()).toHaveLength(30)
+    expect(screen.queryByRole('button', { name: /more$/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Show fewer' }))
+    expect(shown()).toHaveLength(5)
+  })
+
+  it('offers a filter by repo with the number of cards of each, and narrows the lanes to one repo', async () => {
+    show({ state: 'ok', view: view(mixed) })
+
+    expect(
+      within(repoFilter())
+        .getAllByRole('button')
+        .map((button) => [button.textContent, button.getAttribute('aria-pressed')])
+    ).toEqual([
+      ['All 3', 'true'],
+      ['lynx 2', 'false'],
+      ['heron 1', 'false'],
+    ])
+
+    await userEvent.click(within(repoFilter()).getByRole('button', { name: 'heron 1' }))
+
+    expect(within(lane('In development 1')).getByText('Nest cam')).toBeInTheDocument()
+    expect(within(lane('Done 0')).getByText('Nothing here')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'In development 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'heron 1' })).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(within(repoFilter()).getByRole('button', { name: 'All 3' }))
+
+    expect(within(lane('In development 2')).getByText('Add search')).toBeInTheDocument()
+  })
+
+  it('keeps the chosen repo when the board opens again, and shows all once that repo has no card', async () => {
+    show({ state: 'ok', view: view(mixed) })
+    await userEvent.click(within(repoFilter()).getByRole('button', { name: 'heron 1' }))
+    cleanup()
+
+    show({ state: 'ok', view: view(mixed) })
+    expect(screen.getByRole('button', { name: 'heron 1' })).toHaveAttribute('aria-pressed', 'true')
+
+    cleanup()
+    show({ state: 'ok', view: view(mixed.filter((each) => each.repo === 'lynx')) })
+    expect(screen.getByRole('button', { name: 'All 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(lane('Done 1')).getByText('Map tiles')).toBeInTheDocument()
+  })
+
+  it('marks each repo with its own colour, the same on every card of that repo', () => {
+    show({ state: 'ok', view: view(mixed) })
+
+    expect(swatch('lynx')).not.toBe('')
+    expect(swatch('heron')).not.toBe('')
+    expect(swatch('lynx')).not.toBe(swatch('heron'))
+    const lynxMarks = screen
+      .getAllByText('lynx', { selector: '.project-repo' })
+      .map((repo) => repo.querySelector<HTMLElement>('.repo-swatch')?.style.backgroundColor)
+    expect(new Set(lynxMarks).size).toBe(1)
+  })
+
+  it('names the projects whose tickets MEERKAT_PROJECTS leaves out', () => {
+    show({
+      state: 'ok',
+      view: view([], {
+        hidden: [
+          { project: 'penguin', tickets: 2 },
+          { project: 'dotfiles', tickets: 1 },
+        ],
+      }),
+    })
+
+    expect(
+      screen.getByText(
+        'Not in MEERKAT_PROJECTS, so not shown: penguin (2 tickets), dotfiles (1 ticket)'
+      )
+    ).toBeInTheDocument()
   })
 
   it('reports sources that are missing or broken, and when each changed or was read', () => {

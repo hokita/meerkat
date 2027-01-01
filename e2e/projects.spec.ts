@@ -175,6 +175,42 @@ test('creates and moves tickets from the CLI, live on the page', async ({ page, 
   await stillSamePage(page)
 })
 
+for (const width of [1280, 390]) {
+  test(`narrows the lanes to one repo and names the projects left out, ${width} px wide`, async ({
+    page,
+    meerkat,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await Promise.all([
+      meerkat.cli(['ticket', 'add', 'Nest cam', '--project', 'heron', '--status', 'dev']),
+      meerkat.cli(['ticket', 'add', 'Old map', '--project', 'lynx', '--status', 'done']),
+      meerkat.cli(['ticket', 'add', 'Word quiz', '--project', 'penguin', '--status', 'dev']),
+    ])
+    await page.goto(meerkat.baseURL)
+
+    const filter = page.getByRole('group', { name: 'Repo' })
+    await expect(filter.getByRole('button')).toHaveText(['All 3', 'lynx 2', 'heron 1'])
+    await expect(
+      page.getByText('Not in MEERKAT_PROJECTS, so not shown: penguin (1 ticket)')
+    ).toBeVisible()
+    await expect(page.getByText('Word quiz')).toHaveCount(0)
+
+    await filter.getByRole('button', { name: 'heron 1' }).click()
+
+    await expect(lane(page, DEV).getByRole('listitem')).toHaveText([/Nest cam/])
+    await expect(lane(page, DONE).getByText('Nothing here')).toBeVisible()
+    expect(await rightEdge(filter)).toBeLessThanOrEqual(width)
+
+    await page.reload()
+    await expect(filter.getByRole('button', { name: 'heron 1' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await filter.getByRole('button', { name: 'All 3' }).click()
+    await expect(lane(page, DONE).getByText('Old map')).toBeVisible()
+  })
+}
+
 test('animates a worker mark only while it works, and stills it under reduced motion', async ({
   page,
   meerkat,

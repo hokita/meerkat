@@ -129,6 +129,8 @@ export function createProjectsService({
       return {
         waiting: built.waiting,
         cards: built.cards,
+        projects: built.projects,
+        hidden: built.hidden,
         herdr: herdr().herdr,
         sources: [
           sourceState('tasks', tasks.current()),

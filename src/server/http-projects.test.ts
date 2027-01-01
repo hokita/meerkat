@@ -7,6 +7,8 @@ afterEach(runCleanups)
 const projects: ProjectsView = {
   waiting: [],
   cards: [],
+  projects: ['lynx'],
+  hidden: [],
   herdr: 'connected',
   sources: [{ source: 'tasks', state: 'ok', changedAt: 5 }],
 }

@@ -28,8 +28,19 @@ describe('readConfig', () => {
     expect(readConfig({ MEERKAT_ORCH_DIR: '/tmp/orch' }, '/Users/u').orchDir).toBe('/tmp/orch')
   })
 
-  it('shows the projects in MEERKAT_PROJECTS on the board, aoharu and meerkat by default', () => {
-    expect(readConfig({}, '/Users/u').projects).toEqual(['aoharu', 'meerkat'])
+  it('shows the projects in MEERKAT_PROJECTS on the board, every main repo by default', () => {
+    expect(readConfig({}, '/Users/u').projects).toEqual([
+      'aoharu',
+      'meerkat',
+      'mouse2',
+      'hamster',
+      'corgi',
+      'eagle',
+      'owlet',
+      'pigeon',
+      'gecko',
+      'unslop-shrimp',
+    ])
     expect(readConfig({ MEERKAT_PROJECTS: 'lynx, heron' }, '/Users/u').projects).toEqual([
       'lynx',
       'heron',

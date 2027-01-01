@@ -120,6 +120,8 @@ describe('createProjectsService', () => {
     expect(projects.view()).toEqual({
       waiting: [],
       cards: [],
+      projects: ['lynx'],
+      hidden: [],
       herdr: 'connected',
       sources: [
         { source: 'tasks', state: 'missing', path: join(dir, 'TASKS.md') },

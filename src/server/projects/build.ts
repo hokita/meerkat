@@ -1,5 +1,6 @@
 import {
   STAGES,
+  type HiddenProject,
   type Pill,
   type ProjectCard,
   type Stage,
@@ -32,6 +33,8 @@ export interface ProjectsInput {
 export interface BuiltProjects {
   waiting: WaitingCard[]
   cards: ProjectCard[]
+  projects: string[]
+  hidden: HiddenProject[]
   watched: string[]
 }
 
@@ -262,9 +265,21 @@ function untrackedWorkerCard(session: Card, ctx: Context): ProjectCard {
   })
 }
 
+function hiddenProjects(repos: readonly (string | null)[]): HiddenProject[] {
+  const counts = new Map<string, number>()
+  for (const repo of repos) if (repo !== null) counts.set(repo, (counts.get(repo) ?? 0) + 1)
+  return [...counts]
+    .map(([project, tickets]) => ({ project, tickets }))
+    .sort((a, b) => a.project.localeCompare(b.project))
+}
+
 export function buildProjects(input: ProjectsInput): BuiltProjects {
   const inScope = (repo: string | null): boolean => repo !== null && input.projects.includes(repo)
-  const tickets = input.tickets.filter((ticket) => inScope(ticketRepo(ticket, input.sessions)))
+  const placed = input.tickets.map((ticket) => ({
+    ticket,
+    repo: ticketRepo(ticket, input.sessions),
+  }))
+  const tickets = placed.filter(({ repo }) => inScope(repo)).map(({ ticket }) => ticket)
   const ctx: Context = {
     input,
     pulls: new Map((input.github?.pulls ?? []).map((pull) => [pull.url, pull])),
@@ -284,6 +299,8 @@ export function buildProjects(input: ProjectsInput): BuiltProjects {
   return {
     waiting: waitingCards(input),
     cards: cards.sort(compareCards),
+    projects: [...input.projects],
+    hidden: hiddenProjects(placed.filter(({ repo }) => !inScope(repo)).map(({ repo }) => repo)),
     watched: [...ctx.watched].sort(),
   }
 }

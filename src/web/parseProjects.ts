@@ -3,6 +3,7 @@ import { isListOf, isNullableText, isSource, isText, isTime } from './parseShare
 import type { HerdrConnection } from '../shared/types'
 import {
   isStage,
+  type HiddenProject,
   type Pill,
   type ProjectCard,
   type ProjectsView,
@@ -91,6 +92,10 @@ function isCard(value: unknown): value is ProjectCard {
   )
 }
 
+function isHiddenProject(value: unknown): value is HiddenProject {
+  return isRecord(value) && isText(value.project) && isWholeNumber(value.tickets)
+}
+
 const HERDR_STATES: readonly unknown[] = ['connecting', 'connected', 'disconnected']
 
 function isHerdr(value: unknown): value is HerdrConnection {
@@ -99,8 +104,9 @@ function isHerdr(value: unknown): value is HerdrConnection {
 
 export function parseProjects(body: unknown): ProjectsView | null {
   if (!isRecord(body)) return null
-  const { waiting, cards, herdr, sources } = body
+  const { waiting, cards, projects, hidden, herdr, sources } = body
   if (!isHerdr(herdr) || !isListOf(cards, isCard) || !isListOf(sources, isSource)) return null
   if (!isListOf(waiting, isWaitingCard)) return null
-  return { waiting, cards, herdr, sources }
+  if (!isListOf(projects, isText) || !isListOf(hidden, isHiddenProject)) return null
+  return { waiting, cards, projects, hidden, herdr, sources }
 }

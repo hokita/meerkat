@@ -27,11 +27,13 @@ core itself.
 | `MEERKAT_PORT`         | `4321`                                           | Port, an integer from 1-65535                                   |
 | `MEERKAT_HC_SOCKET`    | `~/.local/state/herdr-core/default/default.sock` | herdr-core API socket                                           |
 | `MEERKAT_ORCH_DIR`     | `~/ghq/github.com/hokita/orch`                   | Folder holding `TASKS.md`                                       |
-| `MEERKAT_PROJECTS`     | `aoharu,meerkat`                                 | Projects whose tickets and workers the board shows              |
+| `MEERKAT_PROJECTS`     | the ten main repos (below)                       | Projects whose tickets and workers the board shows              |
 | `MEERKAT_GH_COMMAND`   | `gh`                                             | GitHub CLI to run (tests use a fake)                            |
 | `MEERKAT_STATE_DIR`    | `~/.local/state/meerkat`                         | Folder for `tickets.json` and the CLI's token file              |
 | `MEERKAT_TAILNET_HOST` | unset                                            | Tailscale IPv4 for read-only phone access                       |
 | `MEERKAT_TAILNET_NAME` | unset                                            | MagicDNS name (`*.ts.net`) the tailnet listener also answers to |
+
+The default `MEERKAT_PROJECTS` is `aoharu,meerkat,mouse2,hamster,corgi,eagle,owlet,pigeon,gecko,unslop-shrimp`.
 
 ## Projects
 
@@ -52,6 +54,11 @@ none. The lanes show exactly two kinds of card:
 | ----------------------- | --------------------------------------------------------------------------------- |
 | Ticket                  | Its project, or with none its live worker's repo, is in `MEERKAT_PROJECTS`        |
 | Worker without a ticket | A named live session in a project in scope that no ticket names; pill `no ticket` |
+
+Each card shows its repo with a colour square, taken from the repo's place in `MEERKAT_PROJECTS`. A row
+of repo buttons above the lanes narrows the lanes and their counts to one repo (All by default); the
+choice stays in the browser. Done shows its newest 5 cards, then 20 more a click, and "Show fewer" folds
+it again. When tickets name a project outside `MEERKAT_PROJECTS`, the footer names each with its count.
 
 A ticket card gets a `needs you N` pill, linking to item N in the section, for each open item that
 names the ticket.

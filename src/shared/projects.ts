@@ -63,9 +63,16 @@ export type SourceState =
   | { source: 'github'; state: 'loading' }
   | { source: 'github'; state: 'unreachable'; error: string; checkedAt: number | null }
 
+export interface HiddenProject {
+  project: string
+  tickets: number
+}
+
 export interface ProjectsView {
   waiting: WaitingCard[]
   cards: ProjectCard[]
+  projects: string[]
+  hidden: HiddenProject[]
   herdr: HerdrConnection
   sources: SourceState[]
 }

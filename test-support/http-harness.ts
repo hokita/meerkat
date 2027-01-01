@@ -131,7 +131,14 @@ export interface Harness {
   waiting: WaitingStore
 }
 
-const emptyProjects: ProjectsView = { waiting: [], cards: [], herdr: 'connected', sources: [] }
+const emptyProjects: ProjectsView = {
+  waiting: [],
+  cards: [],
+  projects: [],
+  hidden: [],
+  herdr: 'connected',
+  sources: [],
+}
 
 const emptyTimeline: TimelineView = { since: '2026-11-30T00:00:00.000Z', lanes: [], sources: [] }
 const emptyDeploys: DeploysView = { deploys: [], sources: [] }

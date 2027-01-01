@@ -21,6 +21,7 @@
 .project-chips a:focus-visible,
 .project-chips button:focus-visible,
 .lane-bar button:focus-visible,
+.repo-filter button:focus-visible,
 .move-menu:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -151,9 +152,49 @@
 }
 
 .project-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-right: 4px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.repo-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.repo-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.repo-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.repo-filter button[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
+}
+
+.repo-filter button[aria-pressed='true'] .stage-count {
+  color: inherit;
 }
 
 .pill-idle {

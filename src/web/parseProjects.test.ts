@@ -75,6 +75,8 @@ const view: ProjectsView = {
       date: null,
     },
   ],
+  projects: ['lynx', 'gecko'],
+  hidden: [{ project: 'penguin', tickets: 2 }],
   herdr: 'connected',
   sources: [
     { source: 'tasks', state: 'ok', changedAt: 5 },
@@ -91,6 +93,13 @@ describe('parseProjects', () => {
 
   it.each([
     ['a missing card list', { ...view, cards: undefined }],
+    ['a missing project list', { ...view, projects: undefined }],
+    ['a project that is not text', { ...view, projects: ['lynx', 3] }],
+    [
+      'a hidden count that is not a whole number',
+      { ...view, hidden: [{ project: 'x', tickets: 1.5 }] },
+    ],
+    ['a hidden entry without a project', { ...view, hidden: [{ tickets: 1 }] }],
     ['an unknown Herdr state', { ...view, herdr: 'maybe' }],
     ['an unknown stage', { ...view, cards: [{ ...card, stage: 'shipped' }] }],
     ['an unknown pill tone', { ...view, cards: [{ ...card, pill: { text: 'x', tone: 'loud' } }] }],

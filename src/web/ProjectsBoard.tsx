@@ -1,10 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { STAGES, type ProjectCard, type ProjectsView, type Stage } from '../shared/projects'
+import {
+  STAGES,
+  type HiddenProject,
+  type ProjectCard,
+  type ProjectsView,
+  type Stage,
+} from '../shared/projects'
 import type { CardMoves } from './ProjectCardView'
 import { stageLabel } from './projectLabels'
+import { repoColors } from './repoColors'
+import { RepoFilter, type RepoCount } from './RepoFilter'
 import { readTimes, SourceBanners } from './SourceBanners'
 import { laneId, StageLane } from './StageLane'
 import { canMove } from './ticketsApi'
+import { useChosenRepo } from './useChosenRepo'
 import { WaitingSection } from './WaitingSection'
 import type { ProjectsState } from './useProjects'
 
@@ -29,6 +38,28 @@ function byStage(cards: readonly ProjectCard[]): Record<Stage, ProjectCard[]> {
   }
   for (const card of cards) lanes[card.stage].push(card)
   return lanes
+}
+
+function repoCounts(cards: readonly ProjectCard[], projects: readonly string[]): RepoCount[] {
+  const counts = new Map<string, number>()
+  for (const { repo } of cards) if (repo !== null) counts.set(repo, (counts.get(repo) ?? 0) + 1)
+  const rank = (repo: string): number => {
+    const index = projects.indexOf(repo)
+    return index < 0 ? projects.length : index
+  }
+  return [...counts]
+    .map(([repo, count]) => ({ repo, cards: count }))
+    .sort((a, b) => rank(a.repo) - rank(b.repo) || a.repo.localeCompare(b.repo))
+}
+
+function ticketCount(tickets: number): string {
+  return tickets === 1 ? '1 ticket' : `${tickets} tickets`
+}
+
+function HiddenNote({ hidden }: { hidden: readonly HiddenProject[] }) {
+  if (hidden.length === 0) return null
+  const names = hidden.map(({ project, tickets }) => `${project} (${ticketCount(tickets)})`)
+  return <p>Not in MEERKAT_PROJECTS, so not shown: {names.join(', ')}</p>
 }
 
 function LaneBar({ lanes }: { lanes: Record<Stage, ProjectCard[]> }) {
@@ -61,7 +92,13 @@ function Board({
   const dragged = useRef<ProjectCard | null>(null)
   const pinning = useRef(new Set<string>())
   const [problem, setProblem] = useState<string | null>(null)
-  const lanes = byStage(view.cards)
+  const [chosen, choose] = useChosenRepo()
+  const repos = repoCounts(view.cards, view.projects)
+  const shownRepo = repos.some(({ repo }) => repo === chosen) ? chosen : null
+  const colorOf = repoColors(view.projects)
+  const lanes = byStage(
+    shownRepo === null ? view.cards : view.cards.filter((card) => card.repo === shownRepo)
+  )
 
   useEffect(() => {
     const shown = new Set(view.cards.map((card) => card.id))
@@ -96,6 +133,13 @@ function Board({
         </p>
       )}
       <WaitingSection items={view.waiting} />
+      <RepoFilter
+        repos={repos}
+        total={view.cards.length}
+        chosen={shownRepo}
+        colorOf={colorOf}
+        onChoose={choose}
+      />
       <LaneBar lanes={lanes} />
       <div className="stage-lanes">
         {STAGES.map((stage) => (
@@ -103,6 +147,7 @@ function Board({
             key={stage}
             stage={stage}
             cards={lanes[stage]}
+            colorOf={colorOf}
             onOpenSession={onOpenSession}
             cardMoves={cardMoves}
             onDrop={onMove === undefined ? null : drop}
@@ -111,6 +156,7 @@ function Board({
       </div>
       <footer className="projects-footer">
         <p>{readTimes(view.sources, clock)}</p>
+        <HiddenNote hidden={view.hidden} />
       </footer>
     </>
   )

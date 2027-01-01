@@ -44,7 +44,18 @@ const TAILSCALE_FIRST_OCTET = 100
 const TAILSCALE_SECOND_OCTETS = { from: 64, to: 127 }
 const MAGIC_DNS_NAME = /^([a-z0-9](-*[a-z0-9])*\.)+ts\.net$/
 
-const DEFAULT_PROJECTS = ['aoharu', 'meerkat']
+const DEFAULT_PROJECTS = [
+  'aoharu',
+  'meerkat',
+  'mouse2',
+  'hamster',
+  'corgi',
+  'eagle',
+  'owlet',
+  'pigeon',
+  'gecko',
+  'unslop-shrimp',
+]
 
 function parseProjects(value: string | undefined): string[] {
   if (value === undefined) return DEFAULT_PROJECTS

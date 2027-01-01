@@ -161,6 +161,23 @@ describe('buildProjects', () => {
     ])
   })
 
+  it('names the projects in scope in order, and counts the tickets of each project left out', () => {
+    const built = build({
+      tickets: [
+        ticket({ id: 'k1', project: 'meerkat' }),
+        ticket({ id: 'k2', project: 'corgi' }),
+        ticket({ id: 'k3', project: 'penguin' }),
+        ticket({ id: 'k4', project: 'corgi' }),
+        ticket({ id: 'k5', project: null }),
+      ],
+    })
+    expect(built.projects).toEqual(['meerkat', 'lynx', 'heron'])
+    expect(built.hidden).toEqual([
+      { project: 'corgi', tickets: 2 },
+      { project: 'penguin', tickets: 1 },
+    ])
+  })
+
   it('never turns TASKS.md rows or pull requests into cards', () => {
     const { cards } = build({
       tasks: [task({ status: 'running' }), task({ status: 'planned', workers: [] })],

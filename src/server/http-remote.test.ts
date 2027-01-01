@@ -39,6 +39,8 @@ const taskCard: ProjectCard = { ...sessionCard, id: 'task:0:lynx', title: 'Add s
 const withSessions: ProjectsView = {
   waiting: [],
   cards: [sessionCard, unnamedCard, taskCard],
+  projects: ['lynx'],
+  hidden: [],
   herdr: 'connected',
   sources: [],
 }

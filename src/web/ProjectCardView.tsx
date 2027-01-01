@@ -8,6 +8,7 @@ import {
 } from '../shared/projects'
 import { useNow } from './elapsed'
 import { waitingId } from './WaitingSection'
+import { RepoSwatch } from './RepoFilter'
 import { pullLabel, pullNeedsAttention, stageLabel, workerLabel } from './projectLabels'
 
 export interface CardMoves {
@@ -17,6 +18,7 @@ export interface CardMoves {
 
 interface ProjectCardViewProps {
   card: ProjectCard
+  color: string | null
   onOpenSession?: (address: string) => void
   moves: CardMoves | null
 }
@@ -91,7 +93,7 @@ function MoveMenu({ card, moves }: { card: ProjectCard; moves: CardMoves }) {
   )
 }
 
-export function ProjectCardView({ card, onOpenSession, moves }: ProjectCardViewProps) {
+export function ProjectCardView({ card, color, onOpenSession, moves }: ProjectCardViewProps) {
   const { worker, pill } = card
   const startDrag = (event: DragEvent<HTMLLIElement>): void => {
     event.dataTransfer.setData('text/plain', card.id)
@@ -109,7 +111,12 @@ export function ProjectCardView({ card, onOpenSession, moves }: ProjectCardViewP
         {moves !== null && <MoveMenu card={card} moves={moves} />}
       </div>
       <div className="project-chips">
-        {card.repo !== null && <span className="project-repo">{card.repo}</span>}
+        {card.repo !== null && (
+          <span className="project-repo">
+            <RepoSwatch color={color} />
+            {card.repo}
+          </span>
+        )}
         {pill !== null && <span className={PILL_CLASSES[pill.tone]}>{pill.text}</span>}
         {card.waiting.map((n) => (
           <a key={n} className="pill pill-attention" href={`#${waitingId(n)}`}>
